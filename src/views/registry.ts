@@ -19,6 +19,7 @@ import { ProjectView, projectKeys } from './ProjectView.js';
 import { ReviewsView, reviewsKeys } from './ReviewsView.js';
 import { TaskView, taskKeys } from './TaskView.js';
 import { ThemeView, themeKeys } from './ThemeView.js';
+import { PrsView, prsKeys } from './PrsView.js';
 import { TasksView, tasksKeys } from './TaskTable.js';
 import { SessionsView, sessionsKeys } from './SessionsView.js';
 import { TodoView, todoKeys } from './TodoView.js';
@@ -159,6 +160,13 @@ const builtinViews: ViewDef[] = [
     describe: 'view & edit colinear config',
     Component: ConfigView,
     keys: configKeys,
+  },
+  {
+    name: 'prs',
+    aliases: ['mine', 'my', 'pulls'],
+    describe: 'your open PRs: status, review feedback and where it stands, the task that opened each',
+    Component: PrsView,
+    keys: prsKeys,
   },
   {
     name: 'sessions',

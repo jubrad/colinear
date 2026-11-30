@@ -100,6 +100,11 @@ echo '── themes'
 npm run check:theme
 
 echo
+echo '── :prs'
+# feedback states, a PR's task, what goes to the agent
+npm run check:myprs
+
+echo
 echo '── issue search'
 # a search reaches past what :issues narrows away
 npm run check:issuesearch
