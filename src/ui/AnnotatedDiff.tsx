@@ -4,7 +4,7 @@ import { anchorKey, expandTabs, filesIn, layoutMargin, openedFiles, parseDiff, p
 import { stepWord, symbolsOn, wordAt, type CodeHit, type CodeSearchResult, type SearchMode, type Word } from '../core/symbols.js';
 import { CodeSearch, type SearchMemo } from './CodeSearch.js';
 import { highlightDiff } from '../core/highlight.js';
-import type { Review, ReviewFinding, Severity } from '../core/types.js';
+import type { OtherComment, Review, ReviewFinding, Severity } from '../core/types.js';
 import { ChatLog, spinFrame, useAwaitingReply, useFrame } from './ChatLog.js';
 import { TextArea, rowsFor } from './TextArea.js';
 import { palette, theme } from '../theme.js';
@@ -23,6 +23,8 @@ const SEVERITY_COLOR: Record<string, string> = palette(() => ({
   comment: theme.accent,
   // never posted, never a problem: blue keeps it off the severity ramp
   info: theme.annotation,
+  // someone else's comment from GitHub: read here, never edited or posted
+  other: theme.info,
 }));
 
 type Focus = 'diff' | 'compose' | 'chat' | 'read';
@@ -272,6 +274,17 @@ export function AnnotatedDiff(props: {
     for (const list of map.values()) list.sort((a, b) => Number(a.severity === 'info') - Number(b.severity === 'info'));
     return map;
   }, [review.findings]);
+  /** others' inline comments by file:line — GitHub's, drawn beside the code and never posted */
+  const othersByLine = useMemo(() => {
+    const map = new Map<string, OtherComment[]>();
+    for (const o of review.others ?? []) {
+      if (o.kind !== 'inline' || !o.file || typeof o.line !== 'number') continue;
+      const key = anchorKey(o.file, o.line);
+      map.set(key, [...(map.get(key) ?? []), o]);
+    }
+    return map;
+  }, [review.others]);
+  const othersAt = (file: string, line: number) => othersByLine.get(anchorKey(file, line)) ?? [];
   /** the findings whose text hangs off this line — the margin's stack for its row */
   const anchoredAt = (file: string, line: number) => (byLine.get(anchorKey(file, line)) ?? []).filter((f) => f.line === line);
   /** what is anchored on a line, as text — an explanation has landed when this changes */
@@ -493,6 +506,14 @@ export function AnnotatedDiff(props: {
           line: row.line.newLine,
         };
       });
+      // what other reviewers said on this line, after colinear's own: read-only
+      for (const o of othersAt(row.line.file, row.line.newLine)) {
+        items.push({
+          comment: `@${o.author}${o.bot ? ' (bot)' : ''} · ${o.body.trim().replace(/\s+/g, ' ')}`,
+          severity: 'other',
+          line: row.line.newLine,
+        });
+      }
       // an explanation is on its way and what is written here is still what
       // was written when we asked: say so beneath it, where the answer will
       // land. A session that dies leaves the row saying so rather than
@@ -513,7 +534,7 @@ export function AnnotatedDiff(props: {
       return items;
     });
     return layoutMargin(annotated, marginText, wrapText, 14, focusedKey);
-  }, [visible, visibleRows, byLine, ids, signing, marginText, pending, frame, focusedKey]);
+  }, [visible, visibleRows, byLine, othersByLine, ids, signing, marginText, pending, frame, focusedKey]);
 
   /**
    * The lines a comment would land on: just the cursor's, or the block marked

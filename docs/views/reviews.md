@@ -233,6 +233,28 @@ without leaving it. `e`, `d` and `enter` act on the selected finding. `I` edits 
 there is one, and otherwise adds a new note beside what's there. Before, a note added to a commented
 line replaced the comment.
 
+### Other reviewers, beside the code
+
+colinear reads what other people have said on a PR from GitHub when it reviews the PR, and again
+whenever you open its diff:
+
+- inline review comments;
+- each review's summary and verdict;
+- the PR's discussion.
+
+Your own comments are left out, since they're yours already. Bots such as Copilot are kept and
+marked.
+
+**In the diff,** others' inline comments sit in the margin beside their line, after colinear's own,
+as `@login · …` in their own colour. They're read-only: they're not findings, `n`/`N` don't stop on
+them, and nothing of theirs is ever posted. A comment GitHub marks outdated has no line in the
+current head, so it isn't drawn there. **In the preview,** one line says who has commented, how many
+inline comments there are, and any verdicts (`others: alice, copilot · 3 inline · alice approved`).
+
+**In the review,** the agent is given all of it before it writes. It doesn't repeat a point someone
+already made, says what's new when it builds on one ("adds to alice's comment on x.ts:40"), and says
+why when it thinks one is wrong. Its findings go on what nobody has raised.
+
 ### The keys, in one place
 
 The flow above spread across a few pages; this is the whole of it. Everything except `p` and `tab`

@@ -14,11 +14,14 @@ import {
   fetchReviewThread,
   formatThread,
   notConfigured,
+  fetchOthers,
+  formatOthers,
   submitReview,
   viewerLogin,
   type ReviewEvent,
 } from './reviews.js';
 import { diffOver, expandDiff } from './codesearch.js';
+import type { OtherComment } from './types.js';
 import type { DiffAgainst } from './diff.js';
 import { demoDiff, isDemo } from './demo.js';
 import { askedLine, explainPrompt, type AskOptions } from './selfreview.js';
@@ -353,7 +356,7 @@ export class Reviewer {
         },
         prompt: roundTwo
           ? rereviewPrompt(this.cfg, review, details, await this.roundTwoContext(review), !resume) + roundSuffix(round)
-          : reviewPrompt(this.cfg, review, details) + roundSuffix(round),
+          : reviewPrompt(this.cfg, review, details) + othersSuffix(await this.refreshOthers(id)) + roundSuffix(round),
         cwd: worktree,
         resume,
         ...models,
@@ -875,6 +878,20 @@ export class Reviewer {
    * deterministically — an agent told to "check the thread" can report having
    * read replies it never fetched.
    */
+  /**
+   * Read what others have said on the PR and keep it on the review: the
+   * annotated diff draws it beside the code, and a review about to start is
+   * told it. Kept as it was when GitHub cannot be read, rather than emptied.
+   */
+  async refreshOthers(id: string): Promise<OtherComment[] | undefined> {
+    const review = store.getReview(id);
+    if (!review || isDemo(this.cfg)) return review?.others;
+    const viewer = await viewerLogin().catch(() => undefined);
+    const others = await fetchOthers(review, viewer).catch(() => undefined);
+    if (others) store.updateReview(id, { others: others.length ? others : undefined });
+    return others ?? review.others;
+  }
+
   private async roundTwoContext(review: Review): Promise<{ delta: string; thread: string }> {
     const since = review.posted?.sha ?? review.reviewedSha;
     let delta = '';
@@ -907,6 +924,8 @@ export class Reviewer {
    */
   async diff(id: string, expand: string[] = [], against: DiffAgainst = 'base'): Promise<string> {
     const review = store.getReview(id);
+    // opening the diff is when others' comments are read: refreshed alongside, never waited on
+    if (review && against === 'base') void this.refreshOthers(id);
     // demo mode has no repository to read a diff out of, and an empty one
     // leaves the annotated view loading for ever
     if (isDemo(this.cfg)) return demoDiff();
@@ -1354,4 +1373,20 @@ Answer them directly and briefly. If what they say changes your review, update \
 function roundSuffix(round: ReviewRound | undefined): string {
   const g = roundGuidance(round);
   return g ? `\n\n${g}` : '';
+}
+
+/**
+ * What others already said, for a review about to be written: so it does not
+ * spend its findings repeating a point someone made, and says so when it
+ * builds on one or disagrees.
+ */
+function othersSuffix(others: OtherComment[] | undefined): string {
+  const list = formatOthers(others);
+  if (!list) return '';
+  return `\n\n## What other reviewers have already said
+These are on the PR already, from people (and bots) other than the operator:
+
+${list}
+
+Do not repeat them: a finding that says what someone already said costs the author a duplicate to read. If you agree with one and have nothing to add, leave it out. If you have something to add — a case it misses, a concrete fix — say what is new and point at theirs ("adds to alice's comment on x.ts:40"). If you think one is wrong, say so and why, with the evidence. Spend your findings on what nobody has raised.`;
 }
