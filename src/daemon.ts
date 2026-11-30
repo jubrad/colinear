@@ -37,6 +37,7 @@ import { store } from './core/store.js';
 import { TodoManager } from './core/todolist.js';
 import { JobRunner } from './core/jobs.js';
 import { AskChat } from './core/ask.js';
+import { addressText, markReady, mergePr, MyPrs, replyToComment, taskForPr } from './core/myprs.js';
 import { agentNamed, knownAgents } from './core/agent.js';
 import { CATALOG_REFRESH_MS, getCatalog, loadCatalog, refreshCatalog, saveCatalog } from './core/modelcatalog.js';
 
@@ -80,6 +81,8 @@ export async function runDaemon(): Promise<void> {
   });
   const todo = new TodoManager(cfg);
   const jobs = new JobRunner(cfg, reviewer);
+  /** :prs — your open PRs, read while someone is looking */
+  const myPrs = new MyPrs();
   /** the @ chat: one conversation with an agent that can run colinear — its reviews start the way `r` does */
   const ask = new AskChat(cfg, (id, opts) => startReview(id, opts));
   loadState(cfg);
@@ -423,6 +426,52 @@ export async function runDaemon(): Promise<void> {
       case 'askOpen':
         if (!ask.open(cmd.id)) reply({ t: 'toast', text: 'that conversation is gone', kind: 'err' });
         break;
+      case 'myPrs': {
+        const answer = () => reply({ t: 'myPrs', reqId: cmd.reqId, state: myPrs.get() });
+        if (isDemo(cfg)) {
+          reply({ t: 'myPrs', reqId: cmd.reqId, state: { prs: [], at: Date.now(), loading: false } });
+          break;
+        }
+        if (cmd.refresh || !myPrs.get().at) void myPrs.refresh().then(answer);
+        else answer();
+        break;
+      }
+      case 'prAction': {
+        const a = cmd.action;
+        const done = (ok: boolean, text: string) => reply({ t: 'prAction', reqId: cmd.reqId, ok, text });
+        const label = `${a.repository}#${a.number}`;
+        const run = async (): Promise<string> => {
+          if (a.kind === 'reply') {
+            await replyToComment(a.repository, a.number, a.commentId, a.body);
+            return `replied on ${label}`;
+          }
+          if (a.kind === 'ready') {
+            await markReady(a.repository, a.number);
+            return `${label} is ready for review`;
+          }
+          if (a.kind === 'merge') return `merged ${label} (${await mergePr(a.repository, a.number)})`;
+          // address: the open feedback, to the agent of the task that opened it
+          const pr = myPrs.get().prs.find((p) => p.repository === a.repository && p.number === a.number);
+          if (!pr) throw new Error(`${label} is not in the list — u reads it again`);
+          const task = taskForPr(pr);
+          if (!task) throw new Error(`no colinear task opened ${label}`);
+          const text = addressText(pr);
+          if (dispatcher.revise(task.issue.id, text)) return `${task.issue.identifier}: its agent is working through the open feedback`;
+          dispatcher.message(task.issue.id, text, { wake: true });
+          return `${task.issue.identifier}: the open feedback is queued for its agent`;
+        };
+        if (isDemo(cfg)) {
+          done(false, 'the demo reaches no GitHub');
+          break;
+        }
+        void run()
+          .then((text) => {
+            done(true, text);
+            void myPrs.refresh();
+          })
+          .catch((err: unknown) => done(false, String((err as { stderr?: string })?.stderr ?? (err as Error)?.message ?? err).trim().slice(0, 200)));
+        break;
+      }
       case 'diskSessions': {
         // colinear's own headless sessions say what they were for
         const label = new Map<string, string>();

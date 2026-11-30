@@ -1,3 +1,4 @@
+import type { MyPrsState } from './myprs.js';
 import type { AskState, AskSummary } from './ask.js';
 import type { DiskSession } from './disksessions.js';
 import type { ModelCatalog } from './modelcatalog.js';
@@ -10,6 +11,13 @@ import type { AgentSession } from './sessions.js';
 import type { CodeSearchResult, SearchMode } from './symbols.js';
 import type { ProjectBrief } from './newproject.js';
 import type { Config, Issue, RepoConfig, TaskEdits, UiState } from './types.js';
+
+/** What :prs asks the daemon to do to one of your PRs. Each is a deterministic gh call, or a message to the task's agent. */
+export type PrAction =
+  | { kind: 'reply'; repository: string; number: number; commentId: number; body: string }
+  | { kind: 'ready'; repository: string; number: number }
+  | { kind: 'merge'; repository: string; number: number }
+  | { kind: 'address'; repository: string; number: number };
 
 /**
  * Normally the socket sits with the rest of the state. COLINEAR_SOCKET moves
@@ -26,7 +34,7 @@ export const SOCKET_PATH = process.env.COLINEAR_SOCKET || join(STATE_DIR, 'coli.
  * TUI on an old daemon would report nothing at all and an old TUI on a new one
  * would report a requeue twice. A mismatched client refuses to attach.
  */
-export const PROTOCOL_VERSION = 28;
+export const PROTOCOL_VERSION = 29;
 
 /** Backend calls the UI makes. Anything the daemon owns lives here. */
 export type Command =
@@ -91,6 +99,9 @@ export type Command =
   | { name: 'askOpen'; id: string }
   /** every Claude Code and Codex conversation on the daemon's disk, newest first — :sessions */
   | { name: 'diskSessions'; reqId: number }
+  /** :prs — your open PRs (read again when `refresh`), and an action on one */
+  | { name: 'myPrs'; reqId: number; refresh: boolean }
+  | { name: 'prAction'; reqId: number; action: PrAction }
   /** edit, add or drop the comment anchored at a line (rewrites the document) */
   /** by: who wrote it, which decides whether it is signed (absent keeps it as it was) */
   | { name: 'editFinding'; id: string; file: string; line: number; comment: string; severity?: string; startLine?: number; by?: 'you' | 'agent'; nth?: number }
@@ -142,6 +153,8 @@ export type ServerMsg =
   | { t: 'taskDiff'; id: string; diff: string; against?: DiffAgainst }
   | { t: 'codeSearch'; id: string; reqId: number; result: CodeSearchResult }
   | { t: 'diskSessions'; reqId: number; list: DiskSession[] }
+  | { t: 'myPrs'; reqId: number; state: MyPrsState }
+  | { t: 'prAction'; reqId: number; ok: boolean; text: string }
   /** the @ chat changed: every client draws the same conversation */
   | { t: 'ask'; state: AskState }
   | { t: 'askHistory'; reqId: number; list: AskSummary[] }

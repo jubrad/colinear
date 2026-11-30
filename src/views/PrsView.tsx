@@ -1,0 +1,362 @@
+import { Box, Text, useInput } from 'ink';
+import { execFile } from 'node:child_process';
+import { useEffect, useMemo, useState } from 'react';
+import { useTasks } from '../core/hooks.js';
+import { feedbackTally, taskForPr, type MyPr, type MyPrsState, type PrThread, type ThreadState } from '../core/myprs.js';
+import type { PrAction } from '../core/protocol.js';
+import { age } from '../core/fleet.js';
+import { theme } from '../theme.js';
+import { wrapText } from '../ui/AnnotatedDiff.js';
+import { CommandBar } from '../ui/CommandBar.js';
+import { useColinear, useViewSize } from '../ui/context.js';
+import { cell } from '../ui/format.js';
+import { useHeldIndex } from '../ui/held.js';
+import { Popup } from '../ui/Popup.js';
+import { TextArea } from '../ui/TextArea.js';
+import { useTaskActions } from './taskActions.js';
+
+/** Wide enough for the list and the threads side by side. */
+const SPLIT_MIN = 150;
+/** How often the list is read again while the view is open. */
+const REFRESH_MS = 120_000;
+
+const STATE_GLYPH: Record<ThreadState, string> = { open: '●', outdated: '↺', answered: '↩', resolved: '✓' };
+const stateColor = (s: ThreadState) =>
+  s === 'open' ? theme.warn : s === 'outdated' ? theme.info : s === 'answered' ? theme.accent : theme.ok;
+
+/** `3m ago`, or `just now` — age() says `now` for the first minute */
+const ago = (at: number, now: number) => (age(at, now) === 'now' ? 'just now' : `${age(at, now)} ago`);
+const ciText = (ci?: string) => (ci === 'SUCCESS' ? '✓ ci' : ci === 'FAILURE' || ci === 'ERROR' ? '✗ ci' : ci ? '… ci' : '');
+const ciColor = (ci?: string) => (ci === 'SUCCESS' ? theme.ok : ci === 'FAILURE' || ci === 'ERROR' ? theme.err : theme.dim);
+const decisionText = (pr: MyPr) =>
+  pr.reviewDecision === 'APPROVED' ? 'approved' : pr.reviewDecision === 'CHANGES_REQUESTED' ? 'changes' : pr.isDraft ? 'draft' : 'in review';
+const decisionColor = (pr: MyPr) =>
+  pr.reviewDecision === 'APPROVED' ? theme.ok : pr.reviewDecision === 'CHANGES_REQUESTED' ? theme.err : theme.dim;
+
+/**
+ * `:prs` — every PR you have open, wherever it is: its state, its review
+ * feedback and where each piece of it stands, and the colinear task that
+ * opened it. From here you talk to that task's agent (`M`, `s`), hand it the
+ * open feedback (`a`), answer a reviewer yourself (`c`), and promote or merge
+ * the PR (`d`, `!`). Replies, promoting and merging are gh calls you confirm;
+ * nothing here is done by an agent on GitHub.
+ */
+export function PrsView(_props: { param?: string }) {
+  const ctx = useColinear();
+  const pane = useViewSize();
+  const tasks = useTasks();
+  const actions = useTaskActions();
+  const [state, setState] = useState<MyPrsState>({ prs: [], at: 0, loading: true });
+  const [cursor, setCursor] = useState(0);
+  const [focus, setFocus] = useState<'list' | 'threads'>('list');
+  const [threadIdx, setThreadIdx] = useState(0);
+  const [query, setQuery] = useState('');
+  const [filtering, setFiltering] = useState(false);
+  /** `h`: the PRs quiet past hideStaleDays */
+  const [showQuiet, setShowQuiet] = useState(false);
+  const [confirm, setConfirm] = useState<{ action: PrAction; text: string }>();
+  const [replying, setReplying] = useState<{ pr: MyPr; thread: PrThread }>();
+  const [draft, setDraft] = useState('');
+  const [busy, setBusy] = useState<string>();
+
+  const load = (refresh: boolean) => void ctx.dispatcher.myPrs(refresh).then(setState);
+  useEffect(() => {
+    load(false);
+    load(true);
+    const t = setInterval(() => load(true), REFRESH_MS);
+    return () => clearInterval(t);
+  }, []);
+  useEffect(() => ctx.setCapture(filtering || Boolean(replying)), [filtering, replying]);
+  useEffect(() => () => ctx.setCapture(false), []);
+
+  const quietMs = ctx.cfg.hideStaleDays.reviews * 86_400_000;
+  const hour = Math.floor(ctx.now / 3_600_000) * 3_600_000;
+  const quiet = (pr: MyPr) => quietMs > 0 && hour - Date.parse(pr.updatedAt) > quietMs;
+  const rows = useMemo(() => {
+    const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+    return state.prs.filter((pr) => {
+      if (!showQuiet && quiet(pr)) return false;
+      if (!terms.length) return true;
+      const task = taskForPr(pr, tasks);
+      const hay = `${pr.id} ${pr.title} ${pr.headRefName} ${task?.issue.identifier ?? ''}`.toLowerCase();
+      return terms.every((t) => hay.includes(t));
+    });
+  }, [state.prs, query, showQuiet, tasks, hour]);
+  const quietCount = state.prs.filter(quiet).length;
+
+  // the cursor stays on its PR as the list is read again and re-sorts
+  const at = useHeldIndex(rows, cursor, setCursor, (pr) => pr.id);
+  const selected = rows[Math.min(at, Math.max(0, rows.length - 1))];
+  const task = selected ? taskForPr(selected, tasks) : undefined;
+  const threads = selected?.threads ?? [];
+  const thread = threads[Math.min(threadIdx, Math.max(0, threads.length - 1))];
+  useEffect(() => {
+    setThreadIdx(0);
+    if (!selected?.threads.length) setFocus('list');
+  }, [selected?.id]);
+
+  const act = (action: PrAction) => {
+    setBusy(`${action.kind === 'reply' ? 'replying' : action.kind === 'ready' ? 'marking ready' : action.kind === 'merge' ? 'merging' : 'handing the feedback over'}…`);
+    void ctx.dispatcher.prAction(action).then((r) => {
+      setBusy(undefined);
+      ctx.toast(r.text, r.ok ? 'ok' : 'err');
+      if (r.ok) load(false);
+    });
+  };
+
+  useInput(
+    (input, key) => {
+      if (confirm) {
+        if (input === 'y' || key.return) act(confirm.action);
+        setConfirm(undefined);
+        return;
+      }
+      if (focus === 'threads') {
+        if (key.upArrow || input === 'i') return setThreadIdx((n) => Math.max(0, n - 1));
+        if (key.downArrow || input === 'k') return setThreadIdx((n) => Math.min(threads.length - 1, n + 1));
+        if (key.escape || input === 'j' || key.leftArrow) return setFocus('list');
+      } else {
+        if (key.upArrow || input === 'i') setCursor(Math.max(0, at - 1));
+        if (key.downArrow || input === 'k') setCursor(Math.min(rows.length - 1, at + 1));
+        if (input === 'g') setCursor(0);
+        if (input === 'G') setCursor(Math.max(0, rows.length - 1));
+        if ((input === 'l' || key.rightArrow) && threads.length) return setFocus('threads');
+      }
+      if (input === '/') return setFiltering(true);
+      if (input === 'u') {
+        load(true);
+        return ctx.toast('reading your PRs again', 'info');
+      }
+      if (input === 'h') return setShowQuiet((v) => !v);
+      if (!selected) return;
+      const ref = { repository: selected.repository, number: selected.number };
+      if (input === 'o') {
+        execFile('open', [selected.url], () => {});
+        return;
+      }
+      // c, not R: the app's global handler owns R (reload the frontend)
+      if (input === 'c') {
+        if (!thread) return ctx.toast('no review thread to reply to — l walks them', 'info');
+        setDraft('');
+        return setReplying({ pr: selected, thread });
+      }
+      if (input === 'a') {
+        if (!task) return ctx.toast(`no colinear task opened ${selected.id}`, 'info');
+        const open = threads.filter((t) => t.state === 'open' || t.state === 'outdated').length;
+        if (!open) return ctx.toast('nothing open to address', 'info');
+        return setConfirm({ action: { kind: 'address', ...ref }, text: `hand ${open} open thread${open === 1 ? '' : 's'} on ${selected.id} to ${task.issue.identifier}'s agent?` });
+      }
+      if (input === 'd') {
+        if (!selected.isDraft) return ctx.toast(`${selected.id} is already ready for review`, 'info');
+        return setConfirm({ action: { kind: 'ready', ...ref }, text: `mark ${selected.id} ready for review?` });
+      }
+      if (input === '!') {
+        if (selected.isDraft) return ctx.toast(`${selected.id} is a draft — d marks it ready first`, 'info');
+        return setConfirm({
+          action: { kind: 'merge', ...ref },
+          text: `merge ${selected.id}${selected.reviewDecision !== 'APPROVED' ? ' — it is not approved' : ''}${selected.ci && selected.ci !== 'SUCCESS' ? ` — CI is ${selected.ci.toLowerCase()}` : ''}?`,
+        });
+      }
+      if (input === 't' && task) return ctx.navigate('task', task.issue.identifier);
+      // the task's keys — message (M), attach (s), shell (S), diff (v) — on the task that opened it
+      if (task && ['M', 's', 'S', 'v'].includes(input)) return actions.handleKey(input, key, task);
+      if (!task && ['M', 's', 'S', 'v'].includes(input)) ctx.toast(`no colinear task opened ${selected.id}`, 'info');
+    },
+    { isActive: !filtering && !replying && !actions.busy && !ctx.cmdOpen },
+  );
+
+  const wide = pane.width >= SPLIT_MIN;
+  const listWidth = wide ? Math.min(112, Math.floor(pane.width * 0.55)) : pane.width;
+  const bodyHeight = Math.max(6, pane.height - 2 - (filtering ? 1 : 0) - (confirm || busy ? 1 : 0));
+  const listHeight = wide ? bodyHeight : Math.max(4, Math.min(rows.length + 1, Math.floor(bodyHeight / 2)));
+  const previewHeight = wide ? bodyHeight : bodyHeight - listHeight;
+  const visible = Math.max(1, listHeight - 1);
+  const top = Math.max(0, Math.min(at - Math.floor(visible / 2), rows.length - visible));
+  const titleWidth = Math.max(10, listWidth - 2 - 20 - 9 - 6 - 10 - 22);
+
+  return (
+    <Box flexDirection="column" flexGrow={1}>
+      <Text wrap="truncate">
+        <Text bold color={theme.header}>
+          prs{' '}
+        </Text>
+        <Text dimColor>
+          {rows.length} open{state.loading ? ' · reading…' : state.at ? ` · read ${ago(state.at, ctx.now)}` : ''}
+          {quietCount ? ` · ${quietCount} quiet ${ctx.cfg.hideStaleDays.reviews}d+ ${showQuiet ? 'shown (h hides)' : 'hidden (h shows)'}` : ''}
+        </Text>
+        {state.error ? <Text color={theme.err}> · {state.error}</Text> : null}
+        {query ? <Text color={theme.accent}> /{query}</Text> : null}
+      </Text>
+      {filtering && (
+        <CommandBar prefix="/" initial={query} onChange={setQuery} onSubmit={() => setFiltering(false)} onCancel={() => { setQuery(''); setFiltering(false); }} />
+      )}
+      {(confirm || busy) && (
+        <Text color={theme.warn} wrap="truncate">
+          {busy ?? `${confirm!.text} y / any other key cancels`}
+        </Text>
+      )}
+      <Box flexDirection={wide ? 'row' : 'column'} marginTop={1} height={bodyHeight}>
+        <Box flexDirection="column" width={listWidth} height={listHeight} flexShrink={0} overflow="hidden">
+          <Text bold color={theme.header} wrap="truncate">
+            {cell('PR', 20)}
+            {cell('TASK', 9)}
+            {cell('CI', 6)}
+            {cell('REVIEW', 10)}
+            {cell('FEEDBACK', 22)}
+            TITLE
+          </Text>
+          {rows.slice(top, top + visible).map((pr, i) => {
+            const on = top + i === at;
+            const lit = on && focus === 'list';
+            const t = taskForPr(pr, tasks);
+            return (
+              <Text key={pr.id} wrap="truncate" inverse={lit} bold={on && !lit}>
+                <Text color={lit ? undefined : pr.isDraft ? theme.dim : undefined}>{cell(`${pr.repository.split('/')[1]}#${pr.number}`, 20)}</Text>
+                <Text color={lit ? undefined : theme.accent}>{cell(t?.issue.identifier ?? '', 9)}</Text>
+                <Text color={lit ? undefined : ciColor(pr.ci)}>{cell(ciText(pr.ci), 6)}</Text>
+                <Text color={lit ? undefined : decisionColor(pr)}>{cell(decisionText(pr), 10)}</Text>
+                <Text color={lit ? undefined : pr.threads.some((th) => th.state === 'open') ? theme.warn : theme.dim}>
+                  {cell(feedbackTally(pr.threads) || '—', 22)}
+                </Text>
+                <Text>{cell(pr.title, titleWidth)}</Text>
+              </Text>
+            );
+          })}
+          {!rows.length && <Text dimColor>{state.loading ? 'reading your PRs…' : 'No open PRs.'}</Text>}
+        </Box>
+        {selected && (
+          <PrPreview
+            pr={selected}
+            task={task?.issue.identifier}
+            threads={threads}
+            threadIdx={Math.min(threadIdx, Math.max(0, threads.length - 1))}
+            focused={focus === 'threads'}
+            width={wide ? pane.width - listWidth - 1 : pane.width}
+            height={previewHeight}
+            now={ctx.now}
+          />
+        )}
+      </Box>
+      {replying &&
+        (() => {
+          const w = Math.min(110, pane.width - 4);
+          const h = 14;
+          const first = replying.thread.comments[0];
+          return (
+            <Popup width={w} height={h} top={2} left={Math.max(0, Math.floor((pane.width - w) / 2))}>
+              <Text bold color={theme.key} wrap="truncate">
+                reply on {replying.pr.id} · {replying.thread.path ?? 'the PR'}
+                {replying.thread.line ? `:${replying.thread.line}` : ''}
+              </Text>
+              <Text dimColor wrap="truncate">
+                {first ? `${first.author}: ${first.body.replace(/\s+/g, ' ')}` : ''}
+              </Text>
+              <TextArea
+                value={draft}
+                onChange={setDraft}
+                focus
+                width={w - 4}
+                height={h - 6}
+                placeholder="your reply — posted as you, under this thread"
+                onSubmit={() => {
+                  const body = draft.trim();
+                  const target = replying.thread.comments.at(-1) ?? replying.thread.comments[0];
+                  setReplying(undefined);
+                  if (!body || !target) return;
+                  act({ kind: 'reply', repository: replying.pr.repository, number: replying.pr.number, commentId: target.id, body });
+                }}
+              />
+              <ReplyKeys onCancel={() => setReplying(undefined)} />
+            </Popup>
+          );
+        })()}
+      {/* last: absolute boxes paint in tree order */}
+      {actions.modals}
+    </Box>
+  );
+}
+
+/** The reply popup's footer, and its esc. */
+function ReplyKeys(props: { onCancel: () => void }) {
+  useInput((_input, key) => {
+    if (key.escape) props.onCancel();
+  });
+  return <Text dimColor>ctrl-d posts it · enter starts a new line · esc cancels</Text>;
+}
+
+/** The selected PR: what it is, who has weighed in, and every review thread with where it stands. */
+function PrPreview(props: {
+  pr: MyPr;
+  task?: string;
+  threads: PrThread[];
+  threadIdx: number;
+  focused: boolean;
+  width: number;
+  height: number;
+  now: number;
+}) {
+  const { pr, task, threads, threadIdx, focused } = props;
+  const w = Math.max(20, props.width - 4);
+  const h = Math.max(4, props.height - 2);
+  const verdicts = pr.verdicts.map((v) => `${v.author} ${v.state.toLowerCase().replace('_', ' ')}`).join(', ');
+  const head = 4;
+  const sel = threads[threadIdx];
+  // the selected thread's conversation, wrapped; the list above it gets what is left
+  const convo = sel
+    ? sel.comments.flatMap((c) => [`${c.author}${c.bot ? ' (bot)' : ''} · ${ago(Date.parse(c.at), props.now)}`, ...wrapText(c.body.trim(), w - 2).map((l) => `  ${l}`)])
+    : [];
+  const listRows = Math.max(1, Math.min(threads.length, Math.floor((h - head) / 2)));
+  const convoRows = Math.max(0, h - head - listRows - 2);
+  const tTop = Math.max(0, Math.min(threadIdx - Math.floor(listRows / 2), threads.length - listRows));
+  return (
+    <Box flexDirection="column" width={props.width} height={props.height} marginLeft={1} borderStyle="single" borderColor={focused ? theme.key : theme.border} paddingX={1} overflow="hidden">
+      <Text bold wrap="truncate">
+        {pr.id} {pr.title}
+      </Text>
+      <Text dimColor wrap="truncate">
+        {pr.headRefName} → {pr.baseRefName} · {pr.isDraft ? 'draft' : 'ready'} · {decisionText(pr)}
+        {pr.mergeable === 'CONFLICTING' ? ' · conflicts' : ''}
+        {task ? <Text color={theme.accent}> · task {task} (M message · s attach · a address)</Text> : <Text> · no colinear task</Text>}
+      </Text>
+      <Text wrap="truncate" color={theme.info}>
+        {verdicts ? `reviews: ${verdicts}` : 'no reviews yet'}
+        {threads.length ? <Text dimColor> · {feedbackTally(threads)}</Text> : null}
+      </Text>
+      <Text dimColor>{threads.length ? `── threads (l walks · c replies) ──` : '── no review threads ──'}</Text>
+      {threads.slice(tTop, tTop + listRows).map((t, i) => {
+        const on = tTop + i === threadIdx;
+        const first = t.comments[0];
+        return (
+          <Text key={`${tTop + i}`} wrap="truncate" inverse={focused && on} bold={on}>
+            <Text color={focused && on ? undefined : stateColor(t.state)}>{STATE_GLYPH[t.state]} </Text>
+            {cell(`${t.state}`, 9)}
+            <Text dimColor={!on}>{t.path ? `${t.path.split('/').pop()}${t.line ? `:${t.line}` : ''} ` : ''}</Text>
+            {first ? `${first.author}: ${first.body.replace(/\s+/g, ' ')}` : ''}
+          </Text>
+        );
+      })}
+      {convoRows > 0 && sel && (
+        <>
+          <Text dimColor>── {sel.path ?? 'the PR'}{sel.line ? `:${sel.line}` : ''} ──</Text>
+          {convo.slice(0, convoRows).map((l, i) => (
+            <Text key={`c${i}`} wrap="truncate" dimColor={l.startsWith('  ')}>
+              {l}
+            </Text>
+          ))}
+        </>
+      )}
+    </Box>
+  );
+}
+
+export const prsKeys: Array<[string, string]> = [
+  ['i/k ↑↓', 'PR · in the threads, a thread'],
+  ['l j / → ←', 'into and out of the threads'],
+  ['M s', "message / attach the task's agent"],
+  ['a', "hand the open feedback to the task's agent"],
+  ['c', 'reply to the selected thread, as you'],
+  ['d', 'mark ready for review'],
+  ['!', 'merge (asks first)'],
+  ['o t', 'open on GitHub · the task'],
+  ['/ h u', 'filter · quiet PRs · read again'],
+];

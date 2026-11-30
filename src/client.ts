@@ -1,3 +1,5 @@
+import type { MyPrsState } from './core/myprs.js';
+import type { PrAction } from './core/protocol.js';
 import type { AskState, AskSummary } from './core/ask.js';
 import type { DiskSession } from './core/disksessions.js';
 import { setCatalog } from './core/modelcatalog.js';
@@ -81,6 +83,10 @@ export interface DispatcherApi {
   codeSearch(id: string, mode: SearchMode, query: string): Promise<CodeSearchResult>;
   /** every Claude Code and Codex conversation on the daemon's disk — :sessions */
   diskSessions(): Promise<DiskSession[]>;
+  /** :prs — your open PRs; `refresh` reads GitHub again */
+  myPrs(refresh: boolean): Promise<MyPrsState>;
+  /** an action on one of your PRs: what happened, in a line */
+  prAction(action: PrAction): Promise<{ ok: boolean; text: string }>;
   /** the @ chat */
   ask(text: string): void;
   askState(): void;
@@ -308,6 +314,9 @@ export async function connectToDaemon(): Promise<Connection> {
   let nextSearch = 1;
   /** :sessions lists in flight, by request id */
   const sessionLists = new Map<number, (list: DiskSession[]) => void>();
+  /** :prs requests in flight */
+  const prLists = new Map<number, (state: MyPrsState) => void>();
+  const prActions = new Map<number, (r: { ok: boolean; text: string }) => void>();
   /** @ chat history lists in flight */
   const histories = new Map<number, (list: AskSummary[]) => void>();
 
@@ -453,6 +462,32 @@ export async function connectToDaemon(): Promise<Connection> {
               });
               command({ name: 'askHistory', reqId });
             }),
+          myPrs: (refresh) =>
+            new Promise<MyPrsState>((resolve) => {
+              const reqId = nextSearch++;
+              const timer = setTimeout(() => {
+                prLists.delete(reqId);
+                resolve({ prs: [], at: 0, loading: false, error: 'no answer from the daemon' });
+              }, 120_000);
+              prLists.set(reqId, (state) => {
+                clearTimeout(timer);
+                resolve(state);
+              });
+              command({ name: 'myPrs', reqId, refresh });
+            }),
+          prAction: (action) =>
+            new Promise<{ ok: boolean; text: string }>((resolve) => {
+              const reqId = nextSearch++;
+              const timer = setTimeout(() => {
+                prActions.delete(reqId);
+                resolve({ ok: false, text: 'no answer from the daemon' });
+              }, 120_000);
+              prActions.set(reqId, (r) => {
+                clearTimeout(timer);
+                resolve(r);
+              });
+              command({ name: 'prAction', reqId, action });
+            }),
           diskSessions: () =>
             new Promise<DiskSession[]>((resolve) => {
               const reqId = nextSearch++;
@@ -509,6 +544,14 @@ export async function connectToDaemon(): Promise<Connection> {
         done?.(msg.list);
       } else if (msg.t === 'ask') {
         for (const fn of askListeners) fn(msg.state);
+      } else if (msg.t === 'myPrs') {
+        const done = prLists.get(msg.reqId);
+        prLists.delete(msg.reqId);
+        done?.(msg.state);
+      } else if (msg.t === 'prAction') {
+        const done = prActions.get(msg.reqId);
+        prActions.delete(msg.reqId);
+        done?.({ ok: msg.ok, text: msg.text });
       } else if (msg.t === 'diskSessions') {
         const done = sessionLists.get(msg.reqId);
         sessionLists.delete(msg.reqId);
