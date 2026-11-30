@@ -922,6 +922,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#other-reviewers-beside-the-code" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Other reviewers, beside the code
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#the-keys-in-one-place" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1625,6 +1636,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#other-reviewers-beside-the-code" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Other reviewers, beside the code
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#the-keys-in-one-place" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2025,6 +2047,24 @@ findings before moving to the next line, and inside the reader (<code>enter</cod
 without leaving it. <code>e</code>, <code>d</code> and <code>enter</code> act on the selected finding. <code>I</code> edits the line's note if
 there is one, and otherwise adds a new note beside what's there. Before, a note added to a commented
 line replaced the comment.</p>
+<h3 id="other-reviewers-beside-the-code">Other reviewers, beside the code<a class="headerlink" href="#other-reviewers-beside-the-code" title="Permanent link">&para;</a></h3>
+<p>colinear reads what other people have said on a PR from GitHub when it reviews the PR, and again
+whenever you open its diff:</p>
+<ul>
+<li>inline review comments;</li>
+<li>each review's summary and verdict;</li>
+<li>the PR's discussion.</li>
+</ul>
+<p>Your own comments are left out, since they're yours already. Bots such as Copilot are kept and
+marked.</p>
+<p><strong>In the diff,</strong> others' inline comments sit in the margin beside their line, after colinear's own,
+as <code>@login · …</code> in their own colour. They're read-only: they're not findings, <code>n</code>/<code>N</code> don't stop on
+them, and nothing of theirs is ever posted. A comment GitHub marks outdated has no line in the
+current head, so it isn't drawn there. <strong>In the preview,</strong> one line says who has commented, how many
+inline comments there are, and any verdicts (<code>others: alice, copilot · 3 inline · alice approved</code>).</p>
+<p><strong>In the review,</strong> the agent is given all of it before it writes. It doesn't repeat a point someone
+already made, says what's new when it builds on one ("adds to alice's comment on x.ts:40"), and says
+why when it thinks one is wrong. Its findings go on what nobody has raised.</p>
 <h3 id="the-keys-in-one-place">The keys, in one place<a class="headerlink" href="#the-keys-in-one-place" title="Permanent link">&para;</a></h3>
 <p>The flow above spread across a few pages; this is the whole of it. Everything except <code>p</code> and <code>tab</code>
 acts on the line under the cursor, or on the marked block when there is one.</p>
