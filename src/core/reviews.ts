@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { log } from './log.js';
 import { store } from './store.js';
-import type { Config, RepoConfig, Review, ReviewFinding } from './types.js';
+import type { Config, OtherComment, RepoConfig, Review, ReviewFinding } from './types.js';
 
 const exec = promisify(execFile);
 
@@ -975,4 +975,80 @@ export function stackOrder<R extends Pick<Review, 'id' | 'repository' | 'headRef
   // anything left sat in a cycle with no bottom: listed where the sort put it
   for (const r of sorted) if (!placed.has(r.id)) walk(r, 0);
   return { order, depth, stacked };
+}
+
+
+/**
+ * Everything other people have said on the PR: inline comments (with the line
+ * they sit on in the current head, if GitHub still places them), each review's
+ * summary and verdict, and the discussion. Yours are left out — they are your
+ * own words, already in colinear or posted from it. Read deterministically,
+ * like the thread, rather than by asking an agent to look.
+ */
+export async function fetchOthers(review: Pick<Review, 'id' | 'repository' | 'number'>, viewer?: string): Promise<OtherComment[]> {
+  const get = async (path: string): Promise<Record<string, unknown>[]> => {
+    try {
+      const { stdout } = await exec('gh', ['api', '--paginate', path], { maxBuffer: 10 * 1024 * 1024 });
+      return stdout
+        .split(/(?<=\])\s*(?=\[)/)
+        .flatMap((chunk) => (chunk.trim() ? (JSON.parse(chunk) as Record<string, unknown>[]) : []));
+    } catch (err) {
+      log(`review ${review.id}: could not read ${path}: ${String(err).slice(0, 80)}`);
+      return [];
+    }
+  };
+  const who = (c: Record<string, unknown>) => {
+    const user = c.user as { login?: string; type?: string } | undefined;
+    return { author: String(user?.login ?? '?'), bot: user?.type === 'Bot' || /\[bot\]$/.test(String(user?.login ?? '')) || undefined };
+  };
+  const mine = (author: string) => Boolean(viewer) && author.toLowerCase() === viewer!.toLowerCase();
+  const out: OtherComment[] = [];
+  const base = `/repos/${review.repository}`;
+  for (const c of await get(`${base}/pulls/${review.number}/comments`)) {
+    const { author, bot } = who(c);
+    if (mine(author) || !String(c.body ?? '').trim()) continue;
+    out.push({
+      author,
+      bot,
+      kind: 'inline',
+      body: String(c.body),
+      file: c.path ? String(c.path) : undefined,
+      line: typeof c.line === 'number' ? c.line : undefined,
+      startLine: typeof c.start_line === 'number' ? c.start_line : undefined,
+      at: String(c.created_at ?? ''),
+    });
+  }
+  for (const r of await get(`${base}/pulls/${review.number}/reviews`)) {
+    const { author, bot } = who(r);
+    const state = String(r.state ?? '');
+    // a review with no summary is only the container for its inline comments, already above
+    if (mine(author) || state === 'PENDING' || !String(r.body ?? '').trim()) continue;
+    out.push({ author, bot, kind: 'review', body: String(r.body), state, at: String(r.submitted_at ?? '') });
+  }
+  for (const c of await get(`${base}/issues/${review.number}/comments`)) {
+    const { author, bot } = who(c);
+    if (mine(author) || !String(c.body ?? '').trim()) continue;
+    out.push({ author, bot, kind: 'discussion', body: String(c.body), at: String(c.created_at ?? '') });
+  }
+  return out.sort((a, b) => a.at.localeCompare(b.at));
+}
+
+/**
+ * Others' comments as the review prompt shows them: who, where, and what,
+ * each cut short enough that forty of them do not crowd out the diff.
+ */
+export function formatOthers(others: OtherComment[] | undefined, limit = 40): string {
+  if (!others?.length) return '';
+  const shown = others.slice(-limit);
+  const lines = shown.map((o) => {
+    const where =
+      o.kind === 'inline'
+        ? `${o.file ?? '?'}${o.line ? `:${o.line}` : ' (outdated)'}`
+        : o.kind === 'review'
+          ? `review${o.state ? ` (${o.state.toLowerCase().replace('_', ' ')})` : ''}`
+          : 'discussion';
+    const body = o.body.trim().replace(/\s+/g, ' ');
+    return `- **${o.author}**${o.bot ? ' (bot)' : ''} on ${where}: ${body.length > 600 ? `${body.slice(0, 600)}…` : body}`;
+  });
+  return `${others.length > shown.length ? `(the last ${limit} of ${others.length})\n` : ''}${lines.join('\n')}`;
 }

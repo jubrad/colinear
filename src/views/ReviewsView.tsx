@@ -1176,9 +1176,20 @@ function Preview(props: {
   // what the agent is doing, while there is nothing yet to say about the PR
   const tail = !review.summary && active ? review.activity.slice(h >= 24 ? -8 : -3) : [];
   const hint = !review.summary && !active && !findings.length;
+  // who else has commented: one line, so the PR's other reviews are visible before the diff is opened
+  const others = review.others ?? [];
+  const othersLine = others.length
+    ? (() => {
+        const people = [...new Set(others.map((o) => o.author))];
+        const verdicts = others.filter((o) => o.kind === 'review' && o.state && o.state !== 'COMMENTED').map((o) => `${o.author} ${o.state!.toLowerCase().replace('_', ' ')}`);
+        const inline = others.filter((o) => o.kind === 'inline').length;
+        return `others: ${people.slice(0, 4).join(', ')}${people.length > 4 ? ` +${people.length - 4}` : ''} · ${inline} inline${verdicts.length ? ` · ${verdicts.join(', ')}` : ''}`;
+      })()
+    : '';
   const used =
     headRows(review) +
     1 +
+    (othersLine ? 1 : 0) +
     questionRows +
     (summary.length ? 1 + summary.length : 0) +
     (active && !review.summary ? 2 + tail.length : 0) +
@@ -1227,6 +1238,11 @@ function Preview(props: {
       <Text bold wrap="truncate">
         {review.title}
       </Text>
+      {othersLine && (
+        <Text color={theme.info} wrap="truncate">
+          {othersLine}
+        </Text>
+      )}
 
       {questions.map((q, qi) => (
         <Box key={`${qi}-${q.text.slice(0, 12)}`} flexDirection="column">

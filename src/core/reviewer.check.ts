@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { bodyByAgent, clearBrokenSubmodules, leadFinding, parseDoc, reviewBody, reviewPrompt, rereviewPrompt, staleAnchors, upsertFinding, writeFindings } from './reviewer.js';
-import { involvesMe, lastReviewed, stackOrder, othersReviewed, parsePrSpec, refreshMeta, reviewPayload, revivedStatus, wakesHidden, type CurrentPr } from './reviews.js';
+import { formatOthers, involvesMe, lastReviewed, stackOrder, othersReviewed, parsePrSpec, refreshMeta, reviewPayload, revivedStatus, wakesHidden, type CurrentPr } from './reviews.js';
 import { store } from './store.js';
 import { askedLine, explainPrompt } from './selfreview.js';
 import type { Config, Review, ReviewFinding } from './types.js';
@@ -499,6 +499,21 @@ for (const [spec, repository, number] of SPECS) {
   check('a base branch in another repo does not join a stack', !stacked.has('other-repo'));
   const cycle = stackOrder([pr('p', 'one', 'two'), pr('q', 'two', 'one')]);
   check('a cycle of bases still draws each PR once', cycle.order.length === 2);
+}
+
+// what others said, as the review prompt is told it
+{
+  const block = formatOthers([
+    { author: 'alice', kind: 'inline', file: 'a.ts', line: 40, body: 'this drops the error', at: '1' },
+    { author: 'copilot', bot: true, kind: 'inline', file: 'b.ts', body: 'old point', at: '2' },
+    { author: 'bob', kind: 'review', state: 'CHANGES_REQUESTED', body: 'needs tests', at: '3' },
+    { author: 'carol', kind: 'discussion', body: 'x'.repeat(800), at: '4' },
+  ]);
+  check('an inline comment says who and where', /\*\*alice\*\* on a\.ts:40: this drops the error/.test(block), block);
+  check('a bot is marked, and an outdated comment says so', /\*\*copilot\*\* \(bot\) on b\.ts \(outdated\)/.test(block));
+  check('a review carries its verdict', /\*\*bob\*\* on review \(changes requested\): needs tests/.test(block));
+  check('a long comment is cut short', /x{600}…/.test(block) && !/x{601}/.test(block));
+  check('nobody else commenting is no section at all', formatOthers([]) === '' && formatOthers(undefined) === '');
 }
 
 // "yours" and "last reviewed": what `m` keeps and what the `reviewed` sort reads

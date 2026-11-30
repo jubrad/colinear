@@ -452,6 +452,23 @@ export interface ChatTurn {
  */
 export type Severity = 'blocking' | 'consider' | 'nit' | 'praise' | 'comment' | 'info';
 
+/** A comment someone else left on a PR, as GitHub has it. */
+export interface OtherComment {
+  author: string;
+  /** a bot — Copilot, a linter — rather than a person */
+  bot?: boolean;
+  body: string;
+  /** inline: anchored to a line; review: a review's summary; discussion: the PR's conversation */
+  kind: 'inline' | 'review' | 'discussion';
+  file?: string;
+  /** the line in the PR's current head; absent on an inline comment GitHub marks outdated */
+  line?: number;
+  startLine?: number;
+  /** a review's verdict: APPROVED, CHANGES_REQUESTED, COMMENTED */
+  state?: string;
+  at: string;
+}
+
 export interface ReviewFinding {
   /** unset when the point isn't about a particular file — it goes in the body */
   file?: string;
@@ -570,6 +587,14 @@ export interface Review {
    * asked of you.
    */
   task?: string;
+  /**
+   * What other people have said on the PR — inline review comments, review
+   * summaries, discussion — read from GitHub when colinear reviews it. Drawn
+   * in the annotated diff beside the code (read-only, never posted), and
+   * given to the reviewing agent so it builds on them instead of repeating
+   * them. Your own comments are not here: those are yours.
+   */
+  others?: OtherComment[];
   /** reviews of a task's PR colinear started on its own (taskReviews, after the push) */
   autoRounds?: number;
   /** the reviewed commit whose findings went back to the task — handed once per review */
