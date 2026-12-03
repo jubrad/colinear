@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { providerFor } from './provider.js';
 import { recoveryNote, worktreeForBranch } from './worktrees.js';
+import { randomUUID } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
@@ -24,6 +25,7 @@ import { guidanceFor } from './guidance.js';
 import { repoForSlug } from './reviews.js';
 import { autoSplitDecision, childIssues, fileSplit, trackingFields, type SplitChild } from './split.js';
 import { store } from './store.js';
+import { TeamRoster, teamInstructions, type TeamEvent } from './team.js';
 import { questionSummary, type Config, type Issue, type PrInfo, type PlannedSubtask, type RepoConfig, type ReviewFinding, type Subtask, type Task, type TaskEdits, type TaskStatus, type TriageVerdict, type Verification } from './types.js';
 
 const exec = promisify(execFile);
@@ -128,6 +130,8 @@ export class Dispatcher {
   /** mailboxes of the sessions running right now, keyed by task id */
   private inboxes = new Map<string, SessionInbox>();
   private viewer?: { id: string; displayName: string };
+  /** agent teams open in the operator's terminal (`T`), and who is on each */
+  private teams = new TeamRoster();
 
   /** nativeClaudeChannels: a family's sessions answer to their names and are told how to reach each other */
   private get messaging(): boolean {
@@ -500,6 +504,114 @@ export class Dispatcher {
     notify(this.cfg, task.issue.identifier, 'PR conflicts — rebasing', task.prs[0]?.url);
     this.queue.push(id);
     this.pump();
+  }
+
+  /**
+   * `T`: hand a task to an agent team led from the operator's terminal
+   * (agentTeamLead). A live agent is suspended first — one
+   * writer per transcript — and the task's own Claude session is what the
+   * lead resumes, so it starts knowing everything the agent did; a task with
+   * no session starts one under a new id, primed with the task. The TUI then
+   * runs `claude` with what this returns.
+   */
+  async teamStart(id: string): Promise<{ ok: true; worktree: string; sessionId: string; fresh: boolean; primer: string; identifier: string } | { ok: false; error: string }> {
+    const task = store.get(id);
+    if (!task) return { ok: false, error: 'no such task' };
+    if (this.cfg.agentTeamLead === false) return { ok: false, error: 'agent teams are off (agentTeamLead in the config)' };
+    if (isDemo(this.cfg)) return { ok: false, error: 'the demo has no Claude Code to lead a team' };
+    if (this.teams.has(id)) return { ok: false, error: `${task.issue.identifier} already has a team open` };
+    const runtime = task.spend?.at(-1)?.runtime ?? agentFor(this.cfg, 'work').name;
+    if (task.sessionId && runtime !== 'claude') return { ok: false, error: `${task.issue.identifier}'s session is ${runtime}'s — agent teams are Claude Code's` };
+    if (this.aborts.has(id)) {
+      this.suspend(id);
+      // the suspended session flushes its transcript before the lead resumes it
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+    let worktree = task.worktree;
+    let branch = task.branch;
+    if (!worktree || !existsSync(worktree)) {
+      const repo = task.repo ?? this.cfg.repos[0];
+      try {
+        ({ worktree, branch } = await this.ensureWorktree(task.issue, repo, task.prs.find((p) => p.state === 'OPEN')?.headRefName, (line) => store.addActivity(id, line)));
+      } catch (err) {
+        return { ok: false, error: `no worktree for ${task.issue.identifier}: ${String((err as Error)?.message ?? err).slice(0, 160)}` };
+      }
+      store.update(id, { worktree, branch, ...(task.repo ? {} : { repo: { name: repo.name, path: repo.path, defaultBranch: repo.defaultBranch, remote: repo.remote, pushRemote: repo.pushRemote, prBase: repo.prBase, worktreeRoot: repo.worktreeRoot } }) });
+    }
+    const current = store.get(id)!;
+    const fresh = !current.sessionId;
+    const sessionId = current.sessionId ?? randomUUID();
+    let primer = teamInstructions(current.issue.identifier, branch);
+    if (fresh) {
+      const repo = current.repo ?? this.cfg.repos[0];
+      const family = current.issue.parent
+        ? await Promise.all([
+            providerFor(this.cfg).issuesByIds([current.issue.parent.id]).then((r) => r[0]).catch(() => undefined),
+            providerFor(this.cfg).subIssues(current.issue.parent.id).catch(() => undefined),
+          ]).then(([parent, siblings]) => ({ parent, siblings: siblings?.filter((x) => x.id !== current.issue.id) }))
+        : undefined;
+      primer = `${taskContext(current, repo, branch ?? '', family, guidanceFor(this.cfg.guidance, 'work'), this.messaging)}\n\n${primer}`;
+    }
+    store.update(id, { sessionId, teamLead: { sessionId, startedAt: Date.now() }, status: 'working', error: undefined });
+    store.addActivity(id, `agent team opened in your terminal${fresh ? '' : ` — the lead resumes session ${sessionId.slice(0, 8)}…`}`);
+    this.teams.open(id, current.issue.identifier, worktree!, sessionId);
+    return { ok: true, worktree: worktree!, sessionId, fresh, primer, identifier: current.issue.identifier };
+  }
+
+  /** A hook from a team's session: a teammate starting, idling, or a task on the team's list. */
+  teamEvent(id: string, ev: TeamEvent): void {
+    if (!store.get(id)) return;
+    const line = this.teams.event(id, ev);
+    if (line) store.addActivity(id, line.slice(0, 200));
+  }
+
+  /**
+   * The operator quit the team's lead. Nothing committed: the task is parked
+   * as it was. Otherwise the work goes through the local review cycle — the
+   * findings handed back to the lead's session, now headless — and is
+   * published, the way any task's work is.
+   */
+  async teamDone(id: string): Promise<void> {
+    const task = store.get(id);
+    if (!task) return;
+    const names = this.teams.close(id);
+    store.update(id, { teamLead: undefined });
+    store.addActivity(id, `agent team closed${names.length ? ` (${names.join(', ')})` : ''}`);
+    const worktree = task.worktree;
+    const repo = task.repo ?? this.cfg.repos[0];
+    if (!worktree || !existsSync(worktree)) {
+      store.update(id, { status: 'interrupted' });
+      return;
+    }
+    const base = `${repo.remote ?? 'origin'}/${repo.prBase ?? repo.defaultBranch}`;
+    const git = (args: string[]) => promisify(execFile)('git', args, { cwd: worktree }).then((r) => r.stdout.trim()).catch(() => '');
+    const [ahead, dirty] = await Promise.all([git(['rev-list', '--count', `${base}..HEAD`]), git(['status', '--porcelain'])]);
+    if (!Number(ahead) && !dirty) {
+      store.update(id, { status: 'interrupted' });
+      store.addActivity(id, 'nothing committed — parked; T opens the team again, r hands it to an agent');
+      return;
+    }
+    const controller = new AbortController();
+    this.aborts.set(id, controller);
+    try {
+      const knownPr = task.prs.find((pr) => pr.number === task.pinnedPr) ?? task.prs.find((pr) => pr.state === 'OPEN');
+      await this.reviewBeforePublishing(id, worktree, repo, task.issue, knownPr, controller, this.cfg.taskReviews.auto ? undefined : 0);
+      if (controller.signal.aborted) throw new Error('cancelled');
+      await pollPrs(this.cfg, this);
+      const prs = store.get(id)?.prs ?? [];
+      if (prs.some((pr) => pr.state === 'OPEN')) store.setStatus(id, 'pr_open');
+      else if (prs.length && prs.every((pr) => pr.state === 'MERGED')) store.setStatus(id, 'done');
+      else store.update(id, { status: 'error', error: 'the team\'s work was reviewed but no open PR turned up (check activity)' });
+      notify(this.cfg, task.issue.identifier, 'team work published', store.get(id)?.prs[0]?.url ?? task.issue.url);
+    } catch (err) {
+      if (this.suspended.delete(id)) {
+        store.update(id, { status: 'interrupted', error: undefined });
+        return;
+      }
+      store.update(id, { status: 'error', error: String((err as Error)?.message ?? err).slice(0, 200) });
+    } finally {
+      this.aborts.delete(id);
+    }
   }
 
   /** Abort a live session but park it as `interrupted` (for interactive attach). */
@@ -1083,8 +1195,10 @@ export class Dispatcher {
     issue: Issue,
     knownPr: PrInfo | undefined,
     controller: AbortController,
+    /** rounds to run; a team's work with taskReviews off runs none and is only published */
+    rounds = this.cfg.taskReviews.maxRounds,
   ): Promise<void> {
-    const max = this.cfg.taskReviews.maxRounds;
+    const max = rounds;
     const pushRemote = taskRepo.pushRemote ?? taskRepo.remote ?? 'origin';
     const upstream = taskRepo.remote ?? 'origin';
     const prBase = taskRepo.prBase ?? taskRepo.defaultBranch;

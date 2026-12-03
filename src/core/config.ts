@@ -183,6 +183,7 @@ export function loadConfig(opts?: { requireKey?: boolean }): Config {
     cloneRoot: raw.cloneRoot ? expandHome(raw.cloneRoot) : undefined,
     taskReviews: normalizeTaskReviews((raw as { taskReviews?: unknown }).taskReviews),
     nativeClaudeChannels: (raw as { nativeClaudeChannels?: unknown }).nativeClaudeChannels !== false,
+    agentTeamLead: (raw as { agentTeamLead?: unknown }).agentTeamLead !== false,
     // a search costs 2 of GitHub's 5000 hourly GraphQL points: a minute is
     // ~240 an hour, with room for everything else. Below 30s buys nothing a
     // human notices and starts to.

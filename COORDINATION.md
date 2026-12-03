@@ -139,6 +139,11 @@ This is what Claude Code's agent teams offer (teammates messaging each other) wi
 teams need an interactive session and share the lead's checkout. `nativeClaudeChannels: false`
 turns it off: sessions aren't named and the prompts don't mention `SendMessage`.
 
+**Or lead a real team yourself.** When the work suits one checkout, `T` on a task opens Claude Code
+in its worktree as an agent team's lead. colinear registers each teammate as it appears, logs the
+team's tasks on the issue, and runs the local review cycle on what the team committed once you quit.
+See [dispatch](docs/dispatch.md#agent-teams-lead-one-from-your-terminal).
+
 **It creates sub-issues only when you ask.** Left to itself, it uses
 `family_propose`, which puts them on the parent card. `enter` on the parent opens
 them in the same review a `too_big` triage split uses: `A` creates them, `D`

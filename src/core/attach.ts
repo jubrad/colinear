@@ -152,6 +152,17 @@ export type PendingAction =
       fresh: boolean;
       primer?: string;
     }
+  /** lead an agent team on a task from this terminal (`T`); the daemon prepared the session */
+  | {
+      kind: 'team';
+      issueId: string;
+      identifier: string;
+      worktree: string;
+      sessionId: string;
+      /** start this id, or resume the task's session */
+      fresh: boolean;
+      primer: string;
+    }
   | { kind: 'edit-config'; path: string }
   /** open a file in $EDITOR, then tell the daemon to re-read it */
   | { kind: 'edit-file'; path: string; reviewId: string }

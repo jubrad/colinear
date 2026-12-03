@@ -25,7 +25,9 @@ export type AgentKind =
   /** a job from :jobs, run by hand or on its schedule */
   | 'job'
   /** the `@` chat: the operator asking colinear to do something */
-  | 'ask';
+  | 'ask'
+  /** a member of a Claude Code agent team working a task, under a lead in the operator's terminal */
+  | 'teammate';
 
 export interface AgentSession {
   /** registry id, not the Claude session id */

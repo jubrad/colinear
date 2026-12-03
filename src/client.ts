@@ -1,5 +1,5 @@
 import type { MyPrsState } from './core/myprs.js';
-import type { PrAction } from './core/protocol.js';
+import type { PrAction, TeamStart } from './core/protocol.js';
 import type { AskState, AskSummary } from './core/ask.js';
 import type { DiskSession } from './core/disksessions.js';
 import { setCatalog } from './core/modelcatalog.js';
@@ -85,6 +85,10 @@ export interface DispatcherApi {
   diskSessions(): Promise<DiskSession[]>;
   /** :prs — your open PRs; `refresh` reads GitHub again */
   myPrs(refresh: boolean): Promise<MyPrsState>;
+  /** `T`: open an agent team on a task — what the TUI runs the lead with, or why not */
+  teamStart(id: string): Promise<TeamStart>;
+  /** the team's lead quit: review and publish what it committed */
+  teamDone(id: string): void;
   /** an action on one of your PRs: what happened, in a line */
   prAction(action: PrAction): Promise<{ ok: boolean; text: string }>;
   /** the @ chat */
@@ -316,6 +320,7 @@ export async function connectToDaemon(): Promise<Connection> {
   const sessionLists = new Map<number, (list: DiskSession[]) => void>();
   /** :prs requests in flight */
   const prLists = new Map<number, (state: MyPrsState) => void>();
+  const teamStarts = new Map<number, (r: TeamStart) => void>();
   const prActions = new Map<number, (r: { ok: boolean; text: string }) => void>();
   /** @ chat history lists in flight */
   const histories = new Map<number, (list: AskSummary[]) => void>();
@@ -462,6 +467,21 @@ export async function connectToDaemon(): Promise<Connection> {
               });
               command({ name: 'askHistory', reqId });
             }),
+          teamStart: (id) =>
+            new Promise<TeamStart>((resolve) => {
+              const reqId = nextSearch++;
+              // cutting a worktree can take a while on a big repo
+              const timer = setTimeout(() => {
+                teamStarts.delete(reqId);
+                resolve({ ok: false, error: 'no answer from the daemon' });
+              }, 300_000);
+              teamStarts.set(reqId, (r) => {
+                clearTimeout(timer);
+                resolve(r);
+              });
+              command({ name: 'teamStart', reqId, id });
+            }),
+          teamDone: (id) => command({ name: 'teamDone', id }),
           myPrs: (refresh) =>
             new Promise<MyPrsState>((resolve) => {
               const reqId = nextSearch++;
@@ -544,6 +564,10 @@ export async function connectToDaemon(): Promise<Connection> {
         done?.(msg.list);
       } else if (msg.t === 'ask') {
         for (const fn of askListeners) fn(msg.state);
+      } else if (msg.t === 'teamStart') {
+        const done = teamStarts.get(msg.reqId);
+        teamStarts.delete(msg.reqId);
+        done?.(msg.result);
       } else if (msg.t === 'myPrs') {
         const done = prLists.get(msg.reqId);
         prLists.delete(msg.reqId);

@@ -155,4 +155,9 @@ echo '── held cursor'
 npm run check:held
 
 echo
+echo '── agent teams'
+# a team-lead session's hooks, its roster, and the hook command against a fake socket
+npm run check:team
+
+echo
 echo 'ok'
