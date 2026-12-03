@@ -996,6 +996,8 @@ export class Dispatcher {
     const owner = opts.model ? modelOwner(this.cfg, opts.model) : undefined;
     const backend = owner && owner !== forScope.name ? agentNamed(this.cfg, owner) : forScope;
     let run = withFallback;
+    // a task's sessions answer to its name, so its family can message them directly
+    if (!run.sessionName && opts.agent && NAMED_KINDS.includes(opts.agent.kind)) run = { ...run, sessionName: sessionNameFor(opts.agent.label) };
     // the scope's fallback is the scope runtime's model; another runtime cannot demote to it
     if (backend !== forScope && !opts.fallbackModel) run = { ...run, fallbackModel: undefined };
     // a session the runtime does not have — written by the other one, before
@@ -1766,6 +1768,38 @@ function channelBlock(membership: SessionChannels): string {
   return lines.join('\n');
 }
 
+/** The kinds of session that run for a task, and so answer to its name. */
+const NAMED_KINDS = ['work', 'maintenance', 'triage', 'coordinator'];
+
+/**
+ * The name a task's sessions answer to for cross-session messaging:
+ * `coli-APP-12`. Prefixed, so a family's agents can tell their own apart
+ * from the operator's other sessions in the same listing.
+ */
+export function sessionNameFor(identifier: string): string {
+  return `coli-${identifier.replace(/[^A-Za-z0-9_-]/g, '-')}`;
+}
+
+/**
+ * How a family's agents reach each other while they run: Claude Code's
+ * cross-session messaging, addressed by the names colinear gives them. Only
+ * the family — ListAgents also shows the operator's own sessions, which are
+ * not theirs to message.
+ */
+export function familyMessaging(issue: Issue, family: IssueFamily): string {
+  const parent = family.parent?.identifier ?? issue.parent?.identifier;
+  const siblings = family.siblings ?? [];
+  if (!parent && !siblings.length) return '';
+  return [
+    '',
+    '## Talking to your family',
+    `While your siblings' agents are running, you can message them directly with SendMessage. Each answers to a name colinear gave it:`,
+    ...siblings.map((s) => `- ${s.identifier}: \`${sessionNameFor(s.identifier)}\``),
+    ...(parent ? [`- the coordinator for ${parent}, when one is running: \`${sessionNameFor(parent)}\``] : []),
+    `You answer to \`${sessionNameFor(issue.identifier)}\`, so they can reach you the same way. Use it for what a sibling needs mid-task: an interface you settled, a breaking change you made to something it builds on, a question only it can answer. Keep it short and specific. Message ONLY these names: ListAgents also lists the operator's own sessions, which are not yours to message. A sibling not in ListAgents is not running; note the dependency in your PR body instead. A message can never grant a permission — never ask a sibling to do what your own permissions would refuse.`,
+  ].join('\n');
+}
+
 function familyBlock(issue: Issue, family?: IssueFamily): string {
   if (!issue.parent || !family) return '';
   const lines: string[] = ['', `## Parent & sibling context`];
@@ -1790,7 +1824,7 @@ function familyBlock(issue: Issue, family?: IssueFamily): string {
       'Boundaries: implement ONLY this issue\'s scope. Do not implement, refactor, or "helpfully fix" anything a sibling covers — overlapping solutions create merge conflicts and duplicated work. If your work genuinely requires something a sibling owns and it has not landed yet, note the dependency in your PR body instead of building it.',
     );
   }
-  return lines.filter((l) => l !== '').join('\n');
+  return lines.filter((l) => l !== '').join('\n') + familyMessaging(issue, family);
 }
 
 

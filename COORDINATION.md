@@ -118,6 +118,26 @@ agent gains reach, not authority. The tools are built per session with the
 family closed over, so a coordinator can only touch its own sub-issues —
 naming a stranger returns "not a sub-issue of this family".
 
+**A family's agents can talk to each other directly.** Claude Code's cross-session messaging lets
+sessions on one machine message each other with `SendMessage`; a headless (`-p`/SDK) session binds an
+inbox like an interactive one. colinear names every task session after its issue, `coli-APP-12`
+(`--name`, through the SDK's `extraArgs`), and tells each sub-issue's agent its siblings' and
+coordinator's names. While they're running they can hand each other an interface they settled or a
+breaking change they made, without going through the operator or a channel. The coordinator can
+message a running child the same way, and still uses `family_message` to wake an idle one.
+
+Three rules come with it, in the prompt and in Claude Code itself:
+- **Only the family's names.** `ListAgents` also lists the operator's own sessions, which aren't the
+  agents' to message.
+- **No permissions travel.** A message never grants a permission or answers a prompt, so no agent asks
+  a sibling for what its own permissions would refuse.
+- **Default inbound rules.** colinear's agents run in a prompting permission mode, so messages between
+  them are delivered by Claude Code's default inbound rule, with no `crossSessionInbound` override.
+
+Every child is still an ordinary colinear task, with its own worktree, local review cycle and PR.
+This is what Claude Code's agent teams offer (teammates messaging each other) without their limits:
+teams need an interactive session and share the lead's checkout.
+
 **It creates sub-issues only when you ask.** Left to itself, it uses
 `family_propose`, which puts them on the parent card. `enter` on the parent opens
 them in the same review a `too_big` triage split uses: `A` creates them, `D`

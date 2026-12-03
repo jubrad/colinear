@@ -170,6 +170,13 @@ export interface RunSessionOpts {
   /** the `@` chat's colinear tools: reading, and adding and starting local reviews */
   askTools?: AskTools;
   /**
+   * The name other sessions on this machine reach this one by, with Claude
+   * Code's cross-session SendMessage — `coli-APP-12`. What lets a family's
+   * agents talk to each other directly while they run. Runtimes without
+   * cross-session messaging ignore it.
+   */
+  sessionName?: string;
+  /**
    * Load the operator's user-level settings too, not just the project's: their
    * own MCP servers come with them. Off by default — a session sees only what
    * colinear gives it — and a job turns it on per job.
