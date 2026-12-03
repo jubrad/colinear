@@ -130,7 +130,7 @@ for (const text of UNRELATED) {
  * the working directory, the model, resume, cancellation and the mailbox. So
  * this registers a fake runtime and drives a real caller's path through it.
  */
-let lastRun: { fallbackModel?: string; resume?: string } | undefined;
+let lastRun: { fallbackModel?: string; resume?: string; sessionName?: string } | undefined;
 {
   const ran: string[] = [];
   const fake: AgentBackend = {
@@ -139,7 +139,7 @@ let lastRun: { fallbackModel?: string; resume?: string } | undefined;
     models: ['fake-small', 'fake-large'],
     async runSession(opts) {
       ran.push(opts.model ?? 'default');
-      lastRun = { fallbackModel: opts.fallbackModel, resume: opts.resume };
+      lastRun = { fallbackModel: opts.fallbackModel, resume: opts.resume, sessionName: opts.sessionName };
       return { text: 'ok', costUsd: 0, isError: false, errors: [], assistantTurns: 1 };
     },
     claims: (m) => m.startsWith('fake-'),
@@ -169,6 +169,9 @@ let lastRun: { fallbackModel?: string; resume?: string } | undefined;
     check('a work session with another runtime\'s model runs on that runtime', ran.length === before + 1 && ran.at(-1) === 'fake-small');
     check('without the scope runtime\'s fallback model, which it cannot demote to', lastRun?.fallbackModel === undefined, String(lastRun?.fallbackModel));
     check('and without resuming a session that runtime never wrote', lastRun?.resume === undefined, String(lastRun?.resume));
+    check('a task\'s session answers to its name, for its family to message', lastRun?.sessionName === 'coli-T-1', String(lastRun?.sessionName));
+    await d.session({ prompt: 'p', cwd: '/tmp', model: 'fake-small', agent: { kind: 'review', label: 'o/r#5', origin: 'test' }, callbacks: { onActivity() {}, onSessionId() {}, onQuestion() {} } } as never);
+    check('a review session has no family name', lastRun?.sessionName === undefined, String(lastRun?.sessionName));
   }
 
   check('an unset runtime is claude', agentFor(claudeCfg).name === 'claude', agentFor(claudeCfg).name);

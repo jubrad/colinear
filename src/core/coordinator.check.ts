@@ -1,5 +1,5 @@
 import { familyStatus, type CoordinatorTools } from './coordinator.js';
-import { Dispatcher } from './dispatcher.js';
+import { Dispatcher, familyMessaging, sessionNameFor } from './dispatcher.js';
 import { store } from './store.js';
 import type { Config, Task } from './types.js';
 
@@ -44,6 +44,18 @@ check('a family with nothing proposed says nothing about it', !/Proposed/.test(f
 check('a coordinator woken on its own cannot create', tools.create === undefined);
 const asked = dispatcher.coordinatorTools('P', true);
 check('one the operator messaged can', typeof asked.create === 'function');
+
+// a family's agents reach each other by the names colinear gives their sessions
+check('a session name is the identifier, prefixed and safe', sessionNameFor('APP-12') === 'coli-APP-12' && sessionNameFor('a b/c') === 'coli-a-b-c');
+{
+  const text = familyMessaging(
+    { identifier: 'APP-2', parent: { identifier: 'APP-1' } } as never,
+    { parent: { identifier: 'APP-1', title: 'p' }, siblings: [{ identifier: 'APP-3', title: 's', stateName: 'In Progress' }] } as never,
+  );
+  check('a child is told its siblings\' and coordinator\'s names', /APP-3: `coli-APP-3`/.test(text) && /coordinator for APP-1.*`coli-APP-1`/.test(text), text);
+  check('and its own', /You answer to `coli-APP-2`/.test(text));
+  check('and to message no one else', /Message ONLY these names/.test(text));
+}
 
 if (failures.length) {
   console.error(`coordinator: ${failures.length} failed\n  ${failures.join('\n  ')}`);

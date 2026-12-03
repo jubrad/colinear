@@ -25,3 +25,12 @@ family. (`f` is force-start; `F` is family.)
 
 Colinear has always assembled this picture: it is what a [coordinator session](../../COORDINATION.md)
 is handed when it asks `family_status`. This view is the same picture, for the operator.
+
+## Siblings talk to each other
+
+While a family's agents are running, they can message each other directly. Each task session
+answers to `coli-<identifier>`, and each sub-issue's agent is told its siblings' and coordinator's
+names. It uses them for what another agent needs mid-task, such as an interface it settled or a
+breaking change it made, and messages nobody outside the family. The messages show in each task's
+activity log as `SendMessage` calls. See [COORDINATION.md](../../COORDINATION.md).
+

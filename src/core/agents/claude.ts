@@ -396,13 +396,15 @@ export async function runSession(opts: RunSessionOpts): Promise<SessionResult> {
 async function runOne(opts: RunSessionOpts): Promise<SessionResult> {
   const {
     prompt, cwd, callbacks, outputSchema, model, fallbackModel, maxTurns, resume, abortController,
-    channels: membership, inbox, coordinator, permissions, jobTools, askTools, userSettings,
+    channels: membership, inbox, coordinator, permissions, jobTools, askTools, userSettings, sessionName,
   } = opts;
   const mcp = colinearServer({ channels: membership, coordinator, jobTools, askTools });
 
   const q = query({
     prompt: inbox ? asUserMessages(inbox.stream(prompt)) : prompt,
     options: {
+      // addressable by its siblings: Claude Code's cross-session messaging binds an inbox under this name
+      ...(sessionName ? { extraArgs: { name: sessionName } } : {}),
       cwd,
       model,
       // the primary is retried at the start of each user turn, so an overload
