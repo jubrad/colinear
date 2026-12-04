@@ -1023,7 +1023,7 @@ export interface Config {
   /** how often the daemon asks GitHub for review requests and refreshes the PRs it tracks (default 60, at least 30) */
   reviewPollSeconds: number;
   /**
-   * Days without an update before :board, the agents table and :reviews hide
+   * Days without an update before :board, :tasks (and :agents' table) and :reviews hide
    * an item (`h` shows them). One number for all three or one per view;
    * default 21, 0 never hides.
    */

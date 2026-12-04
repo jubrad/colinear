@@ -18,7 +18,7 @@ handles you need to poke at a session from outside colinear (the transcript live
 | `P` | review a split plan or a coordinator's proposed sub-issues |
 | `d` | **mark the draft PR ready** — the only path out of draft |
 | `D` | promote anyway, past an unlanded merge-order dependency |
-| `s` attach claude · `S` shell · `x` cancel · `r` resume/retry |
+| `s` attach claude · `S` shell · `x` cancel · `r` resume/retry · `f` force-start a blocked task |
 | `o` open the PR · `O` open the issue |
 
 ## Answering questions

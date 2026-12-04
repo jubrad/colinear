@@ -8,17 +8,20 @@ The site covers what colinear does; [DESIGN.md](DESIGN.md) covers how it works.
 src/index.tsx        entry + process modes: bare `coli` supervises a TUI child (respawns it on
                      exit code 75 = `R` reload); `--tui` runs the client (alt-screen, DEC-2026
                      sync-output wrapping, stderr diversion, the attach loop TUI ⇄ interactive
-                     claude/shell/editor); `daemon [status|stop]` runs/controls the backend;
-                     `gc` and `contexts` are standalone chores that work with the daemon down
+                     claude/shell/editor); `daemon [status|stop|socket]` runs/controls the backend;
+                     `gc`, `contexts`, `init`, `issue add`, `backup`/`restore` and `demo` are
+                     standalone commands, most of which work with the daemon down
 src/daemon.ts        the backend process: owns Dispatcher, store, persistence, PR polling and the
                      Linear sweeps; unix-socket server — hello(snapshot) then a delta stream per
                      client, commands in, toasts out; pidfile for status/stop
 src/client.ts        the TUI's half: connects (spawning a detached daemon if none is up), turns the
                      local store into a mirror, and exposes DispatcherApi — the interface views call,
                      implemented for real by Dispatcher and by message-passing here
-src/app.tsx          view stack + `:` command bar, AppCtx provider, global keys, header/crumbs,
-                     clock (pauses when no task is timing), terminal size, toasts
-src/theme.ts         colour themes: sixteen role tokens per theme (THEMES), applyTheme fills
+src/app.tsx          view stack + `:` palette, AppCtx provider, global keys (`` ` `` keys popup, `@`
+                     chat, `\` rail), the one-row title bar and crumbs, clock (pauses when no
+                     task is timing), terminal size, toasts. Hands views a size corrected for
+                     the title row and floating overlays (see DESIGN.md, rendering gotchas)
+src/theme.ts         colour themes: seventeen role tokens per theme (THEMES), applyTheme fills
                      `theme`/STATUS_COLORS/REVIEW_COLORS in place so a switch is a re-render,
                      and palette() for maps built from them at import. theme.check.ts fails on
                      any colour literal outside it
@@ -47,7 +50,12 @@ src/core/
                      worktree management (PR-branch adoption, existing-worktree reuse), prompts
                      (taskContext block shared by all sessions), fixci mode, suspend/cancel/resume/
                      redispatch, blocked-task queueing on Linear "blocks" relations, shutdown
-  agent.ts           runSession(): SDK query() wrapper — canUseTool intercepts AskUserQuestion and
+  agent.ts           which runtime runs a session: agentFor(scope), agentNamed, runtimeFor/splitModel
+                     (a model name may carry its runtime), and the registry of adapters. Nothing
+                     outside core/agents/ imports an agent SDK
+  agents/shared.ts   AgentBackend + RunSessionOpts + AgentCapabilities — the interface every
+                     runtime implements, asked rather than assumed
+  agents/claude.ts   Claude Code through the agent SDK: runSession(): query() wrapper — canUseTool intercepts AskUserQuestion and
                      relays the human answers via a deny message (hack; SDK "defer" would be cleaner).
                      The WHOLE question set is kept: AskUserQuestion carries up to four questions,
                      each with per-option descriptions, and answering only the first made the agent
@@ -55,7 +63,13 @@ src/core/
                      usage/token accounting, structured output via outputFormat json_schema, resume/abort.
                      SessionInbox turns the prompt into an async iterable so the operator can push a
                      message into a live session (`M`); the session closes on `result` unless one is
-                     pending, which is what keeps a normal run from hanging open
+                     pending, which is what keeps a normal run from hanging open. Gives task
+                     sessions their `coli-<id>` name for cross-session messaging
+  agents/codex.ts    OpenAI Codex through @openai/codex-sdk (`codex exec --json`): no questions,
+                     no approvals, no in-process tools — capabilities say so
+  models.ts          modelsFor(cfg, kind, override): the model + fallback for one kind of session
+  sessions.ts        the in-memory registry of every running agent (AgentKind, start/update/end),
+                     what :agents, the rail and the title bar's count read
   repoimport.ts       `r` on a review of an unconfigured repo / "clone from GitHub" in custom dispatch:
                      gh repo clone into cloneRoot, append to the config file's repos, reload
   modelcatalog.ts     the models each runtime reports (discoverModels), asked by the daemon on start
@@ -76,7 +90,24 @@ src/core/
                      which the review-requested search can never return
   reviewer.ts        assisted review: worktree on the PR head, one session that writes
                      .colinear-review.md, chat turns that resume it, doc watch, and the
-                     deterministic post/approve/request-changes path
+                     deterministic post/approve/request-changes path. The prompt carries
+                     other reviewers' comments (fetchOthers) and asks for one overview per
+                     changed file (FILE_NOTES_GUIDE)
+  reviewrounds.ts    which pass this is when a review is one of several on the same change, and
+                     the pacing guidance a reviewer gets for it
+  fence.ts           fenced-JSON extraction for ```findings and ```plan: the block ends at the
+                     first ``` where the JSON parses, never at a regex match
+  selfreview.ts      the review machinery pointed at a task's branch: reviewTask writes the same
+                     document in the task's worktree, absorb/editFinding/handBack, explainPrompt
+                     (`a`/`c` in the annotated diff)
+  taskreview.ts      the review loop around a task's work: actionable findings, the hand-back
+                     text, and sweepTaskReviews — after-push reviews of a task's PR, driven by
+                     the review poll. The before-push cycle lives in Dispatcher.reviewBeforePublishing
+  myprs.ts           :prs, the daemon half: one paged GraphQL search for every open PR you
+                     authored (CI, verdicts, review threads, auto-merge and queue state),
+                     threadState (open / answered / outdated / resolved), taskForPr, and the
+                     deterministic actions — reply, mark ready, merge, mergeWhenReady (no method
+                     first, for a merge queue; never --admin). MyPrs reads only while viewed
   prsessions.ts      which Claude Code / Codex sessions are behind a PR: reads whole transcripts
                      (async, re-read only on mtime/size change) for pr-link records, branches and
                      PR URLs; ties ranked named (PR body) > linked > branch > mentions
@@ -180,13 +211,40 @@ src/core/
                      before it does); sessions with no task (plans, drafts) from the registry.
                      Plus the seen-map that makes one "new". :agents and the rail both read it;
                      fleet.check.ts holds the grouping and unread rules
+  ask.ts             the `@` chat: AskChat (one resumable conversation whose tools read colinear and
+                     add/start local reviews — nothing posts), AskStore (every conversation kept
+                     under ask/conversations)
+  disksessions.ts    :sessions — every Claude Code and Codex transcript on disk, described from
+                     its first lines (project, branch, title), newest first
+  staleness.ts       hideStaleDays: per-view thresholds, and what "quiet" means for a task or review
+  spend.ts           a row's cost from its ledger, keeping "unpriced" distinct from zero
+  projectplan.ts     project plans: the tracker's document is the truth, plans/<project>.md a draft
+                     workspace, nothing published until the operator says
+  newproject.ts      drafting a tracker project from a prompt (`:projects` n)
+  init.ts            `coli init`: tracker, key, repos, scope — asks, never overwrites unasked
+  demo.ts            demo mode: a populated board over the sqlite tracker with nothing behind it —
+                     no sessions, no git, no gh, nothing billed
+  highlight.ts       syntax spans for the diff, lexed per hunk so multi-line constructs colour right
+  tunnel.ts          the ssh forward to a remote daemon's socket (`"forward": true`), a child of the
+                     session that opened it
+  open.ts            openUrl
+  providers/sqlite.ts a local tracker in a sqlite file (node:sqlite, loaded lazily): the no-account
+                     path, the demo's backing store, and the second implementation of the
+                     provider interface
   notify.ts          terminal-notifier (click-through URL) with osascript fallback
   log.ts             append log at ~/.local/state/colinear/colinear.log (also captures diverted stderr)
 src/ui/              presentation primitives: Table (generic sortable), CommandBar (prompt+ranked
-                     completion; rank = prefix>substring>subsequence), modals (Dispatch/EditTask/SubIssue/ReviewOptions — `c` in :reviews, NewIssue — `n` in :issues), and Form.tsx — the pieces new popup forms are built from (one label column, one-line choice rows, a fixed-height help area, key hints, the standard form's sizing), ChatLog.tsx (an agent conversation wrapped and scrollable, plus `Working`, the spinner shown while an agent has something of yours), CodeSearch.tsx (the `/` and `*` popup over the annotated diff), AgentRail.tsx (every agent beside every view, `\`),
-                     Header/Crumbs, format helpers, AppCtx definition (context.ts)
-src/views/           registry.ts maps names/aliases → components + hotkey help; issues/board/agents/
-                     task/projects/project/plan/reviews/costs/logs/gc/config/help; custom views wrap
+                     completion; rank = prefix>substring>subsequence), CommandPalette (`:`),
+                     Popup.tsx (an edit over the view it came from — renders last, explicit
+                     height), TextArea, AnnotatedDiff.tsx (the review/task diff with its margin,
+                     file overviews and comment counts), held.ts (useHeldIndex/useHeldPos: a
+                     cursor that stays on its item as a list re-sorts), stacks.ts (PR stacks as
+                     header + member lines, shared by :reviews and :prs), SortBar, AskPopup (`@`),
+                     clipboard.ts, modals (Dispatch/EditTask/SubIssue/ReviewOptions — `c` in :reviews, NewIssue — `n` in :issues, NewProject, Job, ReviewDoc, Answer, CreationProgress), and Form.tsx — the pieces new popup forms are built from (one label column, one-line choice rows, a fixed-height help area, key hints, the standard form's sizing), ChatLog.tsx (an agent conversation wrapped and scrollable, plus `Working`, the spinner shown while an agent has something of yours), CodeSearch.tsx (the `/` and `*` popup over the annotated diff), AgentRail.tsx (every agent beside every view, `\`),
+                     Header.tsx (the title bar) / Crumbs, format helpers, AppCtx definition (context.ts)
+src/views/           registry.ts maps names/aliases → components + hotkey help; issues/board/tasks/
+                     agents/family/task/diff/projects/project/plan/reviews/prs/todo/jobs/sessions/
+                     costs/logs/gc/chan/config/theme/help; custom views wrap
                      IssuesView with a spec. taskActions.tsx holds the verbs a task has (cancel,
                      resume, force, rebase, attach, edit, escalate, …) plus their modals, so the
                      board and :agents (its groups and its table, TaskTable.tsx) are renderings of one set of actions.
@@ -196,6 +254,11 @@ src/views/           registry.ts maps names/aliases → components + hotkey help
                      BoardView draws one grid two ways — statuses as columns, or `t` to transpose
                      them into full-width rows — off the same cursor; windowColumn windows cards
                      down a column, windowLane windows cards across a row.
-                     ChannelView tails a coordination channel (experimental)
+                     ChannelView tails a coordination channel (experimental). TaskTable.tsx is
+                     :tasks (the board as a list, families folded under parents) and :agents'
+                     table; DetailPane.tsx the task pane beside them. reviewparam.check.ts is the
+                     one check that renders a view: :reviews applies its param once
+src/tools/gen-docs.ts the docs generator behind bin/gen-docs: the views table from registry.ts,
+                     a page per view, every alias documented
 src/doctor.ts        npm run doctor — env sanity CLI
 ```

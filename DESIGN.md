@@ -225,7 +225,7 @@ not a reason to jump a dependency), `tracking` and already-queued tasks, and it 
 queue like `resume()` rather than going through `enqueue()`, so no Linear state moves.
 
 **Which model runs a session is a property of what kind of session it is.** `AgentKind` already
-tags all nine — triage, work, maintenance, coordinator, review, plan, draft-issue, draft-project, todo —
+tags all eleven — triage, work, maintenance, coordinator, review, plan, draft-issue, draft-project, todo, job, ask —
 and every session announces one to `:agents`, so that tag is the routing key and no call site needed
 new plumbing to carry it. `model` and `fallbackModel` take the `guidance` shape: a bare string is
 `{ general: it }`, a map names a kind. `modelsFor(cfg, kind, override)` resolves the pair together
@@ -288,6 +288,29 @@ session ends. The bias is towards repeating a message rather than losing one.
 
 Sessions are Claude Code sessions keyed by worktree cwd (`~/.claude/projects/<encoded-cwd>/<session-id>.jsonl`). colinear stores only the session id + worktree; interactive attach (`claude --resume`) and headless resume share the same transcript.
 
+**A family's agents can message each other directly** (`nativeClaudeChannels`, on by default).
+Claude Code's cross-session messaging lets sessions on one machine `SendMessage` each other, and a
+headless SDK session binds an inbox like an interactive one. So the dispatcher names every task
+session `coli-<identifier>` (passed as `--name` through the SDK's `extraArgs`), and each sub-issue's
+prompt lists its siblings' and its coordinator's names. This sits beside the coordination channels
+rather than replacing them. A channel is pull: a sibling sees a post when it reads. A message is
+delivered into the running conversation. The prompt limits agents to the family's names, because
+`ListAgents` also lists the operator's own sessions. Messages ride Claude Code's default inbound
+rule, with no `crossSessionInbound` override, and a message can never grant a permission.
+
+**The `@` chat is a session in the daemon** (`core/ask.ts`), so it outlives the TUI. Each message
+resumes the same conversation, and messages typed mid-turn wait for it. Its colinear tools only
+read and start local work: list reviews and tasks, a review's status, add a PR to the list, start
+a pre-review. Nothing it does may post: the prompt forbids it, and posting, approving and merging
+stay keys the operator presses. Its shell exists for `gh` lookups such as walking a stack. Every
+conversation is kept under `ask/conversations/`, and `ctrl+o` reopens one.
+
+**`:sessions` reads transcripts, not the registry.** `core/disksessions.ts` lists every Claude
+Code and Codex conversation on disk, colinear's or not, from the first lines of each file
+(project, branch, opening prompt). `enter` resumes it in its own cwd with its own runtime. It's
+read-only: nothing is registered, and nothing stops a session open elsewhere from also being
+resumed here.
+
 **A stored worktree path is a claim, not a fact.** A checkout can be removed by anything — you, an
 agent, a disk sweep, a recycled host — and git keeps the *registration* when it goes: the porcelain
 still names the path and the branch and marks it `prunable`. Reading that list without pruning
@@ -301,7 +324,7 @@ commits and the transcript come back, uncommitted work does not.
 ## PR review
 
 A second entity beside tasks, with the same CDC contract (`review-*` deltas, keyed
-`owner/repo#number`). `gh` search finds PRs awaiting my review every 5 minutes; `r` checks the
+`owner/repo#number`). `gh` search finds PRs awaiting my review every `reviewPollSeconds` (60 by default, 30 at least); `r` checks the
 PR's head out in `<repo>-worktrees/review-<n>` and runs one session.
 
 **The document is the artifact.** The agent writes `.colinear-review.md` (git-excluded) —
@@ -394,6 +417,49 @@ Call sites are a whole-word `git grep`, classified per hit (def / call / ref / i
 `symbols.ts`. No language server: a review spans every language a PR touches, and the question
 "who calls this?" is answered well enough by text, provided each hit says what kind of mention it
 is.
+
+**Others' reviews are input.** `fetchOthers` reads what other people have said on the PR
+(inline comments, each review's summary and verdict, the discussion; never yours) deterministically,
+like the thread. The annotated diff draws their inline comments read-only beside colinear's own,
+and `formatOthers` puts them in the review prompt so the review builds on them rather than
+repeating them. They never go into the findings fence, so nothing of theirs can be posted back.
+
+**A file's overview is an `info` finding with a `file` and no `line`.** One per changed file,
+skipping generated, lock and version-only files (`FILE_NOTES_GUIDE`, shared by the PR review and
+the task's local review). Reusing the fence rather than adding a field means editing, round two and
+re-anchoring carry it with no new path. Being `info`, it's filtered out of every posting path, and
+the annotated diff keeps it out of the PR-wide comments. It draws as a sticky box at the top of the
+margin for the file the cursor is in. `layoutMargin`'s `reserved` rows keep findings out from
+under the box: one anchored there starts below it and names its line.
+
+### Your own work, reviewed
+
+A task's work goes through the same review before anyone else sees it (`taskReviews`, on by
+default). **Before the push** (`beforePush`, the default, for every verification tier): the work
+prompt is told to commit and stop (`task.holdPush`), and `Dispatcher.reviewBeforePublishing`
+runs `reviewTask` on the worktree. It hands the actionable findings back on the same session to
+fix and commit, for up to `maxRounds` rounds or until a round finds nothing. Then one last turn
+publishes: the push and the draft PR, or a push onto the PR it already had. A CI-tier task is
+reviewed locally too, so CI runs on what was reviewed, unless `ciPushesFirst` sends it down the
+after-push path. **After the push** (`beforePush: false`): `taskreview.sweepTaskReviews` runs on
+the review poll. A task's PR appears as a review record (`adoptTaskPrs`, the `t` view in
+:reviews); its findings go to an idle agent once; the PR is reviewed again after the next push, up
+to the cap. Both paths tell each reviewer it is round `n` of `max` (`reviewrounds.ts`) so it paces
+itself. Neither posts anything: findings go to the agent, never to GitHub.
+
+### Your PRs
+
+`:prs` is the other direction: every open PR you authored, in any repo `gh` can see. `MyPrs` is a
+daemon-side read that runs only while the view is open, because with ninety open PRs the search
+costs dozens of GitHub points, too much to spend every minute for a closed view. Each review
+thread gets a state (open, answered, outdated, resolved) from who spoke last and GitHub's own
+flags. A PR is tied to the colinear task that opened it (`taskForPr`), or else to the Claude Code
+or Codex session behind it, read from transcripts (`prsessions.ts`). Every action is a
+deterministic `gh` call: reply, mark ready, merge, merge when ready. Merge when ready tries no
+method first, because a merge queue sets its own, and never `--admin`. The exceptions are `a`,
+which hands the open feedback to the task's agent, and `r`, which reviews locally and hands the
+findings to the author session (`prhandoff.ts`). PR stacks draw the same way here as in
+:reviews, from one helper (`ui/stacks.ts`) over `stackOrder`.
 
 ## Project plans
 
@@ -669,7 +735,12 @@ All agent-facing text lives at the bottom of dispatcher.ts. `taskContext()` rend
 
 ## Testing strategy
 
-No unit tests (deliberate for now — UI-heavy, fast-moving). The verification loop is:
+No unit-test framework (deliberate — UI-heavy, fast-moving). What there is instead: `bin/check`
+runs a few dozen `*.check.ts` scripts, each a plain tsx program that pins what a typecheck can't
+see. They cover pure helpers (layout, scoring, parsing), the CDC replay, a backup round trip
+between two homes, worktree recovery and change counting on throwaway repos, `gh` calls against a
+fake `gh` on `PATH`, and one view rendered for real with Ink (`views/reviewparam.check.ts`), for a
+bug that lived in an effect. The verification loop is:
 
 1. `npx tsc --noEmit` — must be clean before every commit. **Ignore editor/LSP diagnostics in this repo; they are chronically stale — trust tsc.**
 2. `npm run build` — refreshes dist so the linked `coli` binary picks up changes.
@@ -763,6 +834,12 @@ If adding tests someday: core/ is mostly pure-ish and dependency-injectable (sto
 | todo ranking scratch cwd | `~/.local/state/colinear/todo/` (empty — the ranking session reads no code) |
 | plan drafts | `~/.local/state/colinear/plans/<project>.md` (workspace only — the tracker's document is the source of truth) |
 | debug log + diverted stderr | `~/.local/state/colinear/colinear.log` |
+| `@` chat | `~/.local/state/colinear/ask/` (its session cwd) and `ask/conversations/*.json` (every conversation) |
+| model catalog | `~/.local/state/colinear/models.json` (what each runtime reports, refreshed daily) |
+| question forms in $EDITOR | `~/.local/state/colinear/answers/` |
+| coordinator and job scratch cwds | `~/.local/state/colinear/coordinator/<ISSUE>/`, `jobs/<id>/` |
+| local tracker | `~/.local/state/colinear/local.db` (the sqlite provider, unless `sqlitePath` says otherwise) |
+| demo worktrees | `~/.local/state/colinear/demo-worktrees/` |
 | coordination channels (experimental) | `~/.local/state/colinear/channels/*.jsonl` + `cursors.json` |
 | socket + pidfile | `~/.local/state/colinear/coli.sock`, `coli.pid` |
 | attach scripts | `~/.local/state/colinear/attach-*.sh` |
