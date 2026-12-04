@@ -1,4 +1,5 @@
 import type { MyPrsState } from './myprs.js';
+import type { TeamEvent } from './team.js';
 import type { AskState, AskSummary } from './ask.js';
 import type { DiskSession } from './disksessions.js';
 import type { ModelCatalog } from './modelcatalog.js';
@@ -11,6 +12,11 @@ import type { AgentSession } from './sessions.js';
 import type { CodeSearchResult, SearchMode } from './symbols.js';
 import type { ProjectBrief } from './newproject.js';
 import type { Config, Issue, RepoConfig, TaskEdits, UiState } from './types.js';
+
+/** What the TUI needs to run a team's lead: where, which session, and its opening turn — or why not. */
+export type TeamStart =
+  | { ok: true; worktree: string; sessionId: string; fresh: boolean; primer: string; identifier: string }
+  | { ok: false; error: string };
 
 /** What :prs asks the daemon to do to one of your PRs. Each is a deterministic gh call, or a message to the task's agent. */
 export type PrAction =
@@ -34,7 +40,7 @@ export const SOCKET_PATH = process.env.COLINEAR_SOCKET || join(STATE_DIR, 'coli.
  * TUI on an old daemon would report nothing at all and an old TUI on a new one
  * would report a requeue twice. A mismatched client refuses to attach.
  */
-export const PROTOCOL_VERSION = 29;
+export const PROTOCOL_VERSION = 30;
 
 /** Backend calls the UI makes. Anything the daemon owns lives here. */
 export type Command =
@@ -101,6 +107,10 @@ export type Command =
   | { name: 'diskSessions'; reqId: number }
   /** :prs — your open PRs (read again when `refresh`), and an action on one */
   | { name: 'myPrs'; reqId: number; refresh: boolean }
+  /** `T`: open an agent team on a task, led from the operator's terminal; its hooks; the lead quitting */
+  | { name: 'teamStart'; reqId: number; id: string }
+  | { name: 'teamEvent'; id: string; event: TeamEvent }
+  | { name: 'teamDone'; id: string }
   | { name: 'prAction'; reqId: number; action: PrAction }
   /** edit, add or drop the comment anchored at a line (rewrites the document) */
   /** by: who wrote it, which decides whether it is signed (absent keeps it as it was) */
@@ -154,6 +164,7 @@ export type ServerMsg =
   | { t: 'codeSearch'; id: string; reqId: number; result: CodeSearchResult }
   | { t: 'diskSessions'; reqId: number; list: DiskSession[] }
   | { t: 'myPrs'; reqId: number; state: MyPrsState }
+  | { t: 'teamStart'; reqId: number; result: TeamStart }
   | { t: 'prAction'; reqId: number; ok: boolean; text: string }
   /** the @ chat changed: every client draws the same conversation */
   | { t: 'ask'; state: AskState }

@@ -105,6 +105,16 @@ If a session dies between accepting a message and acting on it (an abort, a cras
 
 `s` on any task hands your terminal to `claude --resume` in its worktree (a live agent is suspended first — never two writers in one worktree). Chat, steer, do work. Quit claude (`/exit`) and colinear asks **"resume agent in the background? [Y/n]"** — enter sends the conversation, including your interactive stint, back to a headless agent and returns you to the board. `S` opens a plain shell in the worktree without touching the agent.
 
+### Agent teams: lead one from your terminal
+
+`T` on a task opens Claude Code in its worktree as the lead of an [agent team](https://code.claude.com/docs/en/agent-teams). The lead splits the work among teammates who all edit the same worktree. Agent teams only run interactively, so colinear can't run one headless the way it runs a task's agent. It does everything around the session instead:
+
+- **It prepares the session.** A live agent is suspended first, and the lead resumes the task's own session, so it starts with everything the agent did. A task with no session yet gets a new one, primed with the issue the way a work pass is. A task with no worktree gets one cut. The lead is told to commit locally and not to push or open a PR.
+- **It shows the team.** The lead's hooks call `coli hook team <task>` in the background. Each teammate shows as a row in [:agents](views/agents.md) (`APP-12 · backend`), and every task the team creates or finishes is a line in the issue's activity log.
+- **It reviews the work.** Quit the lead and the team's commits go through the same [local review cycle](views/reviews.md#your-tasks-reviewed-before-they-push) as any task: findings go back to the lead's session, now headless, and then the branch is pushed and the draft PR opened. If nothing was committed, the task is parked as `interrupted`.
+
+It needs Claude Code as the work runtime and a daemon on this machine (not [remote](remote.md)). Turn it off with `agentTeamLead: false` (see [configuration](configuration.md)). The session's own spend isn't counted on the task, since it ran outside colinear. The review and publish turns after it are counted.
+
 Restart and in-flight tasks return as `interrupted` (`r` resumes the same transcript); planner chats resume their sessions too. Sessions are cwd-keyed by Claude Code, but colinear pins every session to its worktree path, so you can run `coli` from anywhere.
 
 `r` restarts work that stopped with nobody driving it — `interrupted`, `error`, `escalated`, `needs_input`, `blocked` — plus a [manually dispatched](#manual-dispatch-a-worktree-no-agent) task waiting to be handed over, and a tracking parent when [coordination](configuration.md#experimental-features) is on. On anything else it says why there was nothing to do (the PR is open, the agent is live, the card is done) rather than reporting a requeue it didn't make.

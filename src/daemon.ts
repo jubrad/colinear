@@ -426,6 +426,18 @@ export async function runDaemon(): Promise<void> {
       case 'askOpen':
         if (!ask.open(cmd.id)) reply({ t: 'toast', text: 'that conversation is gone', kind: 'err' });
         break;
+      case 'teamStart':
+        void dispatcher
+          .teamStart(cmd.id)
+          .catch((err: unknown) => ({ ok: false as const, error: String((err as Error)?.message ?? err).slice(0, 200) }))
+          .then((result) => reply({ t: 'teamStart', reqId: cmd.reqId, result }));
+        break;
+      case 'teamEvent':
+        dispatcher.teamEvent(cmd.id, cmd.event);
+        break;
+      case 'teamDone':
+        void dispatcher.teamDone(cmd.id);
+        break;
       case 'myPrs': {
         const answer = () => reply({ t: 'myPrs', reqId: cmd.reqId, state: myPrs.get() });
         if (isDemo(cfg)) {

@@ -61,6 +61,8 @@ function openFor(agent: AgentSession): FleetEntry['open'] {
   if (agent.kind === 'plan') return { view: 'plan', param: agent.label };
   if (agent.kind === 'job') return { view: 'jobs', param: agent.label };
   if (agent.kind.startsWith('draft') || agent.kind === 'todo') return undefined;
+  // a teammate's row is `APP-12 · backend`: it opens the task the team is on
+  if (agent.kind === 'teammate') return { view: 'task', param: agent.label.split(' · ')[0] };
   return { view: 'task', param: agent.label };
 }
 

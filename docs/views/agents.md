@@ -31,7 +31,7 @@ done 2                                                                │       
 |---|---|
 | **needs you** | an agent that asked a question. Its session has *ended* — it is over until you reply — so these come from the tasks and reviews holding a question, longest-waiting first. |
 | **your move** | stopped on something only you can do: failed or escalated, interrupted by a restart, dispatched without an agent started, sub-issues proposed, a green draft PR to read and promote, changes requested, a conflict, red CI, an approved PR to merge, a pre-review ready to post. |
-| **working** | an agent is running on it right now, longest-running first. KIND is the session's: work, triage, maintenance, review, plan. |
+| **working** | an agent is running on it right now, longest-running first. KIND is the session's: work, triage, maintenance, review, plan, or teammate — one row per member of an [agent team](../dispatch.md#agent-teams-lead-one-from-your-terminal) (`APP-12 · backend`), opening the task the team is on. |
 | **waiting** | somebody or something else moves next: a blocker, a reviewer, CI still running, a free slot in the queue, sub-issues a tracking parent is waiting on. |
 | **done** | tasks finished in the last hour, and sessions with no task behind them — a plan, a draft — for ten minutes after they end, with their outcome. |
 

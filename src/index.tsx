@@ -9,6 +9,9 @@ import { render } from 'ink';
 import { App, VERSION } from './app.js';
 import { connectToDaemon } from './client.js';
 import { consumePendingAction } from './core/attach.js';
+import { teamSettings } from './core/team.js';
+import { teamHookCommand } from './core/teamhook.js';
+import { sessionNameFor } from './core/dispatcher.js';
 import { parseAnswerDoc } from './core/answers.js';
 import { runInit } from './core/init.js';
 import { configPath, ensureConfigFile, loadConfig } from './core/config.js';
@@ -434,6 +437,29 @@ async function runTui(): Promise<void> {
       } else {
         spawnSync(planRuntime.cli.command, args, { cwd: action.worktree, stdio: 'inherit' });
       }
+    } else if (action.kind === 'team') {
+      // A Claude Code agent team, led from here: teams are interactive-only,
+      // so the lead runs in this terminal and colinear watches it over hooks.
+      // Quitting hands what the team committed to the local review cycle.
+      console.log(`${action.identifier}: leading an agent team — quit claude to hand the work to colinear's review\n`);
+      // how the hooks reach colinear again: this same program, from source or built
+      const self = [process.execPath, ...process.execArgv, process.argv[1]];
+      const args = [
+        ...(action.fresh ? ['--session-id', action.sessionId] : ['--resume', action.sessionId]),
+        '--permission-mode',
+        cfg.attachPermissionMode,
+        ...(cfg.nativeClaudeChannels ? ['--name', sessionNameFor(action.identifier)] : []),
+        '--settings',
+        teamSettings(self, action.issueId),
+        action.primer,
+      ];
+      spawnSync(agentNamed(cfg, 'claude').cli.command, args, {
+        cwd: action.worktree,
+        stdio: 'inherit',
+        env: { ...process.env, CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '1' },
+      });
+      conn.dispatcher.teamDone(action.issueId);
+      console.log(`${action.identifier}: the team's work goes to colinear's local review, then it is published`);
     } else if (action.kind === 'edit-answers') {
       openEditor(cfg, action.path);
       const answers = parseAnswerDoc(readFileSync(action.path, 'utf8'), action.count);
@@ -724,5 +750,6 @@ else if (command === 'issue') await issueCommand(argv.slice(1));
 else if (command === 'backup') await cleanly(() => backupCommand(argv.slice(1)));
 else if (command === 'restore') await cleanly(() => restoreCommand(argv.slice(1)));
 else if (command === 'demo') demoCommand();
+else if (command === 'hook' && sub === 'team') await teamHookCommand(argv[2]);
 else if (command === '--tui') await runTui();
 else supervise();

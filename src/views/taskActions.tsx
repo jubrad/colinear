@@ -102,6 +102,21 @@ export function useTaskActions(): TaskActions {
     }
     if (input === 's') attachSession(selected, ctx);
     if (input === 'S') attachShell(selected, ctx);
+    // T: an agent team on this task, led from this terminal (agentTeamLead).
+    // The daemon suspends a live agent and prepares the session; the lead runs here.
+    if (input === 'T') {
+      if (!ctx.cfg.agentTeamLead) return ctx.toast('agent teams are off — agentTeamLead in the config', 'info');
+      if (ctx.cfg.remote) return ctx.toast('an agent team runs where the daemon does — not over a remote connection', 'err');
+      if (selected.teamLead) return ctx.toast(`${selected.issue.identifier} already has a team open`, 'info');
+      const id = selected.issue.id;
+      ctx.toast(`${selected.issue.identifier}: preparing an agent team…`, 'info');
+      void ctx.dispatcher.teamStart(id).then((r) => {
+        if (!r.ok) return ctx.toast(r.error, 'err');
+        setPendingAction({ kind: 'team', issueId: id, identifier: r.identifier, worktree: r.worktree, sessionId: r.sessionId, fresh: r.fresh, primer: r.primer });
+        ctx.quit();
+      });
+      return;
+    }
     if (input === 'm') setRepoModal(selected);
     if (input === 'M') setMessaging(selected);
     if (input === 'u') {
@@ -355,6 +370,7 @@ export const TASK_ACTION_KEYS: Array<[string, string]> = [
   ['x', 'cancel'],
   ['s', 'attach claude'],
   ['S', 'shell'],
+  ['T', 'agent team'],
   ['r', 'resume'],
   ['f', 'force start'],
   ['F', 'family view'],

@@ -254,6 +254,8 @@ export interface Task {
    * reviews the worktree first (taskReviews.beforePush), then publishes.
    */
   holdPush?: boolean;
+  /** an agent team is open on this task, led from the operator's terminal (`T`) */
+  teamLead?: { sessionId: string; startedAt: number };
   /** local review rounds run on this task before it was published */
   autoReviewRounds?: number;
   /** the reviewed commit whose findings went back to the agent */
@@ -1006,6 +1008,12 @@ export interface Config {
    * Code's SendMessage while they run — alongside colinear's own channels.
    */
   nativeClaudeChannels: boolean;
+  /**
+   * `T` on a task opens Claude Code in its worktree as an agent team's lead
+   * (default on): its teammates show in colinear, and the work goes through
+   * the same local review cycle before it is pushed.
+   */
+  agentTeamLead: boolean;
   /** how often the daemon asks GitHub for review requests and refreshes the PRs it tracks (default 60, at least 30) */
   reviewPollSeconds: number;
   /**

@@ -58,7 +58,8 @@ export function loadState(cfg: Config): void {
         t.tokens.cacheRead === undefined
           ? { input: 0, output: t.tokens.output, cacheRead: t.tokens.input, cacheWrite: 0 }
           : t.tokens;
-      store.upsert({ ...t, status, tokens, question: undefined });
+      // a team's lead lives in a terminal, not here: its quitting still reaches a new daemon, but the roster did not survive
+      store.upsert({ ...t, status, tokens, question: undefined, teamLead: undefined });
       if (status === 'interrupted') {
         store.addActivity(t.issue.id, 'colinear restarted — press r to resume');
       }
