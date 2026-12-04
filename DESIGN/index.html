@@ -2510,7 +2510,12 @@ itself. Neither posts anything: findings go to the agent, never to GitHub.</p>
 <h3 id="your-prs">Your PRs<a class="headerlink" href="#your-prs" title="Permanent link">&para;</a></h3>
 <p><code>:prs</code> is the other direction: every open PR you authored, in any repo <code>gh</code> can see. <code>MyPrs</code> is a
 daemon-side read that runs only while the view is open, because with ninety open PRs the search
-costs dozens of GitHub points, too much to spend every minute for a closed view. Each review
+costs dozens of GitHub points, too much to spend every minute for a closed view. That read is about
+fifteen seconds of sequential search pages, so the last one is cached on disk (<code>myprs.json</code>) and
+the view opens on it at once. A read starts with the rows on screen, read directly by
+<code>fetchPrsByRef</code> (one aliased query with each PR's state, so a merged one drops out), then pages
+through the search. Each step is merged with <code>overlay</code> and broadcast (<code>myPrsState</code>), not returned
+as one answer at the end. Each review
 thread gets a state (open, answered, outdated, resolved) from who spoke last and GitHub's own
 flags. A PR is tied to the colinear task that opened it (<code>taskForPr</code>), or else to the Claude Code
 or Codex session behind it, read from transcripts (<code>prsessions.ts</code>). Every action is a
@@ -2880,6 +2885,10 @@ bug that lived in an effect. The verification loop is:</p>
 <tr>
 <td>model catalog</td>
 <td><code>~/.local/state/colinear/models.json</code> (what each runtime reports, refreshed daily)</td>
+</tr>
+<tr>
+<td><code>:prs</code> cache</td>
+<td><code>~/.local/state/colinear/myprs.json</code> (the last read of your open PRs)</td>
 </tr>
 <tr>
 <td>question forms in $EDITOR</td>

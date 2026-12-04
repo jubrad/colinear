@@ -1633,13 +1633,20 @@ conversation.</p>
 </tr>
 <tr>
 <td><code>u</code></td>
-<td>read your PRs again</td>
+<td>read your PRs again, the ones on screen first</td>
 </tr>
 </tbody>
 </table>
 <p>The list is read from GitHub only while <code>:prs</code> is open: when it opens, every two minutes while it
 stays open, and on <code>u</code>. Ninety open PRs cost dozens of GitHub API points a read, too much to spend
 every minute for a view nobody is looking at.</p>
+<p><strong>It opens on the last read, at once.</strong> The daemon keeps the list it last read, on disk
+(<code>myprs.json</code> in the state directory), so <code>:prs</code> shows it immediately, even after a restart. The
+header says how old it is (<code>read 12m ago</code>), and while a new read runs it says so in yellow, with how
+far it has got. A whole read is a search of several pages, a few seconds each. So the read starts
+with <strong>the PRs on your screen</strong>: one direct query, a second or two, which also drops any that merged
+or closed since. The search then fills in the rest page by page, and each step reaches the view as
+it lands. Anything still shown from the old read stays until the search confirms or replaces it.</p>
 
 
 
