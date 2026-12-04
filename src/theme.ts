@@ -38,6 +38,12 @@ export interface ThemeTokens {
   /** column header text */
   header: string;
   selection: string;
+  /**
+   * The faint background behind a line that has comments on it — a tint off
+   * the theme's own ground, so it reads as "something here", not as a
+   * selection. Empty where the palette has no colour subtle enough.
+   */
+  commented: string;
   /** blocked by another issue: parked, not failing */
   blocked: string;
   /** text drawn on a coloured badge (the crumbs) */
@@ -72,6 +78,7 @@ export const THEMES: Record<string, ThemeDef> = {
       dim: 'gray',
       header: '#87d7ff',
       selection: '#ffd700',
+      commented: '#1f2a36',
       blocked: '#af87ff',
       onBadge: 'black',
     },
@@ -94,6 +101,7 @@ export const THEMES: Record<string, ThemeDef> = {
       dim: 'gray',
       header: 'cyanBright',
       selection: 'whiteBright',
+      commented: '',
       blocked: 'blueBright',
       onBadge: 'black',
     },
@@ -116,6 +124,7 @@ export const THEMES: Record<string, ThemeDef> = {
       dim: '#7f849c',
       header: '#89dceb',
       selection: '#f5e0dc',
+      commented: '#313244',
       blocked: '#b4befe',
       onBadge: '#11111b',
     },
@@ -138,6 +147,7 @@ export const THEMES: Record<string, ThemeDef> = {
       dim: '#8c8fa1',
       header: '#209fb5',
       selection: '#dc8a78',
+      commented: '#e6e9ef',
       blocked: '#7287fd',
       onBadge: '#eff1f5',
     },
@@ -160,6 +170,7 @@ export const THEMES: Record<string, ThemeDef> = {
       dim: '#6272a4',
       header: '#8be9fd',
       selection: '#f8f8f2',
+      commented: '#343746',
       blocked: '#9580ff',
       onBadge: '#282a36',
     },
@@ -182,6 +193,7 @@ export const THEMES: Record<string, ThemeDef> = {
       dim: '#616e88',
       header: '#8fbcbb',
       selection: '#eceff4',
+      commented: '#3b4252',
       blocked: '#5e81ac',
       onBadge: '#2e3440',
     },
@@ -204,6 +216,7 @@ export const THEMES: Record<string, ThemeDef> = {
       dim: '#928374',
       header: '#83a598',
       selection: '#ebdbb2',
+      commented: '#3c3836',
       blocked: '#83a598',
       onBadge: '#282828',
     },
@@ -226,6 +239,7 @@ export const THEMES: Record<string, ThemeDef> = {
       dim: '#565f89',
       header: '#7aa2f7',
       selection: '#c0caf5',
+      commented: '#292e42',
       blocked: '#9d7cd8',
       onBadge: '#1a1b26',
     },
@@ -248,6 +262,7 @@ export const THEMES: Record<string, ThemeDef> = {
       dim: '#657b83',
       header: '#268bd2',
       selection: '#eee8d5',
+      commented: '#073642',
       blocked: '#6c71c4',
       onBadge: '#002b36',
     },

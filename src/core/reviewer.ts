@@ -43,6 +43,13 @@ const DIFF_LIMIT = 2_000_000;
 
 const SEVERITIES = new Set(['blocking', 'consider', 'nit', 'praise', 'comment', 'info']);
 
+/**
+ * How a reviewer writes each file's overview — shared by the PR review and
+ * the task's local review, which draw them the same way: pinned at the top
+ * of the margin while the cursor is in that file.
+ */
+export const FILE_NOTES_GUIDE = `**Each changed file gets one overview**: an \`info\` entry with \`file\` and no \`line\`, saying in a sentence or two what the change does in that file — the core logical change and why, not a list of the edits. The reader sees it pinned above that file's diff while they read it, so keep it brief. Skip files with no logic to explain: generated files, lockfiles, and files that only move versions (requirements.txt, package-lock.json, go.sum, Cargo.lock, a version bump in a manifest). With the overview carrying the file's story, a line-anchored \`info\` is only for a place where a specific line needs context the overview cannot give — a few per review, not one per hunk.`;
+
 /** ```findings preferred, ```json accepted. */
 const FENCE_NAMES = ['findings', 'json'];
 
@@ -1285,6 +1292,7 @@ End the file with a \`findings\` block: a JSON **array**, one object per finding
 \`\`\`findings
 [
   {"comment": "Solid; the precedence rule is the one thing worth a second look."},
+  {"file": "src/x.rs", "severity": "info", "comment": "Config merging now applies scoped values over global ones, where global used to win; only config::merge changes behaviour, the rest threads the new scope through."},
   {"file": "src/x.rs", "line": 42, "severity": "blocking", "comment": "Full comment to the author, in markdown.\\n\\nParagraphs are fine."},
   {"file": "src/x.rs", "line": 38, "severity": "info", "comment": "Scoped values win over global ones here; the precedence is set in config::merge and nothing else depends on the order, so this is safe to read on its own."}
 ]
@@ -1303,7 +1311,9 @@ What does not: restating a line in English (\`increments the counter\`), narrati
 
 And it is not the place for criticism: anything you would say to the author gets a real severity instead.
 
-Rules for the rest of the array: \`file\` is the repository-relative path exactly as it appears in the diff; \`line\` is a line **in the new version of the file** that the diff touches — omit both only when the point isn't about any particular place, and it will be posted in the review body instead; \`severity\` is one of blocking, consider, nit, praise, comment, or info (never posted). Keep the \`## Findings\` prose short — a line per finding is plenty, since the full text is in the array.
+${FILE_NOTES_GUIDE}
+
+Rules for the rest of the array: \`file\` is the repository-relative path exactly as it appears in the diff; \`line\` is a line **in the new version of the file** that the diff touches — omit both only when the point isn't about any particular place, and it will be posted in the review body instead — except an \`info\` entry with a \`file\` and no \`line\`, which is that file's overview and is never posted; \`severity\` is one of blocking, consider, nit, praise, comment, or info (never posted). Keep the \`## Findings\` prose short — a line per finding is plenty, since the full text is in the array.
 
 colinear assembles the posted body itself: your lead with the count of what you raised folded in (\"Solid — 2 considerations, 1 nit.\"), then anything that had no line to attach to. Don't write those parts yourself.
 

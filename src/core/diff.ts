@@ -209,9 +209,15 @@ export function layoutMargin(
    * the trade backwards.
    */
   focused?: string,
+  /**
+   * Rows at the top that something else covers — the file's overview, sticky
+   * above the margin. Nothing starts in them: a finding anchored there starts
+   * just below instead and, having left its line, names it.
+   */
+  reserved = 0,
 ): MarginRow[] {
   const rows: MarginRow[] = visible.map(() => ({ text: '', kind: 'empty' as const }));
-  let next = 0; // the first row not already spoken for
+  let next = Math.min(reserved, visible.length); // the first row not already spoken for
 
   for (const [start, entry] of visible.entries()) {
     const stack = (Array.isArray(entry) ? entry : [entry]).filter((item) => item.comment ?? item.note);
