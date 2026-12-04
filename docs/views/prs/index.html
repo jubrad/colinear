@@ -1561,7 +1561,7 @@ conversation.</p>
 </tr>
 </tbody>
 </table>
-<p>colinear's own review sessions are never picked. The preview names the session <code>r</code> would use, and
+<p>colinear's own review sessions are never picked. A review session is one a review recorded, one running as a review, or one that ran in a <code>review-&lt;n&gt;</code> checkout. It's never judged by its name: <code>r</code> resumes the author's session under the PR's own name, and that session stays the author. The preview names the session <code>r</code> would use, and
 <code>e</code> steps through the others when there are several. Reading the transcripts makes the daemon's first
 <code>:prs</code> read take a few seconds longer. After that only changed transcripts are read again.</p>
 <p><strong>On the PR itself.</strong> Each of these is a <code>gh</code> call you confirm; no agent does them:</p>
