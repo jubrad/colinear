@@ -762,6 +762,8 @@ export function ReviewsView(props: { param?: string }) {
                   bold={onCursor && !lit}
                   dimColor={r.hidden && !onCursor}
                 >
+                  {/* a stacked PR's whole row steps in under the one it is built on */}
+                  {line.mark && <Text color={lit ? undefined : theme.dim}>{line.mark}</Text>}
                   <Text color={lit ? undefined : flag?.color}>{cell(flag?.glyph ?? '', W.flag)}</Text>
                   <Text color={lit ? undefined : REVIEW_COLORS[r.status] ?? theme.dim}>
                     {ACTIVE.includes(r.status) ? spinner(ctx.now) : statusGlyph(r)}{' '}
@@ -769,7 +771,6 @@ export function ReviewsView(props: { param?: string }) {
                   <ReviewedCell review={r} now={ctx.now} fresh={fresh(r)} plain={lit} />
                   <UpdatedCell review={r} now={ctx.now} plain={lit} />
                   <Text bold>{cell(`${shortRepo(r.repository)}#${r.number}`, W.pr)}</Text>
-                  {line.mark && <Text color={lit ? undefined : theme.dim}>{line.mark}</Text>}
                   {r.task && <Text color={lit ? undefined : theme.accent}>{r.task} </Text>}
                   <Text bold={fresh(r)} color={!lit && r.isDraft ? theme.dim : undefined}>
                     {r.title}
@@ -827,8 +828,11 @@ export function ReviewsView(props: { param?: string }) {
           if (line.kind === 'stack') return <StackHeader key={line.key} line={line} lit={onCursor} bold={false} />;
           const r = line.review;
           const flag = freshness(r);
+          const mark = line.mark ?? '';
           return (
             <Text key={r.id} wrap="truncate" inverse={onCursor} dimColor={r.hidden && !onCursor}>
+              {/* a stacked PR's whole row steps in under the one it is built on */}
+              {mark && <Text color={onCursor ? undefined : theme.dim}>{mark}</Text>}
               <Text color={onCursor ? undefined : flag?.color}>{cell(flag?.glyph ?? '', W.flag)}</Text>
               <Text color={onCursor ? undefined : REVIEW_COLORS[r.status] ?? theme.dim}>
                 {ACTIVE.includes(r.status) ? spinner(ctx.now) : statusGlyph(r)}{' '}
@@ -841,12 +845,11 @@ export function ReviewsView(props: { param?: string }) {
                 {cell(r.isDraft ? 'draft' : r.queued ? 'queued' : r.autoMerge ? 'auto' : 'open', W.draft)}
               </Text>
               {(() => {
-                // the stack mark and the task tag come out of the title's width, so the columns after it stay put
-                const mark = line.mark ?? '';
+                // the stack mark (drawn at the row's start) and the task tag come out of
+                // the title's width, so the columns after it stay put
                 const tag = r.task ? `${r.task} ` : '';
                 return (
                   <Text>
-                    {mark && <Text color={onCursor ? undefined : theme.dim}>{mark}</Text>}
                     {tag && <Text color={onCursor ? undefined : theme.accent}>{tag}</Text>}
                     <Text bold={fresh(r)}>{cell(r.title, Math.max(4, cols.title - mark.length - tag.length))}</Text>
                   </Text>
