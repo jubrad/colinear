@@ -65,7 +65,7 @@ colinear's own review sessions are never picked. The preview names the session `
 | `!` | merge it, with the first method the repo allows: squash, then merge commit, then rebase. It asks first and says if it isn't approved or CI isn't green |
 | `w` | **merge when ready**: GitHub merges it once it's approved and green, or adds it to the merge queue where the base branch has one. With a queue, no method is passed, since the queue sets its own. Without one, it uses the method `!` would. It asks first, `w` again turns it off, and a PR already in the queue is left to GitHub. The decision column reads `auto` or `queued` while it's on. The same key does the same in [:reviews](reviews.md) |
 | `o` | open it on GitHub · `t` the task |
-| `z` | fold or open the PR stack the cursor is in; `enter` on a stack's header does the same. A PR whose base branch is another of your open PRs, in the same repo, is drawn under it as a [stack](reviews.md), bottom first, each row stepped in a level deeper per PR behind a `└`, at the bottom PR's place in the list. Folded, the header says how many have open feedback, failing CI or approval |
+| `z` | fold or open the PR stack the cursor is in; `enter` on a stack's header does the same. A PR whose base branch is another of your open PRs, in the same repo, is drawn under it as a [stack](reviews.md), bottom first, each PR's number stepped in a level deeper behind a `└` while the other columns stay put, at the bottom PR's place in the list. Folded, the header says how many have open feedback, failing CI or approval |
 
 | key | what |
 |---|---|

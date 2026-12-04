@@ -654,13 +654,13 @@ PR's branch:
 
 ```
 - stack · app · feature/auth-tokens · 3 PRs
-└ ○  1h   app#120   Add the token store
-  └ ○  —    app#121   Issue tokens on login
-    └ ○  —    app#124   Expire tokens after an hour
+○  1h   └ app#120       Add the token store
+○  —      └ app#121     Issue tokens on login
+○  —        └ app#124   Expire tokens after an hour
 ```
 
-The PRs run bottom first, each joined to the one it's built on, its whole row indented a level
-deeper. The
+The PRs run bottom first, each joined to the one it's built on, its number indented a level deeper.
+The columns around it stay put. The
 stack sits where the sort puts its bottom PR, and PRs in no stack are unaffected. `z` on any PR in a
 stack, or `enter` on its header, folds it to the header line and back. A folded header still says
 how many of its PRs are pre-reviewed or being reviewed, so a closed stack doesn't hide finished
