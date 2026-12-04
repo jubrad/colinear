@@ -1,4 +1,4 @@
-import { familyStatus, type CoordinatorTools } from './coordinator.js';
+import { coordinatorPrompt, familyStatus, type CoordinatorTools } from './coordinator.js';
 import { Dispatcher, familyMessaging, sessionNameFor } from './dispatcher.js';
 import { store } from './store.js';
 import type { Config, Task } from './types.js';
@@ -56,6 +56,9 @@ check('a session name is the identifier, prefixed and safe', sessionNameFor('APP
   check('and its own', /You answer to `coli-APP-2`/.test(text));
   check('and to message no one else', /Message ONLY these names/.test(text));
 }
+// nativeClaudeChannels off: the coordinator is not told about SendMessage
+check('native Claude channels on: the coordinator may SendMessage', /SendMessage/.test(coordinatorPrompt(parent, [], [])));
+check('off: it is not told to', !/SendMessage/.test(coordinatorPrompt(parent, [], [], false)));
 
 if (failures.length) {
   console.error(`coordinator: ${failures.length} failed\n  ${failures.join('\n  ')}`);

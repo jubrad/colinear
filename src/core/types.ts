@@ -1000,6 +1000,12 @@ export interface Config {
      */
     ciPushesFirst: boolean;
   };
+  /**
+   * Native Claude channels (default on): a family's Claude sessions answer to
+   * `coli-<identifier>` and may message each other directly with Claude
+   * Code's SendMessage while they run — alongside colinear's own channels.
+   */
+  nativeClaudeChannels: boolean;
   /** how often the daemon asks GitHub for review requests and refreshes the PRs it tracks (default 60, at least 30) */
   reviewPollSeconds: number;
   /**

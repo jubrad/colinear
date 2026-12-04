@@ -72,7 +72,7 @@ export function familyStatus(parent: Task): string {
     .join('\n') + proposed;
 }
 
-export function coordinatorPrompt(parent: Task, channelIds: string[], messages: string[]): string {
+export function coordinatorPrompt(parent: Task, channelIds: string[], messages: string[], messaging = true): string {
   const lines = [
     `# Coordinating ${parent.issue.identifier}: ${parent.issue.title}`,
     '',
@@ -85,9 +85,13 @@ export function coordinatorPrompt(parent: Task, channelIds: string[], messages: 
     '## What you can do',
     '- mcp__colinear__family_status — the live state of every sub-issue (use it before deciding anything)',
     '- mcp__colinear__family_message — send a sub-issue\'s agent an instruction; an idle one is woken to read it',
-    '- SendMessage — while a sub-issue\'s agent is running, message it directly and at once: each answers to',
-    `  coli-<its identifier> (e.g. coli-${parent.subIssues?.[0]?.identifier ?? 'APP-12'}). Use family_message for one that is idle.`,
-    '  Message only your family\'s sessions; ListAgents also lists the operator\'s own, which are not yours to message.',
+    ...(messaging
+      ? [
+          '- SendMessage — while a sub-issue\'s agent is running, message it directly and at once: each answers to',
+          `  coli-<its identifier> (e.g. coli-${parent.subIssues?.[0]?.identifier ?? 'APP-12'}). Use family_message for one that is idle.`,
+          '  Message only your family\'s sessions; ListAgents also lists the operator\'s own, which are not yours to message.',
+        ]
+      : []),
     '- mcp__colinear__family_cancel — stop a sub-issue\'s agent (it can be resumed later by the operator)',
     '- mcp__colinear__family_propose — propose new sub-issues. This does NOT create them: the operator approves',
     '  them. Say so when you propose, rather than reporting them as created,',
