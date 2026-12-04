@@ -1951,10 +1951,13 @@ lit; <code>]</code> and <code>[</code> hop to the next and previous file, and th
 says where you are (<code>2/5</code>). It opens at the <strong>top of the diff</strong> — <code>n</code>/<code>N</code> still walk what the agent
 flagged, from wherever you are.</p>
 <div class="highlight"><pre><span></span><code>┌ diff ──────────────────────────────┬──────────────────────────┐
-│     1  fn reconnect(&amp;mut self) {   │                          │
-│ ▍  42 +    for _ in 0..RETRIES {   │ ▌ This retry loop has no │
+│     1  fn reconnect(&amp;mut self) {   │ ╭──────────────────────╮ │
+│     2      let n = self.retries;   │ │ Reconnect now retries│ │
+│     3      self.reset();           │ │ with a fixed budget. │ │
+│    41      ...                     │ ╰──────────────────────╯ │
+│ 1  42 +    for _ in 0..RETRIES {   │ ▌ This retry loop has no │
 │     43        self.call()?;        │ ▌ backoff, so a flapping…│
-│ ▍  44 +    self.handle = sub()?;   │ │ Re-opens the SUBSCRIBE │
+│ │  44 +    self.handle = sub()?;   │ │ Re-opens the SUBSCRIBE │
 ├────────────────────────────────────┴──────────────────────────┤
 │ you  why does the casing matter?                              │
 └───────────────────────────────────────────────────────────────┘
@@ -1962,8 +1965,20 @@ flagged, from wherever you are.</p>
 <p>The right column is a <strong>margin</strong>: every comment sits at the height of the line it is about, so you
 read the two together without looking anything up. A review document read end to end gives you the
 findings in the agent's order; this gives them in the <strong>code's</strong> order, which is the order you check
-them in. <code>▍</code> marks an annotated line, <code>n</code>/<code>N</code> walk between them, and the view opens on the first one
-rather than on a file header.</p>
+them in. A line with comments on it shows <strong>how many</strong> in the gutter (<code>1</code>, <code>2</code>, … <code>+</code> past nine,
+counting other reviewers' too) on a faint tint the width of the pane, so you can see from a long
+way off where the conversation is. A block's other lines carry a <code>│</code> for its extent, and so does
+a line with only an annotation, which is untinted. <code>n</code>/<code>N</code> walk between them, and the view opens
+on the first one rather than on a file header.</p>
+<p>At the top of the margin sits <strong>the file's overview</strong>, in a small box: a sentence or two on what
+the change does in the file the cursor is in. It's sticky, so it stays put however far down the
+file you scroll, and it follows you when you move to another file. Findings anchored on the rows
+it covers start just beneath it and name their line (<code>↑2</code>). The reviewer writes one per changed
+file, skipping generated files, lockfiles and files that only bump versions such as
+<code>requirements.txt</code>. With the overview carrying each file's story, it writes far fewer
+line annotations. In the review document an overview is an <code>info</code> finding with a <code>file</code> and no
+<code>line</code>, so like any annotation it's never posted. The title counts overviews separately from
+comments.</p>
 <p>Two kinds share the margin, told apart by their bar:</p>
 <ul>
 <li><strong><code>▌</code> a comment</strong> the agent would send, coloured by severity — red <em>blocking</em>, yellow <em>consider</em>,
@@ -2041,8 +2056,8 @@ the review document, so what you post and what the agent sees never diverge — 
 your wording, and</code>p` posts it.</p>
 <p><strong>A line can hold more than one finding.</strong> A comment and a note on the same line, two findings from
 the agent, or a block that covers a line with its own comment are all normal. The margin draws
-everything anchored on a line as one stack, numbered <code>1/2</code>, <code>2/2</code>. The diff's marker column shows
-the count instead of <code>▍</code>, and the footer says <code>1/2 on this line</code>. <code>n</code>/<code>N</code> step through a line's
+everything anchored on a line as one stack, numbered <code>1/2</code>, <code>2/2</code>. The diff's marker column counts
+the comments on it, and the footer says <code>1/2 on this line</code>. <code>n</code>/<code>N</code> step through a line's
 findings before moving to the next line, and inside the reader (<code>enter</code>) they move between them
 without leaving it. <code>e</code>, <code>d</code> and <code>enter</code> act on the selected finding. <code>I</code> edits the line's note if
 there is one, and otherwise adds a new note beside what's there. Before, a note added to a commented
