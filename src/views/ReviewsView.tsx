@@ -1,5 +1,6 @@
 import { agentFor, agentNamed, pickableModels } from '../core/agent.js';
 import { modelsFor } from '../core/models.js';
+import { mergeWhenReadyStep } from '../core/myprs.js';
 import { Box, Text, useInput } from 'ink';
 import TextInput from 'ink-text-input';
 import { execFile } from 'node:child_process';
@@ -111,7 +112,7 @@ export function ReviewsView(props: { param?: string }) {
   const [sorting, setSorting] = useState(false);
   const [noting, setNoting] = useState(false);
   const [note, setNote] = useState('');
-  const [confirm, setConfirm] = useState<'post' | 'approve' | 'request-changes'>();
+  const [confirm, setConfirm] = useState<'post' | 'approve' | 'request-changes' | { autoMerge: boolean; ask: string }>();
   const [reading, setReading] = useState(false);
   const [diffs, setDiffs] = useState<Record<string, string>>({});
   /** per review: files widened to the whole file, or opened from a search */
@@ -426,7 +427,14 @@ export function ReviewsView(props: { param?: string }) {
     (input, key) => {
       if (confirm) {
         if (input === 'y' || key.return) {
-          if (confirm === 'post') ctx.dispatcher.postReview(selected!.id);
+          if (typeof confirm === 'object') {
+            // merge when ready: a deterministic gh call, the same one :prs makes
+            const pr = `${selected!.repository}#${selected!.number}`;
+            ctx.toast(`${confirm.autoMerge ? 'turning on' : 'turning off'} merge when ready for ${pr}…`, 'info');
+            void ctx.dispatcher
+              .prAction({ kind: 'auto-merge', repository: selected!.repository, number: selected!.number, enable: confirm.autoMerge })
+              .then((r) => ctx.toast(r.text, r.ok ? 'ok' : 'err'));
+          } else if (confirm === 'post') ctx.dispatcher.postReview(selected!.id);
           else ctx.dispatcher.reviewVerdict(selected!.id, confirm);
         }
         setConfirm(undefined);
@@ -507,6 +515,11 @@ export function ReviewsView(props: { param?: string }) {
       if (input === 'x' && ACTIVE.includes(selected.status)) ctx.dispatcher.cancelReview(selected.id);
       if (input === 'p' && (selected.summary || selected.doc)) setConfirm('post');
       if (input === 'A') setConfirm('approve');
+      if (input === 'w') {
+        const next = mergeWhenReadyStep(selected);
+        if (next.toast) ctx.toast(next.toast, 'info');
+        else setConfirm({ autoMerge: next.enable!, ask: next.ask! });
+      }
       if (input === 'X') setConfirm('request-changes');
       if (input === 'n') setNoting(true);
       if (input === 'o') {
@@ -845,7 +858,7 @@ export function ReviewsView(props: { param?: string }) {
               <UpdatedCell review={r} now={ctx.now} plain={onCursor} />
               <Text bold>{cell(`${shortRepo(r.repository)}#${r.number}`, W.pr)}</Text>
               <Text color={onCursor ? undefined : r.isDraft ? theme.dim : theme.ok}>
-                {cell(r.isDraft ? 'draft' : 'open', W.draft)}
+                {cell(r.isDraft ? 'draft' : r.queued ? 'queued' : r.autoMerge ? 'auto' : 'open', W.draft)}
               </Text>
               {(() => {
                 // the stack mark and the task tag come out of the title's width, so the columns after it stay put
@@ -927,7 +940,9 @@ export function ReviewsView(props: { param?: string }) {
       {confirm && selected && (
         <Box borderStyle="double" borderColor={theme.key} paddingX={1}>
           <Text>
-            {confirm === 'post'
+            {typeof confirm === 'object'
+              ? confirm.ask
+              : confirm === 'post'
               ? `post ${selected.findings?.length ?? 0} comment(s) to ${selected.repository}#${selected.number}?`
               : `${confirm === 'approve' ? 'approve' : 'request changes on'} ${selected.repository}#${selected.number}?`}{' '}
             <Text color={theme.key}>y</Text>
@@ -1000,7 +1015,7 @@ function DetailHead(props: { review: Review; now: number; resumeHint: (id: strin
       <Text bold wrap="truncate">
         {review.repository}#{review.number}{' '}
         <Text dimColor>
-          {review.author} · {review.isDraft ? 'draft' : 'open'} ·{' '}
+          {review.author} · {review.isDraft ? 'draft' : review.queued ? 'in the merge queue' : review.autoMerge ? 'merges when ready' : 'open'} ·{' '}
           {review.headRefName || '?'} → {review.baseRefName || '?'}
           {review.startedAt ? ` · ${formatDuration(review, now)}` : ''}
           {review.costUsd ? ` · $${review.costUsd.toFixed(2)} · ${formatTokens(review.tokens)} tok` : ''}
@@ -1386,6 +1401,7 @@ export const reviewsKeys: Array<[string, string]> = [
   ['p', 'post comments'],
   ['A', 'approve'],
   ['X', 'request changes'],
+  ['w', 'merge when ready — on or off (asks first)'],
   ['n', 'note'],
   ['o', 'open PR'],
   ['x', 'cancel'],

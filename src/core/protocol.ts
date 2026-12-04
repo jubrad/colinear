@@ -17,6 +17,8 @@ export type PrAction =
   | { kind: 'reply'; repository: string; number: number; commentId: number; body: string }
   | { kind: 'ready'; repository: string; number: number }
   | { kind: 'merge'; repository: string; number: number }
+  /** merge when ready (GitHub's auto-merge, or the merge queue); enable false turns it off */
+  | { kind: 'auto-merge'; repository: string; number: number; enable: boolean }
   | { kind: 'address'; repository: string; number: number };
 
 /**

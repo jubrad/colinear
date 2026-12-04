@@ -1,4 +1,7 @@
-import { addressText, feedbackTally, taskForPr, threadState, type MyPr } from './myprs.js';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { addressText, feedbackTally, mergeWhenReady, mergeWhenReadyStep, taskForPr, threadState, type MyPr } from './myprs.js';
 import type { Task } from './types.js';
 
 /**
@@ -45,8 +48,47 @@ check('an outdated one is flagged to check before changing', /already addressed/
 check('a resolved one is not handed over', !/RESOLVED-ONE/.test(text));
 check('it is told not to reply on GitHub itself, and to keep the PR draft', /Do not reply on GitHub yourself/.test(text) && /draft/.test(text));
 
+// w: merge when ready — what it asks, and what it refuses to do
+const ref = { repository: 'o/app', number: 12 };
+check('w asks before turning it on', mergeWhenReadyStep(ref).enable === true && /merge o\/app#12 when ready/.test(mergeWhenReadyStep(ref).ask ?? ''));
+check('and says it waits for approval when there is none yet', /once approved/.test(mergeWhenReadyStep({ ...ref, reviewDecision: 'REVIEW_REQUIRED' }).ask ?? ''));
+check('on a PR already set, it asks to turn it off', mergeWhenReadyStep({ ...ref, autoMerge: true }).enable === false);
+check('a queued PR is left to GitHub', !mergeWhenReadyStep({ ...ref, queued: true }).ask && /merge queue/.test(mergeWhenReadyStep({ ...ref, queued: true }).toast ?? ''));
+check('a draft has to be ready first', !mergeWhenReadyStep({ ...ref, isDraft: true }).ask);
+
+// the gh calls, against a fake gh: no method first (a merge queue refuses one),
+// then the repo's method when gh asks for one; never --admin
+{
+  const dir = mkdtempSync(join(tmpdir(), 'coli-gh-'));
+  const logFile = join(dir, 'calls');
+  writeFileSync(
+    join(dir, 'gh'),
+    `#!/bin/sh
+echo "$*" >> "${logFile}"
+case "$*" in
+  "repo view"*) echo '{"squashMergeAllowed":false,"mergeCommitAllowed":true}' ;;
+  *"--auto --merge"*) echo "Pull request o/app#12 will be automatically merged via merge when all requirements are met" ;;
+  *"--auto"*) echo "--merge, --rebase, or --squash required when not running interactively" >&2; exit 1 ;;
+  *"--disable-auto"*) exit 0 ;;
+esac
+`,
+  );
+  chmodSync(join(dir, 'gh'), 0o755);
+  const path = process.env.PATH;
+  process.env.PATH = `${dir}:${path}`;
+  const said = await mergeWhenReady('o/app', 12, true).catch((e: Error) => `ERR ${e.message}`);
+  const calls = readFileSync(logFile, 'utf8').trim().split('\n');
+  check('without a queue it falls back to the repo\'s method', /automatically merged via merge/.test(said), said);
+  check('trying no method first', calls[0] === 'pr merge 12 -R o/app --auto' && calls.at(-1) === 'pr merge 12 -R o/app --auto --merge', calls.join(' | '));
+  check('and never bypasses anything', !calls.some((c) => c.includes('--admin')));
+  await mergeWhenReady('o/app', 12, false);
+  check('off is --disable-auto', readFileSync(logFile, 'utf8').trim().split('\n').at(-1) === 'pr merge 12 -R o/app --disable-auto');
+  process.env.PATH = path;
+  rmSync(dir, { recursive: true, force: true });
+}
+
 if (failures.length) {
   console.error(`my prs: ${failures.length} failed\n  ${failures.join('\n  ')}`);
   process.exit(1);
 }
-console.log('ok — feedback is open, answered, outdated or resolved; a PR finds the task that opened it;\n     and only what is still open goes to the agent');
+console.log('ok — feedback is open, answered, outdated or resolved; a PR finds the task that opened it;\n     and only what is still open goes to the agent; w asks, tries the merge-queue way first, and\n     never bypasses');

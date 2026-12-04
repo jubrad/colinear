@@ -37,7 +37,7 @@ import { store } from './core/store.js';
 import { TodoManager } from './core/todolist.js';
 import { JobRunner } from './core/jobs.js';
 import { AskChat } from './core/ask.js';
-import { addressText, markReady, mergePr, MyPrs, replyToComment, taskForPr } from './core/myprs.js';
+import { addressText, markReady, mergePr, mergeWhenReady, MyPrs, replyToComment, taskForPr } from './core/myprs.js';
 import { agentNamed, knownAgents } from './core/agent.js';
 import { CATALOG_REFRESH_MS, getCatalog, loadCatalog, refreshCatalog, saveCatalog } from './core/modelcatalog.js';
 
@@ -450,6 +450,7 @@ export async function runDaemon(): Promise<void> {
             return `${label} is ready for review`;
           }
           if (a.kind === 'merge') return `merged ${label} (${await mergePr(a.repository, a.number)})`;
+          if (a.kind === 'auto-merge') return mergeWhenReady(a.repository, a.number, a.enable);
           // address: the open feedback, to the agent of the task that opened it
           const pr = myPrs.get().prs.find((p) => p.repository === a.repository && p.number === a.number);
           if (!pr) throw new Error(`${label} is not in the list — u reads it again`);
@@ -468,6 +469,8 @@ export async function runDaemon(): Promise<void> {
           .then((text) => {
             done(true, text);
             void myPrs.refresh();
+            // the same PR may be on :reviews, which shows merge when ready too
+            if (a.kind === 'auto-merge' || a.kind === 'merge') void pollReviewRequests(cfg);
           })
           .catch((err: unknown) => done(false, String((err as { stderr?: string })?.stderr ?? (err as Error)?.message ?? err).trim().slice(0, 200)));
         break;

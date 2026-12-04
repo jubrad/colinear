@@ -2,7 +2,7 @@ import { Box, Text, useInput } from 'ink';
 import { execFile } from 'node:child_process';
 import { useEffect, useMemo, useState } from 'react';
 import { useTasks } from '../core/hooks.js';
-import { feedbackTally, taskForPr, type MyPr, type MyPrsState, type PrThread, type ThreadState } from '../core/myprs.js';
+import { feedbackTally, mergeWhenReadyStep, taskForPr, type MyPr, type MyPrsState, type PrThread, type ThreadState } from '../core/myprs.js';
 import type { PrAction } from '../core/protocol.js';
 import { age } from '../core/fleet.js';
 import { theme } from '../theme.js';
@@ -28,10 +28,11 @@ const stateColor = (s: ThreadState) =>
 const ago = (at: number, now: number) => (age(at, now) === 'now' ? 'just now' : `${age(at, now)} ago`);
 const ciText = (ci?: string) => (ci === 'SUCCESS' ? '✓ ci' : ci === 'FAILURE' || ci === 'ERROR' ? '✗ ci' : ci ? '… ci' : '');
 const ciColor = (ci?: string) => (ci === 'SUCCESS' ? theme.ok : ci === 'FAILURE' || ci === 'ERROR' ? theme.err : theme.dim);
+// merge when ready outranks the verdict in the column: it is what happens next
 const decisionText = (pr: MyPr) =>
-  pr.reviewDecision === 'APPROVED' ? 'approved' : pr.reviewDecision === 'CHANGES_REQUESTED' ? 'changes' : pr.isDraft ? 'draft' : 'in review';
+  pr.queued ? 'queued' : pr.autoMerge ? 'auto' : pr.reviewDecision === 'APPROVED' ? 'approved' : pr.reviewDecision === 'CHANGES_REQUESTED' ? 'changes' : pr.isDraft ? 'draft' : 'in review';
 const decisionColor = (pr: MyPr) =>
-  pr.reviewDecision === 'APPROVED' ? theme.ok : pr.reviewDecision === 'CHANGES_REQUESTED' ? theme.err : theme.dim;
+  pr.queued || pr.autoMerge ? theme.merged : pr.reviewDecision === 'APPROVED' ? theme.ok : pr.reviewDecision === 'CHANGES_REQUESTED' ? theme.err : theme.dim;
 
 /**
  * `:prs` — every PR you have open, wherever it is: its state, its review
@@ -96,7 +97,7 @@ export function PrsView(_props: { param?: string }) {
   }, [selected?.id]);
 
   const act = (action: PrAction) => {
-    setBusy(`${action.kind === 'reply' ? 'replying' : action.kind === 'ready' ? 'marking ready' : action.kind === 'merge' ? 'merging' : 'handing the feedback over'}…`);
+    setBusy(`${action.kind === 'reply' ? 'replying' : action.kind === 'ready' ? 'marking ready' : action.kind === 'merge' ? 'merging' : action.kind === 'auto-merge' ? (action.enable ? 'turning on merge when ready' : 'turning off merge when ready') : 'handing the feedback over'}…`);
     void ctx.dispatcher.prAction(action).then((r) => {
       setBusy(undefined);
       ctx.toast(r.text, r.ok ? 'ok' : 'err');
@@ -156,6 +157,11 @@ export function PrsView(_props: { param?: string }) {
           action: { kind: 'merge', ...ref },
           text: `merge ${selected.id}${selected.reviewDecision !== 'APPROVED' ? ' — it is not approved' : ''}${selected.ci && selected.ci !== 'SUCCESS' ? ` — CI is ${selected.ci.toLowerCase()}` : ''}?`,
         });
+      }
+      if (input === 'w') {
+        const next = mergeWhenReadyStep(selected);
+        if (next.toast) return ctx.toast(next.toast, 'info');
+        return setConfirm({ action: { kind: 'auto-merge', ...ref, enable: next.enable! }, text: next.ask! });
       }
       if (input === 't' && task) return ctx.navigate('task', task.issue.identifier);
       // the task's keys — message (M), attach (s), shell (S), diff (v) — on the task that opened it
@@ -316,6 +322,7 @@ function PrPreview(props: {
       <Text dimColor wrap="truncate">
         {pr.headRefName} → {pr.baseRefName} · {pr.isDraft ? 'draft' : 'ready'} · {decisionText(pr)}
         {pr.mergeable === 'CONFLICTING' ? ' · conflicts' : ''}
+        {pr.queued ? ' · in the merge queue' : pr.autoMerge ? ' · merges when ready (w turns it off)' : ''}
         {task ? <Text color={theme.accent}> · task {task} (M message · s attach · a address)</Text> : <Text> · no colinear task</Text>}
       </Text>
       <Text wrap="truncate" color={theme.info}>
@@ -357,6 +364,7 @@ export const prsKeys: Array<[string, string]> = [
   ['c', 'reply to the selected thread, as you'],
   ['d', 'mark ready for review'],
   ['!', 'merge (asks first)'],
+  ['w', 'merge when ready — on or off (asks first)'],
   ['o t', 'open on GitHub · the task'],
   ['/ h u', 'filter · quiet PRs · read again'],
 ];

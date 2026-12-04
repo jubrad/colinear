@@ -541,6 +541,7 @@ the network) still just fails and says so, because re-anchoring cannot help with
 | `l` `j` / → ← | into and out of the [preview](#side-by-side), on a wide terminal — `enter` there opens the diff at that finding |
 | `p` post · `A` approve · `X` request changes · `n` attach a note that rides along |
 | `s` | hand the terminal to that review's claude session |
+| `w` | **merge when ready**: GitHub merges the PR once its requirements are met, or adds it to the merge queue where the base branch has one. It asks first, and `w` again turns it off. A PR already in the queue is left to GitHub (`o` opens it). The list shows `auto` or `queued` where the draft/open column was, and the preview says so. It's the same `gh pr merge --auto` call `w` makes in [:prs](prs.md) and never uses `--admin` |
 | `,` | sort: needs-me / reviewed / updated / size / repo / author / cost — the [sort bar](../README.md#sorting) (`S` too). Remembered |
 | `m` | only yours, or every review. Remembered |
 | `z` | fold or open the PR stack the cursor is in; `enter` on a stack's header does the same |

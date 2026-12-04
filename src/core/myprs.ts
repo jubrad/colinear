@@ -53,6 +53,10 @@ export interface MyPr {
   mergeable?: string;
   /** SUCCESS · FAILURE · PENDING · ERROR, from the head commit's checks */
   ci?: string;
+  /** merge when ready is on: GitHub merges it once its requirements are met */
+  autoMerge?: boolean;
+  /** waiting in the base branch's merge queue */
+  queued?: boolean;
   /** the latest verdict of each reviewer who gave one */
   verdicts: Array<{ author: string; state: string }>;
   threads: PrThread[];
@@ -95,6 +99,7 @@ query($q: String!, $after: String) {
     pageInfo { hasNextPage endCursor }
     nodes { ... on PullRequest {
       number title url isDraft updatedAt headRefName baseRefName reviewDecision mergeable
+      autoMergeRequest { enabledAt } isInMergeQueue
       repository { nameWithOwner }
       commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
       latestReviews(first: 10) { nodes { author { login } state } }
@@ -116,6 +121,8 @@ interface Node {
   baseRefName: string;
   reviewDecision?: string | null;
   mergeable?: string | null;
+  autoMergeRequest?: { enabledAt?: string } | null;
+  isInMergeQueue?: boolean;
   repository: { nameWithOwner: string };
   commits?: { nodes: Array<{ commit: { statusCheckRollup?: { state: string } | null } }> };
   latestReviews?: { nodes: Array<{ author?: { login: string } | null; state: string }> };
@@ -155,6 +162,8 @@ export async function fetchMyPrs(cap = 120): Promise<MyPr[]> {
         baseRefName: n.baseRefName,
         reviewDecision: n.reviewDecision ?? undefined,
         mergeable: n.mergeable ?? undefined,
+        autoMerge: n.autoMergeRequest ? true : undefined,
+        queued: n.isInMergeQueue || undefined,
         ci: n.commits?.nodes[0]?.commit.statusCheckRollup?.state ?? undefined,
         verdicts: (n.latestReviews?.nodes ?? [])
           .filter((r) => r.author?.login && r.author.login.toLowerCase() !== me.toLowerCase())
@@ -212,11 +221,58 @@ export async function markReady(repository: string, number: number): Promise<voi
  * then rebase — rather than guessing and failing. Returns the method used.
  */
 export async function mergePr(repository: string, number: number): Promise<string> {
+  const method = await mergeMethod(repository);
+  await exec('gh', ['pr', 'merge', String(number), '-R', repository, `--${method}`]);
+  return method;
+}
+
+/**
+ * Merge when ready: GitHub merges the PR once its requirements are met — the
+ * approvals, the checks — or, where the base branch has a merge queue, puts
+ * it in the queue. `enable: false` turns it off again. Tried without a merge
+ * method first, because a merge queue sets its own and refuses one; a repo
+ * without a queue then asks for a method, and gets the one `!` would use.
+ * What GitHub said comes back, since "will be merged" and "added to the
+ * merge queue" are different news.
+ */
+export async function mergeWhenReady(repository: string, number: number, enable = true): Promise<string> {
+  const pr = [String(number), '-R', repository];
+  if (!enable) {
+    await exec('gh', ['pr', 'merge', ...pr, '--disable-auto']);
+    return `merge when ready is off for ${repository}#${number}`;
+  }
+  const said = (r: { stdout: string; stderr: string }) => (r.stdout || r.stderr).trim().split('\n')[0] || `${repository}#${number} merges when ready`;
+  try {
+    return said(await exec('gh', ['pr', 'merge', ...pr, '--auto']));
+  } catch (err) {
+    const text = String((err as { stderr?: string })?.stderr ?? err);
+    if (/clean status|is in clean|already mergeable/i.test(text)) throw new Error(`${repository}#${number} can merge right now — ! merges it`);
+    if (!/--merge|--squash|--rebase|not running interactively/i.test(text)) throw err;
+  }
+  const method = await mergeMethod(repository);
+  return said(await exec('gh', ['pr', 'merge', ...pr, '--auto', `--${method}`]));
+}
+
+/**
+ * What `w` does to a PR, in :prs and :reviews alike: ask before turning merge
+ * when ready on or off, or say why it does neither. A queued PR is past what
+ * it can undo — taking one out of the queue is GitHub's to do.
+ */
+export function mergeWhenReadyStep(pr: { id?: string; repository: string; number: number; isDraft?: boolean; autoMerge?: boolean; queued?: boolean; reviewDecision?: string }): { enable?: boolean; ask?: string; toast?: string } {
+  const name = `${pr.repository}#${pr.number}`;
+  if (pr.queued) return { toast: `${name} is in the merge queue — o opens it to take it out` };
+  if (pr.autoMerge) return { enable: false, ask: `turn off merge when ready for ${name}?` };
+  if (pr.isDraft) return { toast: `${name} is a draft — it has to be ready for review first` };
+  const waiting = pr.reviewDecision && pr.reviewDecision !== 'APPROVED' ? ' (it merges once approved and green)' : '';
+  return { enable: true, ask: `merge ${name} when ready${waiting}? GitHub merges it, or queues it, once its requirements are met` };
+}
+
+/** The method `!` merges with: squash where the repo allows it, then a merge commit, then rebase. */
+async function mergeMethod(repository: string): Promise<string> {
   const { stdout } = await exec('gh', ['repo', 'view', repository, '--json', 'squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed']);
   const allowed = JSON.parse(stdout) as { squashMergeAllowed?: boolean; mergeCommitAllowed?: boolean; rebaseMergeAllowed?: boolean };
   const method = allowed.squashMergeAllowed ? 'squash' : allowed.mergeCommitAllowed ? 'merge' : allowed.rebaseMergeAllowed ? 'rebase' : undefined;
   if (!method) throw new Error(`${repository} allows no merge method colinear knows`);
-  await exec('gh', ['pr', 'merge', String(number), '-R', repository, `--${method}`]);
   return method;
 }
 
