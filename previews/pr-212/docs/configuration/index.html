@@ -1779,9 +1779,14 @@
 <td>where a repo <a href="#repos">added from GitHub</a> is cloned</td>
 </tr>
 <tr>
-<td><code>agentTeams</code></td>
-<td><code>{ "familyMessaging": true, "interactiveLead": true }</code></td>
-<td>Claude Code's agent-team features. <code>familyMessaging</code> names each task session <code>coli-&lt;identifier&gt;</code> and tells a family's agents how to message each other with <code>SendMessage</code> (<a href="../../COORDINATION/">details</a>). <code>interactiveLead</code> enables <code>T</code>, which leads an agent team on a task from your terminal, with each teammate shown and the work reviewed locally before it's pushed (<a href="../dispatch/#agent-teams-lead-one-from-your-terminal">details</a>). <code>false</code> turns both off.</td>
+<td><code>agentTeamLead</code></td>
+<td><code>true</code></td>
+<td><code>T</code> leads a Claude Code agent team on a task from your terminal: each teammate shows in :agents and the team's work is reviewed locally before it's pushed. <a href="../dispatch/#agent-teams-lead-one-from-your-terminal">Details</a></td>
+</tr>
+<tr>
+<td><code>nativeClaudeChannels</code></td>
+<td><code>true</code></td>
+<td>a family's Claude sessions answer to <code>coli-&lt;identifier&gt;</code> and message each other directly with Claude Code's <code>SendMessage</code> while they run, alongside colinear's own <a href="#experimental-features">channels</a>. Claude sessions only; <code>false</code> turns it off. <a href="../../COORDINATION/">Details</a></td>
 </tr>
 <tr>
 <td><code>taskReviews</code></td>
