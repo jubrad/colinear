@@ -876,6 +876,90 @@
   
   
     <li class="md-nav__item">
+      <a href="docs/views/tasks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    :tasks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="docs/views/agents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    :agents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="docs/views/family/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    :family
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="docs/views/task/" class="md-nav__link">
         
   
@@ -904,6 +988,34 @@
   
   
     <li class="md-nav__item">
+      <a href="docs/views/diff/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    :diff
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="docs/views/reviews/" class="md-nav__link">
         
   
@@ -912,6 +1024,34 @@
     
   
     :reviews
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="docs/views/prs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    :prs
   
 
     
@@ -1164,6 +1304,34 @@
     
   
     :config
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="docs/views/sessions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    :sessions
   
 
     
@@ -1480,7 +1648,9 @@ coli<span class="w">                             </span><span class="c1"># `?` f
 <li><strong>Dispatch</strong> — an agent per issue, in a worktree cut from your repo. Triage picks the repo and scopes the work, the work pass implements it and opens a <strong>draft</strong> PR. Agents never mark a PR ready; that's your keypress.</li>
 <li><strong>Watch</strong> — a kanban board and a table view of every task: live duration, tokens, cost, subtask progress, CI and review state, blocked-by chains. <code>:agents</code> (or <code>\</code> for a rail beside every view) lists every agent and task by whose move it is: asking you a question, stopped on a step only you can take, working, waiting on someone else, just done.</li>
 <li><strong>Steer</strong> — answer an agent's questions in a form, message a running agent without attaching, attach to its session and hand it back, cancel, resume, rebase.</li>
-<li><strong>Review</strong> — PRs awaiting your review get an assisted pre-review you edit and post deterministically, never by an agent.</li>
+<li><strong>Review</strong> — PRs awaiting your review get an assisted pre-review, written alongside what other reviewers already said, which you edit and post deterministically, never by an agent. Your own tasks' work is reviewed locally before it's pushed, and the findings go back to the agent that wrote it.</li>
+<li><strong>Your PRs</strong> — <code>:prs</code> lists every PR you have open, with its CI, its reviewers' feedback and whether that feedback is still open, ties each to the task or session that wrote it, and lets you reply, mark ready, merge, or merge when ready.</li>
+<li><strong>Ask</strong> — <code>@</code> opens a chat with an agent that can run colinear ("add every PR in this stack to reviews and start a local review on each"). <code>:sessions</code> lists every Claude Code and Codex conversation on the machine, and <code>enter</code> resumes one.</li>
 <li><strong>Plan</strong> — a read-only planning chat that drafts sub-issues for you to approve.</li>
 <li><strong>Prioritize</strong> — <code>:todo</code> pulls reviews, waiting agents, your issues, milestones and projects into one list, ranked by an agent against a policy you can rewrite: reviews within a working day, deadlines, then priority.</li>
 <li><strong>Jobs</strong> — <code>:jobs</code> runs work you ask for directly, by hand or on a cron schedule: "review the dependabot PRs and approve the clean ones", "summarise my week on GitHub". Each job's permissions are its own — which colinear actions it may take, whether your MCP servers come with it — and every run leaves a report.</li>

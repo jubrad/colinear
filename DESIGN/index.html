@@ -776,6 +776,90 @@
   
   
     <li class="md-nav__item">
+      <a href="../docs/views/tasks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    :tasks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../docs/views/agents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    :agents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../docs/views/family/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    :family
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../docs/views/task/" class="md-nav__link">
         
   
@@ -804,6 +888,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../docs/views/diff/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    :diff
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../docs/views/reviews/" class="md-nav__link">
         
   
@@ -812,6 +924,34 @@
     
   
     :reviews
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../docs/views/prs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    :prs
   
 
     
@@ -1064,6 +1204,34 @@
     
   
     :config
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../docs/views/sessions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    :sessions
   
 
     
@@ -1373,6 +1541,34 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="PR review">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#your-own-work-reviewed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Your own work, reviewed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#your-prs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Your PRs
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1691,6 +1887,34 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="PR review">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#your-own-work-reviewed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Your own work, reviewed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#your-prs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Your PRs
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -2085,7 +2309,7 @@ queues the task so that session happens now. Waking deliberately skips <code>blo
 not a reason to jump a dependency), <code>tracking</code> and already-queued tasks, and it pushes onto the
 queue like <code>resume()</code> rather than going through <code>enqueue()</code>, so no Linear state moves.</p>
 <p><strong>Which model runs a session is a property of what kind of session it is.</strong> <code>AgentKind</code> already
-tags all nine — triage, work, maintenance, coordinator, review, plan, draft-issue, draft-project, todo —
+tags all eleven — triage, work, maintenance, coordinator, review, plan, draft-issue, draft-project, todo, job, ask —
 and every session announces one to <code>:agents</code>, so that tag is the routing key and no call site needed
 new plumbing to carry it. <code>model</code> and <code>fallbackModel</code> take the <code>guidance</code> shape: a bare string is
 <code>{ general: it }</code>, a map names a kind. <code>modelsFor(cfg, kind, override)</code> resolves the pair together
@@ -2142,6 +2366,26 @@ soon as something is yielded, long before the agent acts on it, so a pushed mess
 <code>inFlight</code>, clears it on each <code>result</code>, and hands anything still open back to the task when the
 session ends. The bias is towards repeating a message rather than losing one.</p>
 <p>Sessions are Claude Code sessions keyed by worktree cwd (<code>~/.claude/projects/&lt;encoded-cwd&gt;/&lt;session-id&gt;.jsonl</code>). colinear stores only the session id + worktree; interactive attach (<code>claude --resume</code>) and headless resume share the same transcript.</p>
+<p><strong>A family's agents can message each other directly</strong> (<code>nativeClaudeChannels</code>, on by default).
+Claude Code's cross-session messaging lets sessions on one machine <code>SendMessage</code> each other, and a
+headless SDK session binds an inbox like an interactive one. So the dispatcher names every task
+session <code>coli-&lt;identifier&gt;</code> (passed as <code>--name</code> through the SDK's <code>extraArgs</code>), and each sub-issue's
+prompt lists its siblings' and its coordinator's names. This sits beside the coordination channels
+rather than replacing them. A channel is pull: a sibling sees a post when it reads. A message is
+delivered into the running conversation. The prompt limits agents to the family's names, because
+<code>ListAgents</code> also lists the operator's own sessions. Messages ride Claude Code's default inbound
+rule, with no <code>crossSessionInbound</code> override, and a message can never grant a permission.</p>
+<p><strong>The <code>@</code> chat is a session in the daemon</strong> (<code>core/ask.ts</code>), so it outlives the TUI. Each message
+resumes the same conversation, and messages typed mid-turn wait for it. Its colinear tools only
+read and start local work: list reviews and tasks, a review's status, add a PR to the list, start
+a pre-review. Nothing it does may post: the prompt forbids it, and posting, approving and merging
+stay keys the operator presses. Its shell exists for <code>gh</code> lookups such as walking a stack. Every
+conversation is kept under <code>ask/conversations/</code>, and <code>ctrl+o</code> reopens one.</p>
+<p><strong><code>:sessions</code> reads transcripts, not the registry.</strong> <code>core/disksessions.ts</code> lists every Claude
+Code and Codex conversation on disk, colinear's or not, from the first lines of each file
+(project, branch, opening prompt). <code>enter</code> resumes it in its own cwd with its own runtime. It's
+read-only: nothing is registered, and nothing stops a session open elsewhere from also being
+resumed here.</p>
 <p><strong>A stored worktree path is a claim, not a fact.</strong> A checkout can be removed by anything — you, an
 agent, a disk sweep, a recycled host — and git keeps the <em>registration</em> when it goes: the porcelain
 still names the path and the branch and marks it <code>prunable</code>. Reading that list without pruning
@@ -2153,7 +2397,7 @@ mystery. The recovery is real but partial, and saying which half is missing is p
 commits and the transcript come back, uncommitted work does not.</p>
 <h2 id="pr-review">PR review<a class="headerlink" href="#pr-review" title="Permanent link">&para;</a></h2>
 <p>A second entity beside tasks, with the same CDC contract (<code>review-*</code> deltas, keyed
-<code>owner/repo#number</code>). <code>gh</code> search finds PRs awaiting my review every 5 minutes; <code>r</code> checks the
+<code>owner/repo#number</code>). <code>gh</code> search finds PRs awaiting my review every <code>reviewPollSeconds</code> (60 by default, 30 at least); <code>r</code> checks the
 PR's head out in <code>&lt;repo&gt;-worktrees/review-&lt;n&gt;</code> and runs one session.</p>
 <p><strong>The document is the artifact.</strong> The agent writes <code>.colinear-review.md</code> (git-excluded) —
 prose for the operator, ending in a <code>findings fence holding a JSON array. Findings are
@@ -2238,6 +2482,43 @@ useful, commenting on one is not.</p>
 <code>symbols.ts</code>. No language server: a review spans every language a PR touches, and the question
 "who calls this?" is answered well enough by text, provided each hit says what kind of mention it
 is.</p>
+<p><strong>Others' reviews are input.</strong> <code>fetchOthers</code> reads what other people have said on the PR
+(inline comments, each review's summary and verdict, the discussion; never yours) deterministically,
+like the thread. The annotated diff draws their inline comments read-only beside colinear's own,
+and <code>formatOthers</code> puts them in the review prompt so the review builds on them rather than
+repeating them. They never go into the findings fence, so nothing of theirs can be posted back.</p>
+<p><strong>A file's overview is an <code>info</code> finding with a <code>file</code> and no <code>line</code>.</strong> One per changed file,
+skipping generated, lock and version-only files (<code>FILE_NOTES_GUIDE</code>, shared by the PR review and
+the task's local review). Reusing the fence rather than adding a field means editing, round two and
+re-anchoring carry it with no new path. Being <code>info</code>, it's filtered out of every posting path, and
+the annotated diff keeps it out of the PR-wide comments. It draws as a sticky box at the top of the
+margin for the file the cursor is in. <code>layoutMargin</code>'s <code>reserved</code> rows keep findings out from
+under the box: one anchored there starts below it and names its line.</p>
+<h3 id="your-own-work-reviewed">Your own work, reviewed<a class="headerlink" href="#your-own-work-reviewed" title="Permanent link">&para;</a></h3>
+<p>A task's work goes through the same review before anyone else sees it (<code>taskReviews</code>, on by
+default). <strong>Before the push</strong> (<code>beforePush</code>, the default, for every verification tier): the work
+prompt is told to commit and stop (<code>task.holdPush</code>), and <code>Dispatcher.reviewBeforePublishing</code>
+runs <code>reviewTask</code> on the worktree. It hands the actionable findings back on the same session to
+fix and commit, for up to <code>maxRounds</code> rounds or until a round finds nothing. Then one last turn
+publishes: the push and the draft PR, or a push onto the PR it already had. A CI-tier task is
+reviewed locally too, so CI runs on what was reviewed, unless <code>ciPushesFirst</code> sends it down the
+after-push path. <strong>After the push</strong> (<code>beforePush: false</code>): <code>taskreview.sweepTaskReviews</code> runs on
+the review poll. A task's PR appears as a review record (<code>adoptTaskPrs</code>, the <code>t</code> view in
+:reviews); its findings go to an idle agent once; the PR is reviewed again after the next push, up
+to the cap. Both paths tell each reviewer it is round <code>n</code> of <code>max</code> (<code>reviewrounds.ts</code>) so it paces
+itself. Neither posts anything: findings go to the agent, never to GitHub.</p>
+<h3 id="your-prs">Your PRs<a class="headerlink" href="#your-prs" title="Permanent link">&para;</a></h3>
+<p><code>:prs</code> is the other direction: every open PR you authored, in any repo <code>gh</code> can see. <code>MyPrs</code> is a
+daemon-side read that runs only while the view is open, because with ninety open PRs the search
+costs dozens of GitHub points, too much to spend every minute for a closed view. Each review
+thread gets a state (open, answered, outdated, resolved) from who spoke last and GitHub's own
+flags. A PR is tied to the colinear task that opened it (<code>taskForPr</code>), or else to the Claude Code
+or Codex session behind it, read from transcripts (<code>prsessions.ts</code>). Every action is a
+deterministic <code>gh</code> call: reply, mark ready, merge, merge when ready. Merge when ready tries no
+method first, because a merge queue sets its own, and never <code>--admin</code>. The exceptions are <code>a</code>,
+which hands the open feedback to the task's agent, and <code>r</code>, which reviews locally and hands the
+findings to the author session (<code>prhandoff.ts</code>). PR stacks draw the same way here as in
+:reviews, from one helper (<code>ui/stacks.ts</code>) over <code>stackOrder</code>.</p>
 <h2 id="project-plans">Project plans<a class="headerlink" href="#project-plans" title="Permanent link">&para;</a></h2>
 <p>A third entity beside tasks and reviews, same CDC contract (<code>plan-*</code> deltas, keyed by project id).
 It is the review-document pattern with the storage <strong>inverted</strong>: there, colinear owns the file and
@@ -2461,7 +2742,12 @@ every live worktree looks dead.</p>
 <h2 id="prompts">Prompts<a class="headerlink" href="#prompts" title="Permanent link">&para;</a></h2>
 <p>All agent-facing text lives at the bottom of dispatcher.ts. <code>taskContext()</code> renders the shared context block (issue+description+parent, repo/remotes/branch, PRs with pin markers, triage verdict/plan, operator instructions) and heads every work/resume/fixci prompt. Invariants encoded in prompts: draft PRs only (<code>gh pr ready</code> forbidden — human presses <code>d</code>), adopt existing PRs (never duplicate), subtask checklist file <code>.colinear-subtasks.md</code> (git-excluded per worktree, polled every 2s onto the card), verification tiers, fork-workflow rules.</p>
 <h2 id="testing-strategy">Testing strategy<a class="headerlink" href="#testing-strategy" title="Permanent link">&para;</a></h2>
-<p>No unit tests (deliberate for now — UI-heavy, fast-moving). The verification loop is:</p>
+<p>No unit-test framework (deliberate — UI-heavy, fast-moving). What there is instead: <code>bin/check</code>
+runs a few dozen <code>*.check.ts</code> scripts, each a plain tsx program that pins what a typecheck can't
+see. They cover pure helpers (layout, scoring, parsing), the CDC replay, a backup round trip
+between two homes, worktree recovery and change counting on throwaway repos, <code>gh</code> calls against a
+fake <code>gh</code> on <code>PATH</code>, and one view rendered for real with Ink (<code>views/reviewparam.check.ts</code>), for a
+bug that lived in an effect. The verification loop is:</p>
 <ol>
 <li><code>npx tsc --noEmit</code> — must be clean before every commit. <strong>Ignore editor/LSP diagnostics in this repo; they are chronically stale — trust tsc.</strong></li>
 <li><code>npm run build</code> — refreshes dist so the linked <code>coli</code> binary picks up changes.</li>
@@ -2586,6 +2872,30 @@ every live worktree looks dead.</p>
 <tr>
 <td>debug log + diverted stderr</td>
 <td><code>~/.local/state/colinear/colinear.log</code></td>
+</tr>
+<tr>
+<td><code>@</code> chat</td>
+<td><code>~/.local/state/colinear/ask/</code> (its session cwd) and <code>ask/conversations/*.json</code> (every conversation)</td>
+</tr>
+<tr>
+<td>model catalog</td>
+<td><code>~/.local/state/colinear/models.json</code> (what each runtime reports, refreshed daily)</td>
+</tr>
+<tr>
+<td>question forms in $EDITOR</td>
+<td><code>~/.local/state/colinear/answers/</code></td>
+</tr>
+<tr>
+<td>coordinator and job scratch cwds</td>
+<td><code>~/.local/state/colinear/coordinator/&lt;ISSUE&gt;/</code>, <code>jobs/&lt;id&gt;/</code></td>
+</tr>
+<tr>
+<td>local tracker</td>
+<td><code>~/.local/state/colinear/local.db</code> (the sqlite provider, unless <code>sqlitePath</code> says otherwise)</td>
+</tr>
+<tr>
+<td>demo worktrees</td>
+<td><code>~/.local/state/colinear/demo-worktrees/</code></td>
 </tr>
 <tr>
 <td>coordination channels (experimental)</td>
