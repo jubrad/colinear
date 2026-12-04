@@ -64,7 +64,8 @@ check('a description names a session on a line that says so, and only there', se
 const index = new PrSessionIndex(home);
 await index.refresh();
 const label = (id: string) => (id === REVIEW ? 'acme/app#7' : undefined);
-const found = await index.sessionsFor({ repository: 'acme/app', number: 7, headRefName: 'feat-x', sessionIds: [NAMED] }, label);
+const isReview = (id: string) => id === REVIEW;
+const found = await index.sessionsFor({ repository: 'acme/app', number: 7, headRefName: 'feat-x', sessionIds: [NAMED] }, label, isReview);
 const via = Object.fromEntries(found.map((s) => [s.id, s.via]));
 check('the session the PR names is found, and ranks first', found[0]?.id === NAMED && via[NAMED] === 'named', JSON.stringify(via));
 check("Claude Code's pr-link ties the session it was linked to", via[OPENED] === 'linked');
@@ -75,7 +76,13 @@ check('a transcript is kept with its path, for resuming', found.every((s) => s.p
 
 const authors = authorSessions(found).map((s) => s.id);
 check("the review goes to the PR's author, never a mention or colinear's own review", authorSession(found)?.id === NAMED && !authors.includes(CODEX) && !authors.includes(REVIEW), authors.join());
-check('with no named session, the linked one that worked on the branch is the author, over a newer one that only looked', authorSession(await index.sessionsFor({ repository: 'acme/app', number: 7, headRefName: 'feat-x' }, label))?.id === OPENED);
+check('with no named session, the linked one that worked on the branch is the author, over a newer one that only looked', authorSession(await index.sessionsFor({ repository: 'acme/app', number: 7, headRefName: 'feat-x' }, label, isReview))?.id === OPENED);
+// r resumes the author's session under the PR's own name — the shape a review's label has.
+// It is still the author: what a session is decides it, not what it is called
+{
+  const handedOff = await index.sessionsFor({ repository: 'acme/app', number: 7, headRefName: 'feat-x', sessionIds: [NAMED] }, (id) => (id === NAMED || id === REVIEW ? 'acme/app#7' : undefined), isReview);
+  check('the author stays the author while a hand-off runs under the PR\'s name', authorSession(handedOff)?.id === NAMED && !authorSessions(handedOff).some((s) => s.id === REVIEW), authorSessions(handedOff).map((s) => s.id).join());
+}
 check('a main-branch PR is not matched by branch', !(await index.sessionsFor({ repository: 'acme/app', number: 8, headRefName: 'main' })).some((s) => s.via === 'branch'));
 
 if (failures.length) {

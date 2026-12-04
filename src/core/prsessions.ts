@@ -31,6 +31,13 @@ export interface PrSession {
   interactive: boolean;
   /** what colinear ran it for, when colinear did */
   label?: string;
+  /**
+   * One of colinear's own reviews of the PR: it read the code, it did not
+   * write it, so nothing is ever handed to it. Decided by what the session
+   * is — a review's record, or a review checkout — never by its label, which
+   * a hand-off to the author shares (see isReviewSession).
+   */
+  review?: boolean;
   /** the transcript, on the daemon's disk */
   path: string;
   bytes: number;
@@ -88,6 +95,9 @@ export function sessionIdsInBody(body: string | undefined): string[] {
   }
   return [...ids];
 }
+
+/** A review checkout colinear cut: `<repo>-worktrees/review-<n>`. A session that ran there read the PR, it did not write it. */
+const REVIEW_CHECKOUT = /-worktrees\/review-\d+(\/|$)/;
 
 const PR_URL = /github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)/g;
 
@@ -223,7 +233,7 @@ export class PrSessionIndex {
   }
 
   /** The sessions behind one PR, strongest tie first, then newest. */
-  async sessionsFor(pr: PrRef, label?: (id: string) => string | undefined): Promise<PrSession[]> {
+  async sessionsFor(pr: PrRef, label?: (id: string) => string | undefined, isReview?: (id: string) => boolean): Promise<PrSession[]> {
     const key = `${pr.repository}#${pr.number}`.toLowerCase();
     const found = new Map<string, { e: Entry; via: PrSessionVia }>();
     const add = (e: Entry, via: PrSessionVia) => {
@@ -261,6 +271,7 @@ export class PrSessionIndex {
         updatedAt: e.desc.updatedAt,
         interactive: e.desc.interactive,
         label: label?.(e.desc.id),
+        review: isReview?.(e.desc.id) || REVIEW_CHECKOUT.test(e.desc.cwd) || undefined,
         path: e.path,
         bytes: e.size,
         via,

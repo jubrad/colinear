@@ -11,9 +11,6 @@ import type { Config, Review, ReviewFinding } from './types.js';
  * is. Nothing reaches GitHub: the agent fixes and pushes, or says why not.
  */
 
-/** A session another agent could not have been: a colinear review of a PR reads it, it did not write it. */
-const REVIEW_LABEL = /^[\w.-]+\/[\w.-]+#\d+$/;
-
 /**
  * The session to hand a PR's review to: the strongest tie that wrote code —
  * named by the PR, linked to it, or run on its branch. A transcript
@@ -26,7 +23,11 @@ export function authorSession(sessions: PrSession[] | undefined): PrSession | un
 
 /** Every session a PR's review could go to, the default first — what `e` in :prs walks. */
 export function authorSessions(sessions: PrSession[] | undefined): PrSession[] {
-  return (sessions ?? []).filter((s) => s.via !== 'mentions' && !(s.label && REVIEW_LABEL.test(s.label)));
+  // Not by label: `r` resumes the author's own session under the PR's name
+  // (`owner/repo#123`), the same shape a review's label has, and filtering on
+  // it hid the author from its own PR for as long as that session ran and ten
+  // minutes after.
+  return (sessions ?? []).filter((s) => s.via !== 'mentions' && !s.review);
 }
 
 /** Short enough for a confirm line: `claude 3604853a`. */
