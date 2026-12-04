@@ -416,6 +416,22 @@ export interface ProjectPlan {
   endedAt?: number;
 }
 
+/**
+ * A review on its way to the PR's author, for :prs to draw:
+ * `reviewing` until the review ends (including cloning the repo first),
+ * `sending` while a resumed session works through the findings, then `sent`
+ * (a task was handed them, or the session answered), `nothing` (the review
+ * found nothing to act on) or `failed`.
+ */
+export interface ReviewHandoff {
+  /** `APP-12's agent`, `claude 3604853a` */
+  to: string;
+  state: 'reviewing' | 'sending' | 'sent' | 'nothing' | 'failed';
+  at: number;
+  /** comments handed over */
+  count?: number;
+}
+
 export type ReviewStatus =
   /** listed as awaiting my review; nothing done yet */
   | 'pending'
@@ -613,6 +629,8 @@ export interface Review {
   autoRounds?: number;
   /** the reviewed commit whose findings went back to the task — handed once per review */
   handedSha?: string;
+  /** `r` in :prs: this review's findings are bound for the agent that wrote the PR — where that stands */
+  handoff?: ReviewHandoff;
   requested?: boolean;
   /**
    * Who it was asked of. GitHub's `review-requested:<you>` search returns both
