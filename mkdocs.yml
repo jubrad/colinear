@@ -84,8 +84,13 @@ nav:
   - Views:
       - ':issues': docs/views/issues.md
       - ':board': docs/views/board.md
+      - ':tasks': docs/views/tasks.md
+      - ':agents': docs/views/agents.md
+      - ':family': docs/views/family.md
       - ':task': docs/views/task.md
+      - ':diff': docs/views/diff.md
       - ':reviews': docs/views/reviews.md
+      - ':prs': docs/views/prs.md
       - ':todo': docs/views/todo.md
       - ':jobs': docs/views/jobs.md
       - ':projects': docs/views/projects.md
@@ -95,6 +100,7 @@ nav:
       - ':logs': docs/views/logs.md
       - ':chan': docs/views/chan.md
       - ':config': docs/views/config.md
+      - ':sessions': docs/views/sessions.md
       - ':theme': docs/views/theme.md
       - ':help': docs/views/help.md
   - Internals:

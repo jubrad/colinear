@@ -83,6 +83,13 @@ for (const view of builtin) {
   }
 }
 
+// a page the site's navigation leaves out is built but unreachable except by
+// search — six views went missing from it this way
+const nav = readFileSync(join(ROOT, 'mkdocs.yml'), 'utf8');
+for (const page of pages) {
+  if (!nav.includes(`docs/views/${page}`)) errors.push(`docs/views/${page} is not in mkdocs.yml's nav — add it under Views`);
+}
+
 for (const page of pages) {
   const name = basename(page, '.md');
   if (!builtin.some((v) => v.name === name)) {
