@@ -1,6 +1,8 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { log } from './log.js';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { log, STATE_DIR } from './log.js';
 import { sessionIdsInBody, type PrSession } from './prsessions.js';
 import { viewerLogin } from './reviews.js';
 import { store } from './store.js';
@@ -70,9 +72,24 @@ export interface MyPr {
 /** What a client draws: the list and when it was read. */
 export interface MyPrsState {
   prs: MyPr[];
+  /** when the whole list was last read; 0 before the first read, ever */
   at: number;
   loading: boolean;
   error?: string;
+  /** what the read under way has got to, for the view to say while it shows the older list */
+  progress?: string;
+}
+
+/**
+ * The last read laid under a fresh partial one: PRs it carries replace their
+ * old copies (keeping the sessions already matched, until they are matched
+ * again), new ones are added, the rest stay as they were. Newest activity first.
+ */
+export function overlay(held: MyPr[], fresh: MyPr[], drop: Set<string> = new Set()): MyPr[] {
+  const old = new Map(held.map((p) => [p.id, p]));
+  const byId = new Map(held.filter((p) => !drop.has(p.id)).map((p) => [p.id, p]));
+  for (const p of fresh) byId.set(p.id, { ...p, sessions: p.sessions ?? old.get(p.id)?.sessions });
+  return [...byId.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
 /**
@@ -98,12 +115,9 @@ export function feedbackTally(threads: PrThread[]): string {
     .join(' · ');
 }
 
-const QUERY = `
-query($q: String!, $after: String) {
-  search(query: $q, type: ISSUE, first: 30, after: $after) {
-    pageInfo { hasNextPage endCursor }
-    nodes { ... on PullRequest {
-      number title url body isDraft updatedAt headRefName baseRefName reviewDecision mergeable
+/** Everything :prs shows about one PR — asked by the search and by the read of named PRs alike. */
+const PR_FIELDS = `
+      number title url body isDraft state updatedAt headRefName baseRefName reviewDecision mergeable
       autoMergeRequest { enabledAt } isInMergeQueue
       repository { nameWithOwner }
       commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
@@ -111,7 +125,13 @@ query($q: String!, $after: String) {
       reviewThreads(first: 40) { nodes {
         isResolved isOutdated path line
         comments(first: 15) { nodes { databaseId author { login __typename } body createdAt } }
-      } }
+      } }`;
+
+const QUERY = `
+query($q: String!, $after: String) {
+  search(query: $q, type: ISSUE, first: 30, after: $after) {
+    pageInfo { hasNextPage endCursor }
+    nodes { ... on PullRequest {${PR_FIELDS}
     } }
   }
 }`;
@@ -122,6 +142,8 @@ interface Node {
   url: string;
   body?: string;
   isDraft: boolean;
+  /** OPEN · CLOSED · MERGED */
+  state?: string;
   updatedAt: string;
   headRefName: string;
   baseRefName: string;
@@ -143,8 +165,46 @@ interface Node {
   };
 }
 
-/** Every open PR you authored, in any repo your gh auth can see — up to `cap`. */
-export async function fetchMyPrs(cap = 120): Promise<MyPr[]> {
+/** One PR as GitHub answered it, in the shape :prs keeps. */
+function toMyPr(n: Node, me: string): MyPr {
+  return {
+    id: `${n.repository.nameWithOwner}#${n.number}`,
+    repository: n.repository.nameWithOwner,
+    number: n.number,
+    title: n.title,
+    url: n.url,
+    sessionIds: sessionIdsInBody(n.body),
+    isDraft: n.isDraft,
+    updatedAt: n.updatedAt,
+    headRefName: n.headRefName,
+    baseRefName: n.baseRefName,
+    reviewDecision: n.reviewDecision ?? undefined,
+    mergeable: n.mergeable ?? undefined,
+    autoMerge: n.autoMergeRequest ? true : undefined,
+    queued: n.isInMergeQueue || undefined,
+    ci: n.commits?.nodes[0]?.commit.statusCheckRollup?.state ?? undefined,
+    verdicts: (n.latestReviews?.nodes ?? [])
+      .filter((r) => r.author?.login && r.author.login.toLowerCase() !== me.toLowerCase())
+      .map((r) => ({ author: r.author!.login, state: r.state })),
+    threads: (n.reviewThreads?.nodes ?? []).map((t) => {
+      const comments = t.comments.nodes.map((c) => ({
+        id: c.databaseId,
+        author: c.author?.login ?? '?',
+        bot: c.author?.__typename === 'Bot' || /\[bot\]$/.test(c.author?.login ?? '') || undefined,
+        body: c.body,
+        at: c.createdAt,
+      }));
+      return { path: t.path, line: t.line ?? undefined, comments, state: threadState({ ...t, comments }, me) };
+    }),
+  };
+}
+
+/**
+ * Every open PR you authored, in any repo your gh auth can see — up to `cap`.
+ * The search is paged and each page is a few seconds, so `onPage` hears each
+ * one as it lands: newest activity first, which is where a change is.
+ */
+export async function fetchMyPrs(cap = 120, onPage?: (page: MyPr[]) => void): Promise<MyPr[]> {
   const me = await viewerLogin();
   const out: MyPr[] = [];
   let after: string | undefined;
@@ -154,42 +214,31 @@ export async function fetchMyPrs(cap = 120): Promise<MyPr[]> {
     const { stdout } = await exec('gh', args, { maxBuffer: 32 * 1024 * 1024 });
     const data = (JSON.parse(stdout) as { data?: { search?: { pageInfo: { hasNextPage: boolean; endCursor?: string }; nodes: Node[] } } }).data?.search;
     if (!data) break;
-    for (const n of data.nodes) {
-      if (!n?.repository) continue;
-      out.push({
-        id: `${n.repository.nameWithOwner}#${n.number}`,
-        repository: n.repository.nameWithOwner,
-        number: n.number,
-        title: n.title,
-        url: n.url,
-        sessionIds: sessionIdsInBody(n.body),
-        isDraft: n.isDraft,
-        updatedAt: n.updatedAt,
-        headRefName: n.headRefName,
-        baseRefName: n.baseRefName,
-        reviewDecision: n.reviewDecision ?? undefined,
-        mergeable: n.mergeable ?? undefined,
-        autoMerge: n.autoMergeRequest ? true : undefined,
-        queued: n.isInMergeQueue || undefined,
-        ci: n.commits?.nodes[0]?.commit.statusCheckRollup?.state ?? undefined,
-        verdicts: (n.latestReviews?.nodes ?? [])
-          .filter((r) => r.author?.login && r.author.login.toLowerCase() !== me.toLowerCase())
-          .map((r) => ({ author: r.author!.login, state: r.state })),
-        threads: (n.reviewThreads?.nodes ?? []).map((t) => {
-          const comments = t.comments.nodes.map((c) => ({
-            id: c.databaseId,
-            author: c.author?.login ?? '?',
-            bot: c.author?.__typename === 'Bot' || /\[bot\]$/.test(c.author?.login ?? '') || undefined,
-            body: c.body,
-            at: c.createdAt,
-          }));
-          return { path: t.path, line: t.line ?? undefined, comments, state: threadState({ ...t, comments }, me) };
-        }),
-      });
-    }
+    const page = data.nodes.filter((n) => n?.repository).map((n) => toMyPr(n, me));
+    out.push(...page);
+    onPage?.(page);
     after = data.pageInfo.hasNextPage ? data.pageInfo.endCursor : undefined;
   } while (after && out.length < cap);
   return out;
+}
+
+/**
+ * Named PRs, read directly rather than searched for: one aliased query, a
+ * second or two where the whole search is fifteen. What :prs reads first —
+ * the rows on screen. Each comes back with its state, so one that merged or
+ * closed since the last read can be dropped instead of shown open.
+ */
+export async function fetchPrsByRef(refs: Array<{ repository: string; number: number }>): Promise<Array<MyPr & { state?: string }>> {
+  if (!refs.length) return [];
+  const me = await viewerLogin();
+  const parts = refs.map((r, i) => {
+    const [owner, name] = r.repository.split('/');
+    return `p${i}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { pullRequest(number: ${Math.floor(r.number)}) { ...F } }`;
+  });
+  const query = `query {\n${parts.join('\n')}\n}\nfragment F on PullRequest {${PR_FIELDS}\n}`;
+  const { stdout } = await exec('gh', ['api', 'graphql', '-f', `query=${query}`], { maxBuffer: 32 * 1024 * 1024 });
+  const data = (JSON.parse(stdout) as { data?: Record<string, { pullRequest?: Node | null } | null> }).data ?? {};
+  return Object.values(data).flatMap((repo) => (repo?.pullRequest?.repository ? [{ ...toMyPr(repo.pullRequest, me), state: repo.pullRequest.state }] : []));
 }
 
 /** The colinear task that opened this PR, if any: matched on the PR's own URL in the task's PR list. */
@@ -289,38 +338,89 @@ async function mergeMethod(repository: string): Promise<string> {
  * search costs dozens of GitHub points, too much to spend every minute for
  * a view that is closed.
  */
+/** Where the last read is kept, so :prs opens on it instantly — even after a restart. */
+const CACHE_FILE = join(STATE_DIR, 'myprs.json');
+
 export class MyPrs {
-  private state: MyPrsState = { prs: [], at: 0, loading: false };
+  private state: MyPrsState;
   private inflight?: Promise<void>;
   onChange?: (state: MyPrsState) => void;
   /** fills in each PR's sessions, from transcripts on the daemon's disk */
   withSessions?: (prs: MyPr[]) => Promise<MyPr[]>;
 
+  constructor(private cacheFile: string | undefined = CACHE_FILE) {
+    this.state = { prs: [], at: 0, loading: false };
+    if (!cacheFile) return;
+    try {
+      const saved = JSON.parse(readFileSync(cacheFile, 'utf8')) as { prs?: MyPr[]; at?: number };
+      if (Array.isArray(saved.prs)) this.state = { prs: saved.prs, at: saved.at ?? 0, loading: false };
+    } catch {
+      // no cache yet, or an unreadable one: the first read fills it
+    }
+  }
+
   get(): MyPrsState {
     return this.state;
   }
 
-  refresh(): Promise<void> {
+  /**
+   * Read GitHub again, the PRs named in `first` before anything else — the
+   * rows on screen. They are one direct query, a second or two; the whole
+   * search is pages of several seconds each, and each page lands in the list
+   * as it arrives. Everything already held stays shown, marked by `at` as the
+   * old read, until the new one replaces it. A read under way is joined
+   * rather than doubled.
+   */
+  refresh(first: string[] = []): Promise<void> {
     if (this.inflight) return this.inflight;
-    this.set({ loading: true });
-    this.inflight = fetchMyPrs()
-      .then(async (prs) => {
-        // a client hears only when it asks, so the list waits for its sessions:
-        // a few seconds on the daemon's first read, milliseconds after
-        const filled = this.withSessions
-          ? await this.withSessions(prs).catch((err) => {
-              log(`my prs: sessions: ${String(err).slice(0, 200)}`);
-              return prs;
-            })
-          : prs;
-        this.set({ prs: filled, at: Date.now(), loading: false, error: undefined });
-      })
+    this.set({ loading: true, progress: first.length ? 'the PRs on screen first' : 'reading' });
+    this.inflight = (async () => {
+      const named = first.flatMap((id) => {
+        const p = this.state.prs.find((x) => x.id === id);
+        return p ? [{ repository: p.repository, number: p.number }] : [];
+      });
+      if (named.length) {
+        const fresh = await fetchPrsByRef(named).catch((err) => {
+          log(`my prs: on screen: ${String(err).slice(0, 200)}`);
+          return [];
+        });
+        // merged or closed since the last read: gone from the list now, not after the search
+        const gone = new Set(fresh.filter((p) => p.state && p.state !== 'OPEN').map((p) => p.id));
+        this.set({ prs: overlay(this.state.prs, fresh.filter((p) => !gone.has(p.id)), gone), progress: 'the rest' });
+      }
+      let read = 0;
+      const all = await fetchMyPrs(120, (page) => {
+        read += page.length;
+        this.set({ prs: overlay(this.state.prs, page), progress: `the rest — ${read} read` });
+      });
+      // the whole list is in: anything not in it is no longer open
+      this.set({ prs: overlay([], all.map((p) => ({ ...p, sessions: this.state.prs.find((x) => x.id === p.id)?.sessions }))), at: Date.now(), error: undefined, progress: 'matching sessions' });
+      const filled = this.withSessions
+        ? await this.withSessions(this.state.prs).catch((err) => {
+            log(`my prs: sessions: ${String(err).slice(0, 200)}`);
+            return this.state.prs;
+          })
+        : this.state.prs;
+      this.set({ prs: filled, loading: false, progress: undefined });
+      this.save();
+    })()
       .catch((err) => {
         log(`my prs: ${String(err).slice(0, 200)}`);
-        this.set({ loading: false, error: String((err as Error)?.message ?? err).slice(0, 200) });
+        this.set({ loading: false, progress: undefined, error: String((err as Error)?.message ?? err).slice(0, 200) });
       })
       .finally(() => (this.inflight = undefined));
     return this.inflight;
+  }
+
+  private save() {
+    if (!this.cacheFile) return;
+    try {
+      mkdirSync(dirname(this.cacheFile), { recursive: true });
+      writeFileSync(`${this.cacheFile}.tmp`, JSON.stringify({ prs: this.state.prs, at: this.state.at }));
+      renameSync(`${this.cacheFile}.tmp`, this.cacheFile);
+    } catch (err) {
+      log(`my prs: cache: ${String(err).slice(0, 200)}`);
+    }
   }
 
   private set(patch: Partial<MyPrsState>) {

@@ -84,7 +84,10 @@ export interface DispatcherApi {
   /** every Claude Code and Codex conversation on the daemon's disk — :sessions */
   diskSessions(): Promise<DiskSession[]>;
   /** :prs — your open PRs; `refresh` reads GitHub again */
-  myPrs(refresh: boolean): Promise<MyPrsState>;
+  /** the held list now; `refresh` starts a read behind it, `first` (PR ids) read before the rest */
+  myPrs(refresh: boolean, first?: string[]): Promise<MyPrsState>;
+  /** every step of a :prs read as it lands; returns an unsubscribe */
+  onMyPrs(fn: (state: MyPrsState) => void): () => void;
   /** an action on one of your PRs: what happened, in a line */
   prAction(action: PrAction): Promise<{ ok: boolean; text: string }>;
   /** the @ chat */
@@ -306,6 +309,7 @@ export async function connectToDaemon(): Promise<Connection> {
   const planChatListeners = new Set<(r: PlanChatReady) => void>();
   const agentListeners = new Set<(list: AgentSession[]) => void>();
   const askListeners = new Set<(state: AskState) => void>();
+  const myPrsListeners = new Set<(state: MyPrsState) => void>();
   const diffListeners = new Set<(id: string, diff: string, against?: DiffAgainst) => void>();
   const taskDiffListeners = new Set<(id: string, diff: string, against?: DiffAgainst) => void>();
   const creatingListeners = new Set<(agentId: string) => void>();
@@ -462,7 +466,11 @@ export async function connectToDaemon(): Promise<Connection> {
               });
               command({ name: 'askHistory', reqId });
             }),
-          myPrs: (refresh) =>
+          onMyPrs: (fn) => {
+            myPrsListeners.add(fn);
+            return () => myPrsListeners.delete(fn);
+          },
+          myPrs: (refresh, first) =>
             new Promise<MyPrsState>((resolve) => {
               const reqId = nextSearch++;
               const timer = setTimeout(() => {
@@ -473,7 +481,7 @@ export async function connectToDaemon(): Promise<Connection> {
                 clearTimeout(timer);
                 resolve(state);
               });
-              command({ name: 'myPrs', reqId, refresh });
+              command({ name: 'myPrs', reqId, refresh, first });
             }),
           prAction: (action) =>
             new Promise<{ ok: boolean; text: string }>((resolve) => {
@@ -544,6 +552,8 @@ export async function connectToDaemon(): Promise<Connection> {
         done?.(msg.list);
       } else if (msg.t === 'ask') {
         for (const fn of askListeners) fn(msg.state);
+      } else if (msg.t === 'myPrsState') {
+        for (const fn of myPrsListeners) fn(msg.state);
       } else if (msg.t === 'myPrs') {
         const done = prLists.get(msg.reqId);
         prLists.delete(msg.reqId);

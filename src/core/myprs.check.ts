@@ -1,7 +1,7 @@
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { addressText, feedbackTally, mergeWhenReady, mergeWhenReadyStep, taskForPr, threadState, type MyPr } from './myprs.js';
+import { addressText, feedbackTally, MyPrs, overlay, mergeWhenReady, mergeWhenReadyStep, taskForPr, threadState, type MyPr } from './myprs.js';
 import type { Task } from './types.js';
 
 /**
@@ -84,6 +84,25 @@ esac
   await mergeWhenReady('o/app', 12, false);
   check('off is --disable-auto', readFileSync(logFile, 'utf8').trim().split('\n').at(-1) === 'pr merge 12 -R o/app --disable-auto');
   process.env.PATH = path;
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// the cache and the read that refreshes it
+{
+  const p = (id: string, updatedAt: string, extra: Partial<MyPr> = {}) => ({ id, repository: 'o/app', number: Number(id.split('#')[1]), title: id, url: '', isDraft: false, updatedAt, headRefName: 'h', baseRefName: 'main', verdicts: [], threads: [], ...extra }) as MyPr;
+  const held = [p('o/app#1', '2026-01-03', { sessions: [{ id: 'S1' } as never] }), p('o/app#2', '2026-01-02'), p('o/app#3', '2026-01-01')];
+  const after = overlay(held, [p('o/app#1', '2026-01-05', { title: 'NEW' }), p('o/app#4', '2026-01-04')], new Set(['o/app#3']));
+  check('a fresh copy replaces the held one', after.find((x) => x.id === 'o/app#1')?.title === 'NEW');
+  check('and keeps the sessions already matched', after.find((x) => x.id === 'o/app#1')?.sessions?.length === 1);
+  check('a new PR is added, an untouched one stays, a merged one goes', after.some((x) => x.id === 'o/app#4') && after.some((x) => x.id === 'o/app#2') && !after.some((x) => x.id === 'o/app#3'));
+  check('newest activity first', after.map((x) => x.number).join() === '1,4,2', after.map((x) => x.number).join());
+  const dir = mkdtempSync(join(tmpdir(), 'coli-myprs-'));
+  const file = join(dir, 'myprs.json');
+  writeFileSync(file, JSON.stringify({ prs: held, at: 1234 }));
+  const cached = new MyPrs(file).get();
+  check('a new MyPrs opens on the cached list, with when it was read', cached.prs.length === 3 && cached.at === 1234 && !cached.loading);
+  writeFileSync(file, '{broken');
+  check('an unreadable cache is an empty list, not a crash', new MyPrs(file).get().prs.length === 0);
   rmSync(dir, { recursive: true, force: true });
 }
 
