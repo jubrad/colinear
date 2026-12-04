@@ -375,11 +375,21 @@ export function ReviewsView(props: { param?: string }) {
 
   /** the last param acted on, so a not-found one is handled once and not per poll */
   const handled = useRef<string | undefined>(undefined);
+  /**
+   * The param already applied. It names where to land when the view opens —
+   * a PR, or `doc:` to reopen its document after $EDITOR or an attached
+   * session — and is not an instruction to repeat. It stays on the view for
+   * as long as the view is up, and the effect below re-runs whenever the
+   * list changes length, so applying it again each time snapped the cursor
+   * back to that PR and reopened its document on `m`, `h`, `t` or any poll
+   * that changed the list.
+   */
+  const applied = useRef<string | undefined>(undefined);
 
   // :reviews <id> selects that PR; "doc:<id>" reopens its document, which is
   // how we land back where we were after $EDITOR or an attached session
   useEffect(() => {
-    if (!props.param) return;
+    if (!props.param || applied.current === props.param) return;
     const wantsDoc = props.param.startsWith('doc:');
     const id = wantsDoc ? props.param.slice(4) : props.param;
     const idx = rows.findIndex((l) => l.kind === 'pr' && l.review.id === id);
@@ -402,6 +412,8 @@ export function ReviewsView(props: { param?: string }) {
       ctx.toast(`${id}: not on the list, and not a pull request — try owner/repo#123`, 'err');
       return;
     }
+    // once: from here on the cursor is yours
+    applied.current = props.param;
     setCursor(idx);
     if (wantsDoc) {
       // coming back from $EDITOR on the document: return to the document
