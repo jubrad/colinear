@@ -136,7 +136,8 @@ Three rules come with it, in the prompt and in Claude Code itself:
 
 Every child is still an ordinary colinear task, with its own worktree, local review cycle and PR.
 This is what Claude Code's agent teams offer (teammates messaging each other) without their limits:
-teams need an interactive session and share the lead's checkout.
+teams need an interactive session and share the lead's checkout. `nativeClaudeChannels: false`
+turns it off: sessions aren't named and the prompts don't mention `SendMessage`.
 
 **It creates sub-issues only when you ask.** Left to itself, it uses
 `family_propose`, which puts them on the parent card. `enter` on the parent opens

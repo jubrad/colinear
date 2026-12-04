@@ -129,6 +129,11 @@ export class Dispatcher {
   private inboxes = new Map<string, SessionInbox>();
   private viewer?: { id: string; displayName: string };
 
+  /** nativeClaudeChannels: a family's sessions answer to their names and are told how to reach each other */
+  private get messaging(): boolean {
+    return this.cfg.nativeClaudeChannels !== false;
+  }
+
   constructor(private cfg: Config) {
     // unref: a pending timer must never keep the process alive after quit
     setInterval(() => void this.recheckBlocked(), 60_000).unref();
@@ -258,7 +263,7 @@ export class Dispatcher {
     try {
       const result = await this.session({
         agent: { kind: 'coordinator', label: task.issue.identifier, origin: messages.length ? 'you messaged the parent' : 'you woke the parent' },
-        prompt: coordinatorPrompt(task, coordChannels?.scopes.map((c) => c.id) ?? [], messages),
+        prompt: coordinatorPrompt(task, coordChannels?.scopes.map((c) => c.id) ?? [], messages, this.messaging),
         cwd: coordinatorCwd(task),
         callbacks: this.callbacks(id),
         ...modelsFor(this.cfg, 'coordinator', store.get(id)?.model),
@@ -997,7 +1002,7 @@ export class Dispatcher {
     const backend = owner && owner !== forScope.name ? agentNamed(this.cfg, owner) : forScope;
     let run = withFallback;
     // a task's sessions answer to its name, so its family can message them directly
-    if (!run.sessionName && opts.agent && NAMED_KINDS.includes(opts.agent.kind)) run = { ...run, sessionName: sessionNameFor(opts.agent.label) };
+    if (!run.sessionName && this.messaging && opts.agent && NAMED_KINDS.includes(opts.agent.kind)) run = { ...run, sessionName: sessionNameFor(opts.agent.label) };
     // the scope's fallback is the scope runtime's model; another runtime cannot demote to it
     if (backend !== forScope && !opts.fallbackModel) run = { ...run, fallbackModel: undefined };
     // a session the runtime does not have — written by the other one, before
@@ -1241,7 +1246,7 @@ export class Dispatcher {
         const triageChannels = issue.parent ? sessionChannels : undefined;
         const triage = await this.session({
           agent: { kind: 'triage', label: task.issue.identifier, origin: mode === 'fixci' ? 'CI failing' : mode === 'rebase' ? 'PR conflicted' : 'dispatch' },
-          prompt: `${triagePrompt(issue, this.cfg.repos, store.get(id)?.instructions, guidanceFor(this.cfg.guidance, 'triage'), this.cfg.autoSplit && !issue.parent)}\n${familyBlock(issue, family)}${triageChannels ? channelBlock(triageChannels) : ''}`,
+          prompt: `${triagePrompt(issue, this.cfg.repos, store.get(id)?.instructions, guidanceFor(this.cfg.guidance, 'triage'), this.cfg.autoSplit && !issue.parent)}\n${familyBlock(issue, family, this.messaging)}${triageChannels ? channelBlock(triageChannels) : ''}`,
           cwd: worktree,
           callbacks: this.callbacks(id),
           outputSchema: triageSchema(this.cfg.repos.map((r) => r.name)),
@@ -1298,7 +1303,7 @@ export class Dispatcher {
       const queued = store.get(id)?.inbox ?? [];
       if (queued.length) store.update(id, { inbox: undefined });
       const ctx =
-        taskContext(current, taskRepo, branch, family, guidanceFor(this.cfg.guidance, 'work')) +
+        taskContext(current, taskRepo, branch, family, guidanceFor(this.cfg.guidance, 'work'), this.messaging) +
         (sessionChannels ? channelBlock(sessionChannels) : '') +
         operatorBlock(queued);
       // the mailbox keeps this session open between turns, so `M` can reach it
@@ -1800,7 +1805,7 @@ export function familyMessaging(issue: Issue, family: IssueFamily): string {
   ].join('\n');
 }
 
-function familyBlock(issue: Issue, family?: IssueFamily): string {
+function familyBlock(issue: Issue, family?: IssueFamily, messaging = true): string {
   if (!issue.parent || !family) return '';
   const lines: string[] = ['', `## Parent & sibling context`];
   if (family.parent) {
@@ -1824,7 +1829,7 @@ function familyBlock(issue: Issue, family?: IssueFamily): string {
       'Boundaries: implement ONLY this issue\'s scope. Do not implement, refactor, or "helpfully fix" anything a sibling covers — overlapping solutions create merge conflicts and duplicated work. If your work genuinely requires something a sibling owns and it has not landed yet, note the dependency in your PR body instead of building it.',
     );
   }
-  return lines.filter((l) => l !== '').join('\n') + familyMessaging(issue, family);
+  return lines.filter((l) => l !== '').join('\n') + (messaging ? familyMessaging(issue, family) : '');
 }
 
 
@@ -1834,6 +1839,7 @@ function taskContext(
   branch: string,
   family?: IssueFamily,
   guidance?: string,
+  messaging = true,
 ): string {
   const issue = task.issue;
   const remote = repo.remote ?? 'origin';
@@ -1869,7 +1875,7 @@ function taskContext(
       ? `\nOperator instructions for THIS issue (these take precedence over the standing guidance and anything else):\n${task.instructions}`
       : '',
     dependencyBlock(task),
-    familyBlock(task.issue, family),
+    familyBlock(task.issue, family, messaging),
   ]
     .filter((line) => line !== '')
     .join('\n');
