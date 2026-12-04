@@ -35,6 +35,7 @@ thread's whole conversation.
 | `c` | reply to the selected thread, as you: write it, `ctrl-d` posts it under the thread |
 | `d` | mark the PR ready for review (asks first) |
 | `!` | merge it, with the first method the repo allows: squash, then merge commit, then rebase. It asks first and says if it isn't approved or CI isn't green |
+| `w` | **merge when ready**: GitHub merges it once it's approved and green, or adds it to the merge queue where the base branch has one. With a queue, no method is passed, since the queue sets its own. Without one, it uses the method `!` would. It asks first, `w` again turns it off, and a PR already in the queue is left to GitHub. The decision column reads `auto` or `queued` while it's on. The same key does the same in [:reviews](reviews.md) |
 | `o` | open it on GitHub · `t` the task |
 
 | key | what |

@@ -531,6 +531,10 @@ export interface Review {
   requestedAt?: string;
   /** GitHub's overall verdict on the PR: APPROVED · CHANGES_REQUESTED · REVIEW_REQUIRED */
   reviewDecision?: string;
+  /** merge when ready is on: GitHub merges it once its requirements are met */
+  autoMerge?: boolean;
+  /** waiting in the base branch's merge queue */
+  queued?: boolean;
   /**
    * The latest review from each person other than you and the author, bots
    * left out. Someone else having reviewed it is what makes yours a second

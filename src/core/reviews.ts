@@ -32,13 +32,15 @@ interface SearchedPr {
   author: { login: string } | null;
   repository: { nameWithOwner: string };
   reviewDecision?: string | null;
+  autoMergeRequest?: { enabledAt?: string } | null;
+  isInMergeQueue?: boolean;
   latestReviews?: ReviewNodes;
 }
 
 type ReviewNodes = { nodes: Array<{ state: string; submittedAt?: string; author: { __typename?: string; login?: string } | null }> };
 
 /** Asked of every PR the list follows: the verdict, and the latest review per person. */
-const REVIEWS_FIELDS = `reviewDecision
+const REVIEWS_FIELDS = `reviewDecision autoMergeRequest { enabledAt } isInMergeQueue
       latestReviews(first: 20) { nodes { state submittedAt author { __typename login } } }`;
 
 /**
@@ -219,6 +221,8 @@ export async function pollReviewRequests(cfg: Config): Promise<void> {
       createdAt: pr.createdAt,
       requestedAt: requestedAt(pr, login),
       reviewDecision: pr.reviewDecision ?? undefined,
+      autoMerge: pr.autoMergeRequest ? true : undefined,
+      queued: pr.isInMergeQueue || undefined,
       othersReviewed: othersReviewed(pr.latestReviews, login, pr.author?.login),
     };
     if (existing) {
@@ -339,6 +343,8 @@ export interface CurrentPr {
   headRefOid: string;
   author: { login: string } | null;
   reviewDecision?: string | null;
+  autoMergeRequest?: { enabledAt?: string } | null;
+  isInMergeQueue?: boolean;
   latestReviews?: ReviewNodes;
 }
 
@@ -427,6 +433,8 @@ export function refreshMeta(review: Review, pr: CurrentPr): void {
     baseRefName: pr.baseRefName,
     headSha: pr.headRefOid,
     reviewDecision: pr.reviewDecision ?? undefined,
+    autoMerge: pr.autoMergeRequest ? true : undefined,
+    queued: pr.isInMergeQueue || undefined,
     othersReviewed: othersReviewed(pr.latestReviews, cachedLogin ?? '', pr.author?.login ?? review.author),
   };
   const changed = (Object.keys(meta) as Array<keyof Review>).filter(
