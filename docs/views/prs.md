@@ -80,8 +80,16 @@ colinear's own review sessions are never picked. The preview names the session `
 | `e` | which agent session gets them, when there are several |
 | `/` | filter by repo, number, title, branch or task |
 | `h` | show PRs quiet past [`hideStaleDays`](../configuration.md) (the `reviews` value) |
-| `u` | read your PRs again |
+| `u` | read your PRs again, the ones on screen first |
 
 The list is read from GitHub only while `:prs` is open: when it opens, every two minutes while it
 stays open, and on `u`. Ninety open PRs cost dozens of GitHub API points a read, too much to spend
 every minute for a view nobody is looking at.
+
+**It opens on the last read, at once.** The daemon keeps the list it last read, on disk
+(`myprs.json` in the state directory), so `:prs` shows it immediately, even after a restart. The
+header says how old it is (`read 12m ago`), and while a new read runs it says so in yellow, with how
+far it has got. A whole read is a search of several pages, a few seconds each. So the read starts
+with **the PRs on your screen**: one direct query, a second or two, which also drops any that merged
+or closed since. The search then fills in the rest page by page, and each step reaches the view as
+it lands. Anything still shown from the old read stays until the search confirms or replaces it.

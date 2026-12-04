@@ -451,7 +451,12 @@ itself. Neither posts anything: findings go to the agent, never to GitHub.
 
 `:prs` is the other direction: every open PR you authored, in any repo `gh` can see. `MyPrs` is a
 daemon-side read that runs only while the view is open, because with ninety open PRs the search
-costs dozens of GitHub points, too much to spend every minute for a closed view. Each review
+costs dozens of GitHub points, too much to spend every minute for a closed view. That read is about
+fifteen seconds of sequential search pages, so the last one is cached on disk (`myprs.json`) and
+the view opens on it at once. A read starts with the rows on screen, read directly by
+`fetchPrsByRef` (one aliased query with each PR's state, so a merged one drops out), then pages
+through the search. Each step is merged with `overlay` and broadcast (`myPrsState`), not returned
+as one answer at the end. Each review
 thread gets a state (open, answered, outdated, resolved) from who spoke last and GitHub's own
 flags. A PR is tied to the colinear task that opened it (`taskForPr`), or else to the Claude Code
 or Codex session behind it, read from transcripts (`prsessions.ts`). Every action is a
@@ -836,6 +841,7 @@ If adding tests someday: core/ is mostly pure-ish and dependency-injectable (sto
 | debug log + diverted stderr | `~/.local/state/colinear/colinear.log` |
 | `@` chat | `~/.local/state/colinear/ask/` (its session cwd) and `ask/conversations/*.json` (every conversation) |
 | model catalog | `~/.local/state/colinear/models.json` (what each runtime reports, refreshed daily) |
+| `:prs` cache | `~/.local/state/colinear/myprs.json` (the last read of your open PRs) |
 | question forms in $EDITOR | `~/.local/state/colinear/answers/` |
 | coordinator and job scratch cwds | `~/.local/state/colinear/coordinator/<ISSUE>/`, `jobs/<id>/` |
 | local tracker | `~/.local/state/colinear/local.db` (the sqlite provider, unless `sqlitePath` says otherwise) |

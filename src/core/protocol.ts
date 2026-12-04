@@ -38,7 +38,7 @@ export const SOCKET_PATH = process.env.COLINEAR_SOCKET || join(STATE_DIR, 'coli.
  * TUI on an old daemon would report nothing at all and an old TUI on a new one
  * would report a requeue twice. A mismatched client refuses to attach.
  */
-export const PROTOCOL_VERSION = 30;
+export const PROTOCOL_VERSION = 31;
 
 /** Backend calls the UI makes. Anything the daemon owns lives here. */
 export type Command =
@@ -104,7 +104,7 @@ export type Command =
   /** every Claude Code and Codex conversation on the daemon's disk, newest first — :sessions */
   | { name: 'diskSessions'; reqId: number }
   /** :prs — your open PRs (read again when `refresh`), and an action on one */
-  | { name: 'myPrs'; reqId: number; refresh: boolean }
+  | { name: 'myPrs'; reqId: number; refresh: boolean; /** read these PRs before the rest — the rows on screen */ first?: string[] }
   | { name: 'prAction'; reqId: number; action: PrAction }
   /** edit, add or drop the comment anchored at a line (rewrites the document) */
   /** by: who wrote it, which decides whether it is signed (absent keeps it as it was) */
@@ -158,6 +158,8 @@ export type ServerMsg =
   | { t: 'codeSearch'; id: string; reqId: number; result: CodeSearchResult }
   | { t: 'diskSessions'; reqId: number; list: DiskSession[] }
   | { t: 'myPrs'; reqId: number; state: MyPrsState }
+  /** :prs' list changed: a step of a read landed */
+  | { t: 'myPrsState'; state: MyPrsState }
   | { t: 'prAction'; reqId: number; ok: boolean; text: string }
   /** the @ chat changed: every client draws the same conversation */
   | { t: 'ask'; state: AskState }

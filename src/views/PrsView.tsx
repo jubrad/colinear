@@ -1,6 +1,6 @@
 import { Box, Text, useInput } from 'ink';
 import { execFile } from 'node:child_process';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useReviews, useTasks } from '../core/hooks.js';
 import { reviewId } from '../core/reviews.js';
 import type { Review } from '../core/types.js';
@@ -74,13 +74,28 @@ export function PrsView(_props: { param?: string }) {
   /** `e`: which of a PR's sessions its review goes to, when it is not the first */
   const [picked, setPicked] = useState<Record<string, string>>({});
 
-  const load = (refresh: boolean) => void ctx.dispatcher.myPrs(refresh).then(setState);
+  /** the PRs on the rows drawn last: what a read asks GitHub about first */
+  const onScreen = useRef<string[]>([]);
+  /** the held list has arrived, so the rows on screen are known and a read can start with them */
+  const [primed, setPrimed] = useState(false);
+  const load = (refresh: boolean) => void ctx.dispatcher.myPrs(refresh, refresh ? onScreen.current : undefined).then(setState);
   useEffect(() => {
-    load(false);
+    // the daemon's held list at once — cached on disk, so it is there even
+    // after a restart — and every step of a read as it lands
+    const off = ctx.dispatcher.onMyPrs(setState);
+    void ctx.dispatcher.myPrs(false).then((held) => {
+      setState(held);
+      setPrimed(true);
+    });
+    return off;
+  }, []);
+  useEffect(() => {
+    if (!primed) return;
+    // rendered on the held list by now, so onScreen names the rows you see
     load(true);
     const t = setInterval(() => load(true), REFRESH_MS);
     return () => clearInterval(t);
-  }, []);
+  }, [primed]);
   useEffect(() => ctx.setCapture(filtering || Boolean(replying)), [filtering, replying]);
   useEffect(() => () => ctx.setCapture(false), []);
 
@@ -236,6 +251,7 @@ export function PrsView(_props: { param?: string }) {
   const previewHeight = wide ? bodyHeight : bodyHeight - listHeight;
   const visible = Math.max(1, listHeight - 1);
   const top = Math.max(0, Math.min(at - Math.floor(visible / 2), rows.length - visible));
+  onScreen.current = rows.slice(top, top + visible).flatMap((l) => (l.kind === 'pr' ? [l.item.id] : l.collapsed ? l.members.map((m) => m.id) : []));
   const titleWidth = Math.max(10, listWidth - 2 - 20 - 9 - 6 - 10 - 22 - LOCAL_W);
   const running = matched.filter((pr) => localState(localOf(pr), ctx.now)?.live).length;
 
@@ -246,7 +262,15 @@ export function PrsView(_props: { param?: string }) {
           prs{' '}
         </Text>
         <Text dimColor>
-          {matched.length} open{state.loading ? ' · reading…' : state.at ? ` · read ${ago(state.at, ctx.now)}` : ''}
+          {matched.length} open
+        </Text>
+        {/* how old the list is, and while a read runs, that what is shown is
+            the older one and how far the new one has got */}
+        <Text color={state.loading && state.at ? theme.warn : undefined} dimColor={!(state.loading && state.at)}>
+          {state.at ? ` · read ${ago(state.at, ctx.now)}` : ''}
+          {state.loading ? (state.at ? ` · reading again: ${state.progress ?? 'reading'}…` : ` · first read: ${state.progress ?? 'reading'}…`) : ''}
+        </Text>
+        <Text dimColor>
           {running ? <Text color={REVIEW_COLORS.reviewing}> · {spinner(ctx.now)} {running} local review{running === 1 ? '' : 's'} running</Text> : null}
           {quietCount ? ` · ${quietCount} quiet ${ctx.cfg.hideStaleDays.reviews}d+ ${showQuiet ? 'shown (h hides)' : 'hidden (h shows)'}` : ''}
         </Text>
@@ -298,7 +322,7 @@ export function PrsView(_props: { param?: string }) {
               </Text>
             );
           })}
-          {!rows.length && <Text dimColor>{state.loading ? 'reading your PRs…' : 'No open PRs.'}</Text>}
+          {!rows.length && <Text dimColor>{state.loading ? 'reading your PRs — the first read takes a while, later ones open on it at once…' : 'No open PRs.'}</Text>}
         </Box>
         {selected && (
           <PrPreview

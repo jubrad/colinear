@@ -156,6 +156,8 @@ export async function runDaemon(): Promise<void> {
   todo.startClock();
   jobs.onToast = (text, kind) => broadcast({ t: 'toast', text, kind });
   ask.onChange = (state) => broadcast({ t: 'ask', state });
+  // :prs fills in as its read goes: the PRs on screen, then each page of the search
+  myPrs.onChange = (state) => broadcast({ t: 'myPrsState', state });
   // demo mode reaches no network, and a scheduled job would
   if (!isDemo(cfg)) jobs.startClock();
 
@@ -454,8 +456,11 @@ export async function runDaemon(): Promise<void> {
           reply({ t: 'myPrs', reqId: cmd.reqId, state: { prs: [], at: Date.now(), loading: false } });
           break;
         }
-        if (cmd.refresh || !myPrs.get().at) void myPrs.refresh().then(answer);
-        else answer();
+        // the held list, at once — cached on disk, so even a fresh daemon has one.
+        // A read starts behind it, the PRs on screen first, and every step of it
+        // reaches the view as a myPrsState broadcast
+        answer();
+        if (cmd.refresh || !myPrs.get().at) void myPrs.refresh(cmd.first ?? []);
         break;
       }
       case 'prAction': {

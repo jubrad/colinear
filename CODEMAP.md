@@ -107,7 +107,9 @@ src/core/
                      authored (CI, verdicts, review threads, auto-merge and queue state),
                      threadState (open / answered / outdated / resolved), taskForPr, and the
                      deterministic actions — reply, mark ready, merge, mergeWhenReady (no method
-                     first, for a merge queue; never --admin). MyPrs reads only while viewed
+                     first, for a merge queue; never --admin). MyPrs reads only while viewed:
+                     cached on disk (myprs.json), the rows on screen first (fetchPrsByRef),
+                     then the search page by page, each step merged (overlay) and broadcast
   prsessions.ts      which Claude Code / Codex sessions are behind a PR: reads whole transcripts
                      (async, re-read only on mtime/size change) for pr-link records, branches and
                      PR URLs; ties ranked named (PR body) > linked > branch > mentions
