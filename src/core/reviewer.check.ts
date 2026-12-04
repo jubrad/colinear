@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { bodyByAgent, clearBrokenSubmodules, FILE_NOTES_GUIDE, leadFinding, parseDoc, reviewBody, reviewPrompt, rereviewPrompt, staleAnchors, upsertFinding, writeFindings } from './reviewer.js';
 import { formatOthers, involvesMe, lastReviewed, stackOrder, othersReviewed, parsePrSpec, refreshMeta, reviewPayload, revivedStatus, wakesHidden, type CurrentPr } from './reviews.js';
 import { store } from './store.js';
+import { stackLines } from '../ui/stacks.js';
 import { askedLine, explainPrompt } from './selfreview.js';
 import { isFileNote, type Config, type Review, type ReviewFinding } from './types.js';
 
@@ -499,6 +500,11 @@ for (const [spec, repository, number] of SPECS) {
   check('a base branch in another repo does not join a stack', !stacked.has('other-repo'));
   const cycle = stackOrder([pr('p', 'one', 'two'), pr('q', 'two', 'one')]);
   check('a cycle of bases still draws each PR once', cycle.order.length === 2);
+  // the lines both lists draw from that order: :reviews and :prs share them
+  const lines = stackLines({ order, depth, stacked }, new Set());
+  check('a stack gets a header, then its PRs marked by depth', lines.map((l) => (l.kind === 'stack' ? 'H' : `${l.mark ?? ''}${l.item.id}`)).join() === 'lone,H,└ bottom,  └ middle,    └ top,other-repo', lines.map((l) => (l.kind === 'stack' ? 'H' : `${l.mark ?? ''}${l.item.id}`)).join());
+  const folded = stackLines({ order, depth, stacked }, new Set(['stack:bottom']));
+  check('folded, the header stands for the stack', folded.length === 3 && folded[1].kind === 'stack' && folded[1].members.length === 3);
 }
 
 // what others said, as the review prompt is told it

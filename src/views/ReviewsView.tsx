@@ -1,6 +1,7 @@
 import { agentFor, agentNamed, pickableModels } from '../core/agent.js';
 import { modelsFor } from '../core/models.js';
 import { mergeWhenReadyStep } from '../core/myprs.js';
+import { stackLines, toggled, type StackLine as SharedStackLine } from '../ui/stacks.js';
 import { Box, Text, useInput } from 'ink';
 import TextInput from 'ink-text-input';
 import { execFile } from 'node:child_process';
@@ -247,32 +248,11 @@ export function ReviewsView(props: { param?: string }) {
    * branch, the one the rest were built on, and keeps that PR's place in the
    * sort.
    */
-  const rows = useMemo<ListLine[]>(() => {
-    const out: ListLine[] = [];
-    for (let i = 0; i < prs.length; i++) {
-      const r = prs[i];
-      if (!stacks.stacked.has(r.id) || (stacks.depth.get(r.id) ?? 0) > 0) {
-        out.push({ kind: 'pr', review: r });
-        continue;
-      }
-      // a stack's bottom: its members follow it, up to the next PR at depth 0
-      const members = [r];
-      while (i + 1 < prs.length && (stacks.depth.get(prs[i + 1].id) ?? 0) > 0) members.push(prs[++i]);
-      const key = `stack:${r.id}`;
-      const folded = collapsed.has(key);
-      const header: StackLine = { kind: 'stack', key, bottom: r, members, collapsed: folded };
-      out.push(header);
-      if (!folded) for (const m of members) out.push({ kind: 'pr', review: m, stack: header, mark: `${'  '.repeat(stacks.depth.get(m.id) ?? 0)}└ ` });
-    }
-    return out;
-  }, [prs, stacks, collapsed]);
-  const toggleStack = (key: string) =>
-    setCollapsed((c) => {
-      const next = new Set(c);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
+  const rows = useMemo<ListLine[]>(
+    () => stackLines(stacks, collapsed).map((l) => (l.kind === 'pr' ? { kind: 'pr' as const, review: l.item, stack: l.stack, mark: l.mark } : l)),
+    [stacks, collapsed],
+  );
+  const toggleStack = (key: string) => setCollapsed((c) => toggled(c, key));
 
   const at = useHeldIndex(rows, cursor, setCursor, (l) => (l.kind === 'pr' ? l.review.id : l.key));
   const atLine = rows[Math.min(at, Math.max(0, rows.length - 1))];
@@ -1120,15 +1100,7 @@ const WEIGHT: Record<string, number> = { blocking: 1, consider: 2, comment: 3, n
  * they are context for reading the diff, and read best beside it.
  */
 /** A stack's header line in the list; its PRs follow it unless it is folded. */
-interface StackLine {
-  kind: 'stack';
-  key: string;
-  /** the PR the rest are built on — the stack is named by its branch */
-  bottom: Review;
-  /** bottom first, each one built on the one before */
-  members: Review[];
-  collapsed: boolean;
-}
+type StackLine = SharedStackLine<Review>;
 
 /** A line of the list: a PR — joined to the stack it is in, when it is in one — or a stack's header. */
 type ListLine = { kind: 'pr'; review: Review; stack?: StackLine; mark?: string } | StackLine;

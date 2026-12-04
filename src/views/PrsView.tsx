@@ -11,6 +11,8 @@ import { CommandBar } from '../ui/CommandBar.js';
 import { useColinear, useViewSize } from '../ui/context.js';
 import { cell } from '../ui/format.js';
 import { useHeldIndex } from '../ui/held.js';
+import { stackLines, toggled, type StackLine } from '../ui/stacks.js';
+import { stackOrder } from '../core/reviews.js';
 import { Popup } from '../ui/Popup.js';
 import { TextArea } from '../ui/TextArea.js';
 import { useTaskActions } from './taskActions.js';
@@ -73,7 +75,7 @@ export function PrsView(_props: { param?: string }) {
   const quietMs = ctx.cfg.hideStaleDays.reviews * 86_400_000;
   const hour = Math.floor(ctx.now / 3_600_000) * 3_600_000;
   const quiet = (pr: MyPr) => quietMs > 0 && hour - Date.parse(pr.updatedAt) > quietMs;
-  const rows = useMemo(() => {
+  const matched = useMemo(() => {
     const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
     return state.prs.filter((pr) => {
       if (!showQuiet && quiet(pr)) return false;
@@ -83,11 +85,21 @@ export function PrsView(_props: { param?: string }) {
       return terms.every((t) => hay.includes(t));
     });
   }, [state.prs, query, showQuiet, tasks, hour]);
+  /** stacks folded to their header line (`z`, or enter on the header) */
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  /**
+   * The lines the list draws: a PR on its own, or a stack of them — a PR
+   * whose base is another of yours, in the same repo — under a header, bottom
+   * first, the same as :reviews. A stack keeps its bottom PR's place.
+   */
+  const rows = useMemo(() => stackLines(stackOrder(matched), collapsed), [matched, collapsed]);
   const quietCount = state.prs.filter(quiet).length;
 
   // the cursor stays on its PR as the list is read again and re-sorts
-  const at = useHeldIndex(rows, cursor, setCursor, (pr) => pr.id);
-  const selected = rows[Math.min(at, Math.max(0, rows.length - 1))];
+  const at = useHeldIndex(rows, cursor, setCursor, (l) => (l.kind === 'pr' ? l.item.id : l.key));
+  const atLine = rows[Math.min(at, Math.max(0, rows.length - 1))];
+  /** the PR the keys act on; none on a stack's header, where enter and z fold it */
+  const selected = atLine?.kind === 'pr' ? atLine.item : undefined;
   const task = selected ? taskForPr(selected, tasks) : undefined;
   const threads = selected?.threads ?? [];
   const thread = threads[Math.min(threadIdx, Math.max(0, threads.length - 1))];
@@ -122,6 +134,16 @@ export function PrsView(_props: { param?: string }) {
         if (input === 'g') setCursor(0);
         if (input === 'G') setCursor(Math.max(0, rows.length - 1));
         if ((input === 'l' || key.rightArrow) && threads.length) return setFocus('threads');
+      }
+      // a stack folds to its header and back: enter on the header, z anywhere in it
+      if (focus === 'list' && (input === 'z' || (key.return && atLine?.kind === 'stack'))) {
+        const stack = atLine?.kind === 'stack' ? atLine : atLine?.stack;
+        if (stack) {
+          // folding from inside it leaves the cursor on the header
+          if (!stack.collapsed && atLine?.kind === 'pr') setCursor(rows.indexOf(stack));
+          setCollapsed((c) => toggled(c, stack.key));
+        }
+        return;
       }
       if (input === '/') return setFiltering(true);
       if (input === 'u') {
@@ -187,7 +209,7 @@ export function PrsView(_props: { param?: string }) {
           prs{' '}
         </Text>
         <Text dimColor>
-          {rows.length} open{state.loading ? ' · reading…' : state.at ? ` · read ${ago(state.at, ctx.now)}` : ''}
+          {matched.length} open{state.loading ? ' · reading…' : state.at ? ` · read ${ago(state.at, ctx.now)}` : ''}
           {quietCount ? ` · ${quietCount} quiet ${ctx.cfg.hideStaleDays.reviews}d+ ${showQuiet ? 'shown (h hides)' : 'hidden (h shows)'}` : ''}
         </Text>
         {state.error ? <Text color={theme.err}> · {state.error}</Text> : null}
@@ -211,10 +233,14 @@ export function PrsView(_props: { param?: string }) {
             {cell('FEEDBACK', 22)}
             TITLE
           </Text>
-          {rows.slice(top, top + visible).map((pr, i) => {
+          {rows.slice(top, top + visible).map((line, i) => {
             const on = top + i === at;
             const lit = on && focus === 'list';
+            if (line.kind === 'stack') return <PrStackHeader key={line.key} line={line} lit={lit} bold={on && !lit} />;
+            const pr = line.item;
             const t = taskForPr(pr, tasks);
+            // the stack mark comes out of the title's width, so the columns stay put
+            const mark = line.mark ?? '';
             return (
               <Text key={pr.id} wrap="truncate" inverse={lit} bold={on && !lit}>
                 <Text color={lit ? undefined : pr.isDraft ? theme.dim : undefined}>{cell(`${pr.repository.split('/')[1]}#${pr.number}`, 20)}</Text>
@@ -224,7 +250,8 @@ export function PrsView(_props: { param?: string }) {
                 <Text color={lit ? undefined : pr.threads.some((th) => th.state === 'open') ? theme.warn : theme.dim}>
                   {cell(feedbackTally(pr.threads) || '—', 22)}
                 </Text>
-                <Text>{cell(pr.title, titleWidth)}</Text>
+                {mark && <Text color={lit ? undefined : theme.dim}>{mark}</Text>}
+                <Text>{cell(pr.title, Math.max(4, titleWidth - mark.length))}</Text>
               </Text>
             );
           })}
@@ -356,6 +383,34 @@ function PrPreview(props: {
   );
 }
 
+/**
+ * `- stack · app · feature/auth · 3 PRs`, or `+` when folded. Folded, it also
+ * says what inside wants you — open feedback, a failing check, an approved PR
+ * to merge — so a closed stack does not hide it.
+ */
+function PrStackHeader(props: { line: StackLine<MyPr>; lit: boolean; bold: boolean }) {
+  const { line, lit, bold } = props;
+  const open = line.members.filter((m) => m.threads.some((th) => th.state === 'open')).length;
+  const failing = line.members.filter((m) => m.ci === 'FAILURE' || m.ci === 'ERROR').length;
+  const approved = line.members.filter((m) => m.reviewDecision === 'APPROVED').length;
+  return (
+    <Text wrap="truncate" inverse={lit} bold={bold}>
+      <Text color={lit ? undefined : theme.key} bold>
+        {line.collapsed ? '+ ' : '- '}
+      </Text>
+      <Text color={lit ? undefined : theme.header}>stack</Text>
+      <Text dimColor={!lit}>
+        {' · '}
+        {line.bottom.repository.split('/')[1]} · {line.bottom.headRefName} · {line.members.length} PRs
+      </Text>
+      {line.collapsed && open > 0 && <Text color={lit ? undefined : theme.warn}> · {open} with open feedback</Text>}
+      {line.collapsed && failing > 0 && <Text color={lit ? undefined : theme.err}> · {failing} failing CI</Text>}
+      {line.collapsed && approved > 0 && <Text color={lit ? undefined : theme.ok}> · {approved} approved</Text>}
+      <Text dimColor={!lit}>{line.collapsed ? '  (enter opens)' : ''}</Text>
+    </Text>
+  );
+}
+
 export const prsKeys: Array<[string, string]> = [
   ['i/k ↑↓', 'PR · in the threads, a thread'],
   ['l j / → ←', 'into and out of the threads'],
@@ -366,5 +421,6 @@ export const prsKeys: Array<[string, string]> = [
   ['!', 'merge (asks first)'],
   ['w', 'merge when ready — on or off (asks first)'],
   ['o t', 'open on GitHub · the task'],
+  ['z', 'fold or open the PR stack under the cursor (enter on its header too)'],
   ['/ h u', 'filter · quiet PRs · read again'],
 ];
