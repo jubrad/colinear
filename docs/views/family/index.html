@@ -1271,6 +1271,25 @@
     
   
   
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#siblings-talk-to-each-other" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Siblings talk to each other
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
 </nav>
                   </div>
                 </div>
@@ -1323,6 +1342,12 @@ than a different kind of thing. A row with no task yet has nothing to act on.</p
 family. (<code>f</code> is force-start; <code>F</code> is family.)</p>
 <p>Colinear has always assembled this picture: it is what a <a href="../../../COORDINATION/">coordinator session</a>
 is handed when it asks <code>family_status</code>. This view is the same picture, for the operator.</p>
+<h2 id="siblings-talk-to-each-other">Siblings talk to each other<a class="headerlink" href="#siblings-talk-to-each-other" title="Permanent link">&para;</a></h2>
+<p>While a family's agents are running, they can message each other directly. Each task session
+answers to <code>coli-&lt;identifier&gt;</code>, and each sub-issue's agent is told its siblings' and coordinator's
+names. It uses them for what another agent needs mid-task, such as an interface it settled or a
+breaking change it made, and messages nobody outside the family. The messages show in each task's
+activity log as <code>SendMessage</code> calls. See <a href="../../../COORDINATION/">COORDINATION.md</a>.</p>
 
 
 
