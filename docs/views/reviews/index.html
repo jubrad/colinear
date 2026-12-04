@@ -2528,11 +2528,12 @@ handed twice, and a round that fails is retried only by <code>r</code>.</p>
 repo, is built on it. Such PRs are listed under a header line that names the stack after its bottom
 PR's branch:</p>
 <div class="highlight"><pre><span></span><code>- stack · app · feature/auth-tokens · 3 PRs
-○  1h   app#120   └ Add the token store
-○  —    app#121     └ Issue tokens on login
-○  —    app#124       └ Expire tokens after an hour
+○  1h   └ app#120       Add the token store
+○  —      └ app#121     Issue tokens on login
+○  —        └ app#124   Expire tokens after an hour
 </code></pre></div>
-<p>The PRs run bottom first, each joined to the one it's built on and indented a level deeper. The
+<p>The PRs run bottom first, each joined to the one it's built on, its number indented a level deeper.
+The columns around it stay put. The
 stack sits where the sort puts its bottom PR, and PRs in no stack are unaffected. <code>z</code> on any PR in a
 stack, or <code>enter</code> on its header, folds it to the header line and back. A folded header still says
 how many of its PRs are pre-reviewed or being reviewed, so a closed stack doesn't hide finished
