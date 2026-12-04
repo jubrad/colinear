@@ -1779,6 +1779,11 @@
 <td>where a repo <a href="#repos">added from GitHub</a> is cloned</td>
 </tr>
 <tr>
+<td><code>nativeClaudeChannels</code></td>
+<td><code>true</code></td>
+<td>a family's Claude sessions answer to <code>coli-&lt;identifier&gt;</code> and message each other directly with Claude Code's <code>SendMessage</code> while they run, alongside colinear's own <a href="#experimental-features">channels</a>. Claude sessions only; <code>false</code> turns it off. <a href="../../COORDINATION/">Details</a></td>
+</tr>
+<tr>
 <td><code>taskReviews</code></td>
 <td><code>{ "auto": true, "maxRounds": 2, "beforePush": true, "ciPushesFirst": false }</code></td>
 <td>review a task's work automatically and hand the findings back to its agent, up to <code>maxRounds</code>. <code>beforePush</code> reviews the task's own worktree before anything is pushed, then publishes, for every verification tier; <code>false</code> there reviews the pushed PR after each push instead. <code>ciPushesFirst</code> lets a CI-tier task push early, so CI starts sooner, and reviews its PR after the push. <code>false</code> switches the whole thing off. <a href="../views/reviews/#your-tasks-reviewed-before-they-push">Details</a></td>

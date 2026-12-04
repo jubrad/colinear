@@ -1736,7 +1736,8 @@ message a running child the same way, and still uses <code>family_message</code>
   them are delivered by Claude Code's default inbound rule, with no <code>crossSessionInbound</code> override.</p>
 <p>Every child is still an ordinary colinear task, with its own worktree, local review cycle and PR.
 This is what Claude Code's agent teams offer (teammates messaging each other) without their limits:
-teams need an interactive session and share the lead's checkout.</p>
+teams need an interactive session and share the lead's checkout. <code>nativeClaudeChannels: false</code>
+turns it off: sessions aren't named and the prompts don't mention <code>SendMessage</code>.</p>
 <p><strong>It creates sub-issues only when you ask.</strong> Left to itself, it uses
 <code>family_propose</code>, which puts them on the parent card. <code>enter</code> on the parent opens
 them in the same review a <code>too_big</code> triage split uses: <code>A</code> creates them, <code>D</code>
