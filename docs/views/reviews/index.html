@@ -2408,6 +2408,10 @@ the network) still just fails and says so, because re-anchoring cannot help with
 <td>hand the terminal to that review's claude session</td>
 </tr>
 <tr>
+<td><code>w</code></td>
+<td><strong>merge when ready</strong>: GitHub merges the PR once its requirements are met, or adds it to the merge queue where the base branch has one. It asks first, and <code>w</code> again turns it off. A PR already in the queue is left to GitHub (<code>o</code> opens it). The list shows <code>auto</code> or <code>queued</code> where the draft/open column was, and the preview says so. It's the same <code>gh pr merge --auto</code> call <code>w</code> makes in <a href="../prs/">:prs</a> and never uses <code>--admin</code></td>
+</tr>
+<tr>
 <td><code>,</code></td>
 <td>sort: needs-me / reviewed / updated / size / repo / author / cost — the <a href="../../#sorting">sort bar</a> (<code>S</code> too). Remembered</td>
 </tr>

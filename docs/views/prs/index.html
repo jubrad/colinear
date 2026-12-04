@@ -1353,6 +1353,10 @@ thread's whole conversation.</p>
 <td>merge it, with the first method the repo allows: squash, then merge commit, then rebase. It asks first and says if it isn't approved or CI isn't green</td>
 </tr>
 <tr>
+<td><code>w</code></td>
+<td><strong>merge when ready</strong>: GitHub merges it once it's approved and green, or adds it to the merge queue where the base branch has one. With a queue, no method is passed, since the queue sets its own. Without one, it uses the method <code>!</code> would. It asks first, <code>w</code> again turns it off, and a PR already in the queue is left to GitHub. The decision column reads <code>auto</code> or <code>queued</code> while it's on. The same key does the same in <a href="../reviews/">:reviews</a></td>
+</tr>
+<tr>
 <td><code>o</code></td>
 <td>open it on GitHub · <code>t</code> the task</td>
 </tr>
