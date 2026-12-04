@@ -8,7 +8,12 @@ see, newest activity first. Each row shows:
   session on this machine is behind it (see below);
 - CI on its head commit;
 - the review decision (approved, changes, in review, draft);
-- a tally of its review feedback (`FEEDBACK`).
+- a tally of its review feedback (`FEEDBACK`);
+- colinear's own local review of it (`LOCAL`), the way [`:reviews`](reviews.md) shows it: a spinner
+  while it runs, and after `r` while its findings are with the agent (`with agent`). Then how it
+  came out: `◆ reviewed` with its finding count, `✓ sent` with the comments handed over, `◆ clean`
+  when there was nothing to act on, `✖ failed`, or `↑` once posted. The header counts the reviews
+  still running, and the preview shows the latest step and who the findings are for.
 
 **Where each piece of feedback stands.** Every review thread is in one of four states, read from
 GitHub's own record:

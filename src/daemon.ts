@@ -12,7 +12,7 @@ import { startPrPolling } from './core/prs.js';
 import { Reviewer } from './core/reviewer.js';
 import { PlanManager } from './core/projectplan.js';
 import { providerFor } from './core/provider.js';
-import type { Project, RepoConfig, Severity } from './core/types.js';
+import type { Project, RepoConfig, ReviewHandoff, Severity } from './core/types.js';
 import { importRepo } from './core/repoimport.js';
 import { actionable, sweepTaskReviews } from './core/taskreview.js';
 import { findingsText, sendToSession, sessionTag } from './core/prhandoff.js';
@@ -664,12 +664,19 @@ export async function runDaemon(): Promise<void> {
     const review = await adoptReview(cfg, pr.url);
     if (['reviewing', 'queued', 'posting'].includes(review.status)) throw new Error(`${label} is already being reviewed — :reviews has it`);
     const toast = (text: string, kind: 'ok' | 'err' | 'info') => broadcast({ t: 'toast', text, kind });
+    // where the hand-off stands, on the review record: :prs draws it from there
+    const handoff = (state: ReviewHandoff['state'], count?: number) => store.updateReview(review.id, { handoff: { to, state, at: Date.now(), count } });
+    handoff('reviewing');
     void (async () => {
       await startReview(review.id);
       const done = store.getReview(review.id);
-      if (done?.status !== 'ready') return toast(`${label}: the review did not finish${done?.error ? ` — ${done.error.slice(0, 120)}` : ''}; nothing sent`, 'err');
+      if (done?.status !== 'ready') {
+        handoff('failed');
+        return toast(`${label}: the review did not finish${done?.error ? ` — ${done.error.slice(0, 120)}` : ''}; nothing sent`, 'err');
+      }
       const findings = actionable(done.findings);
       if (!findings.length) {
+        handoff('nothing');
         store.addReviewActivity(review.id, `nothing for ${to} to change`);
         return toast(`${label}: reviewed — nothing for ${to} to change`, 'ok');
       }
@@ -677,16 +684,22 @@ export async function runDaemon(): Promise<void> {
       const what = `${findings.length} comment${findings.length === 1 ? '' : 's'}`;
       if (task) {
         if (!dispatcher.revise(task.issue.id, text)) dispatcher.message(task.issue.id, text, { wake: true });
+        handoff('sent', findings.length);
         store.addReviewActivity(review.id, `${what} handed to ${to}`);
         return toast(`${label}: ${what} handed to ${to}`, 'ok');
       }
+      handoff('sending', findings.length);
       store.addReviewActivity(review.id, `${what} sent to ${to}, resumed in ${session!.cwd}`);
       toast(`${label}: ${what} sent to ${to} — it is working on them (:agents)`, 'info');
       const r = await sendToSession(cfg, session!, done, text).catch((err: unknown) => ({ ok: false, text: String((err as Error)?.message ?? err) }));
+      handoff(r.ok ? 'sent' : 'failed', findings.length);
       store.addReviewActivity(review.id, r.ok ? `${to} answered: ${r.text.replace(/\s+/g, ' ').slice(0, 300)}` : `${to} failed: ${r.text}`);
       toast(r.ok ? `${label}: ${to} is done with the review — :reviews has its answer` : `${label}: ${r.text}`, r.ok ? 'ok' : 'err');
       void myPrs.refresh();
-    })().catch((err: unknown) => toast(`${label}: ${String((err as Error)?.message ?? err).slice(0, 200)}`, 'err'));
+    })().catch((err: unknown) => {
+      handoff('failed');
+      toast(`${label}: ${String((err as Error)?.message ?? err).slice(0, 200)}`, 'err');
+    });
     return `reviewing ${label} locally — its findings go to ${to} when it is done`;
   }
   /** resolves when the review has ended, however it ended — read its status for which */

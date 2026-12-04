@@ -1,15 +1,17 @@
 import { Box, Text, useInput } from 'ink';
 import { execFile } from 'node:child_process';
 import { useEffect, useMemo, useState } from 'react';
-import { useTasks } from '../core/hooks.js';
+import { useReviews, useTasks } from '../core/hooks.js';
+import { reviewId } from '../core/reviews.js';
+import type { Review } from '../core/types.js';
 import { feedbackTally, mergeWhenReadyStep, taskForPr, type MyPr, type MyPrsState, type PrThread, type ThreadState } from '../core/myprs.js';
 import type { PrAction } from '../core/protocol.js';
 import { age } from '../core/fleet.js';
-import { theme } from '../theme.js';
+import { REVIEW_COLORS, theme } from '../theme.js';
 import { wrapText } from '../ui/AnnotatedDiff.js';
 import { CommandBar } from '../ui/CommandBar.js';
 import { useColinear, useViewSize } from '../ui/context.js';
-import { cell } from '../ui/format.js';
+import { cell, spinner } from '../ui/format.js';
 import { useHeldIndex } from '../ui/held.js';
 import { stackLines, toggled, type StackLine } from '../ui/stacks.js';
 import { stackOrder } from '../core/reviews.js';
@@ -50,6 +52,12 @@ export function PrsView(_props: { param?: string }) {
   const ctx = useColinear();
   const pane = useViewSize();
   const tasks = useTasks();
+  /** colinear's local review of each PR, if it has one — what the LOCAL column draws */
+  const reviews = useReviews();
+  const localOf = useMemo(() => {
+    const byId = new Map(reviews.map((r) => [r.id, r]));
+    return (pr: MyPr) => byId.get(reviewId(pr.repository, pr.number));
+  }, [reviews]);
   const actions = useTaskActions();
   const [state, setState] = useState<MyPrsState>({ prs: [], at: 0, loading: true });
   const [cursor, setCursor] = useState(0);
@@ -228,7 +236,8 @@ export function PrsView(_props: { param?: string }) {
   const previewHeight = wide ? bodyHeight : bodyHeight - listHeight;
   const visible = Math.max(1, listHeight - 1);
   const top = Math.max(0, Math.min(at - Math.floor(visible / 2), rows.length - visible));
-  const titleWidth = Math.max(10, listWidth - 2 - 20 - 9 - 6 - 10 - 22);
+  const titleWidth = Math.max(10, listWidth - 2 - 20 - 9 - 6 - 10 - 22 - LOCAL_W);
+  const running = matched.filter((pr) => localState(localOf(pr), ctx.now)?.live).length;
 
   return (
     <Box flexDirection="column" flexGrow={1}>
@@ -238,6 +247,7 @@ export function PrsView(_props: { param?: string }) {
         </Text>
         <Text dimColor>
           {matched.length} open{state.loading ? ' · reading…' : state.at ? ` · read ${ago(state.at, ctx.now)}` : ''}
+          {running ? <Text color={REVIEW_COLORS.reviewing}> · {spinner(ctx.now)} {running} local review{running === 1 ? '' : 's'} running</Text> : null}
           {quietCount ? ` · ${quietCount} quiet ${ctx.cfg.hideStaleDays.reviews}d+ ${showQuiet ? 'shown (h hides)' : 'hidden (h shows)'}` : ''}
         </Text>
         {state.error ? <Text color={theme.err}> · {state.error}</Text> : null}
@@ -259,6 +269,7 @@ export function PrsView(_props: { param?: string }) {
             {cell('CI', 6)}
             {cell('REVIEW', 10)}
             {cell('FEEDBACK', 22)}
+            {cell('LOCAL', LOCAL_W)}
             TITLE
           </Text>
           {rows.slice(top, top + visible).map((line, i) => {
@@ -271,6 +282,7 @@ export function PrsView(_props: { param?: string }) {
             // own column, so every column after it stays put
             const mark = line.mark ?? '';
             const by = authorSession(pr.sessions);
+            const local = localState(localOf(pr), ctx.now);
             return (
               <Text key={pr.id} wrap="truncate" inverse={lit} bold={on && !lit}>
                 {mark && <Text color={lit ? undefined : theme.dim}>{mark}</Text>}
@@ -281,6 +293,7 @@ export function PrsView(_props: { param?: string }) {
                 <Text color={lit ? undefined : pr.threads.some((th) => th.state === 'open') ? theme.warn : theme.dim}>
                   {cell(feedbackTally(pr.threads) || '—', 22)}
                 </Text>
+                <Text color={lit ? undefined : local?.color}>{cell(local?.text ?? '', LOCAL_W)}</Text>
                 <Text>{cell(pr.title, titleWidth)}</Text>
               </Text>
             );
@@ -291,6 +304,7 @@ export function PrsView(_props: { param?: string }) {
           <PrPreview
             pr={selected}
             task={task?.issue.identifier}
+            local={localOf(selected)}
             agent={agent}
             agents={agents.length}
             threads={threads}
@@ -353,6 +367,8 @@ function ReplyKeys(props: { onCancel: () => void }) {
 function PrPreview(props: {
   pr: MyPr;
   task?: string;
+  /** colinear's local review of it, if any */
+  local?: Review;
   agent?: PrSession;
   agents: number;
   threads: PrThread[];
@@ -366,7 +382,8 @@ function PrPreview(props: {
   const w = Math.max(20, props.width - 4);
   const h = Math.max(4, props.height - 2);
   const verdicts = pr.verdicts.map((v) => `${v.author} ${v.state.toLowerCase().replace('_', ' ')}`).join(', ');
-  const head = task ? 4 : 5;
+  const local = localState(props.local, props.now);
+  const head = (task ? 4 : 5) + (local ? 1 : 0);
   const sel = threads[threadIdx];
   // the selected thread's conversation, wrapped; the list above it gets what is left
   const convo = sel
@@ -398,6 +415,16 @@ function PrPreview(props: {
           ) : (
             'no agent session behind it on this machine'
           )}
+        </Text>
+      )}
+      {local && props.local && (
+        <Text wrap="truncate">
+          <Text color={local.color}>local review {local.text}</Text>
+          <Text dimColor>
+            {props.local.handoff ? ` · for ${props.local.handoff.to}` : ''}
+            {props.local.activity.length ? ` · ${props.local.activity.at(-1)}` : ''}
+            {' · :reviews has it'}
+          </Text>
         </Text>
       )}
       <Text wrap="truncate" color={theme.info}>
@@ -457,6 +484,32 @@ function PrStackHeader(props: { line: StackLine<MyPr>; lit: boolean; bold: boole
       <Text dimColor={!lit}>{line.collapsed ? '  (enter opens)' : ''}</Text>
     </Text>
   );
+}
+
+/** The LOCAL column: colinear's own review of the PR. */
+const LOCAL_W = 14;
+const ACTIVE_REVIEW: Review['status'][] = ['reviewing', 'queued', 'posting'];
+
+/**
+ * Where colinear's local review of a PR stands, as one short cell: a spinner
+ * while it runs — and, after `r`, while its findings are with the agent —
+ * then how it came out. `live` is what the header counts. Nothing for a PR
+ * colinear never reviewed.
+ */
+export function localState(r: Review | undefined, now: number): { text: string; color?: string; live: boolean } | undefined {
+  if (!r) return undefined;
+  const spin = spinner(now);
+  if (ACTIVE_REVIEW.includes(r.status)) return { text: `${spin} ${r.status}`, color: REVIEW_COLORS[r.status] ?? theme.info, live: true };
+  const h = r.handoff;
+  if (h?.state === 'reviewing') return { text: `${spin} starting`, color: REVIEW_COLORS.reviewing ?? theme.info, live: true };
+  if (h?.state === 'sending') return { text: `${spin} with agent`, color: theme.accent, live: true };
+  if (h?.state === 'sent') return { text: `✓ sent ${h.count ?? ''}`.trim(), color: theme.ok, live: false };
+  if (h?.state === 'nothing') return { text: '◆ clean', color: theme.ok, live: false };
+  if (h?.state === 'failed') return { text: '✖ failed', color: theme.err, live: false };
+  if (r.status === 'ready') return { text: `◆ reviewed ${r.findings?.length ?? 0}`, color: REVIEW_COLORS.ready, live: false };
+  if (r.status === 'error') return { text: '✖ error', color: theme.err, live: false };
+  if (r.status === 'commented' || r.status === 'approved' || r.status === 'changes_requested') return { text: `↑ ${r.status === 'changes_requested' ? 'changes' : r.status}`, color: REVIEW_COLORS[r.status], live: false };
+  return undefined;
 }
 
 export const prsKeys: Array<[string, string]> = [
