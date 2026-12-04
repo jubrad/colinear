@@ -267,21 +267,21 @@ export function PrsView(_props: { param?: string }) {
             if (line.kind === 'stack') return <PrStackHeader key={line.key} line={line} lit={lit} bold={on && !lit} />;
             const pr = line.item;
             const t = taskForPr(pr, tasks);
-            // a stacked PR's whole row steps in under the one it is built on; the
-            // title gives up the mark's width, so the row stays as wide as the rest
+            // a stacked PR's number steps in under the one it is built on, inside its
+            // own column, so every column after it stays put
             const mark = line.mark ?? '';
             const by = authorSession(pr.sessions);
             return (
               <Text key={pr.id} wrap="truncate" inverse={lit} bold={on && !lit}>
                 {mark && <Text color={lit ? undefined : theme.dim}>{mark}</Text>}
-                <Text color={lit ? undefined : pr.isDraft ? theme.dim : undefined}>{cell(`${pr.repository.split('/')[1]}#${pr.number}`, 20)}</Text>
+                <Text color={lit ? undefined : pr.isDraft ? theme.dim : undefined}>{cell(`${pr.repository.split('/')[1]}#${pr.number}`, Math.max(6, 20 - mark.length))}</Text>
                 <Text color={lit ? undefined : t ? theme.accent : theme.dim}>{cell(t?.issue.identifier ?? by?.runtime ?? '', 9)}</Text>
                 <Text color={lit ? undefined : ciColor(pr.ci)}>{cell(ciText(pr.ci), 6)}</Text>
                 <Text color={lit ? undefined : decisionColor(pr)}>{cell(decisionText(pr), 10)}</Text>
                 <Text color={lit ? undefined : pr.threads.some((th) => th.state === 'open') ? theme.warn : theme.dim}>
                   {cell(feedbackTally(pr.threads) || '—', 22)}
                 </Text>
-                <Text>{cell(pr.title, Math.max(4, titleWidth - mark.length))}</Text>
+                <Text>{cell(pr.title, titleWidth)}</Text>
               </Text>
             );
           })}
