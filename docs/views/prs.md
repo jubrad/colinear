@@ -4,7 +4,8 @@ Aliases: `mine`, `my`, `pulls`. No argument. Every PR you have open, in any repo
 see, newest activity first. Each row shows:
 
 - the PR;
-- the colinear task that opened it (`TASK`);
+- who wrote it (`BY`): the colinear task that opened it, or else `claude` / `codex` when an agent
+  session on this machine is behind it (see below);
 - CI on its head commit;
 - the review decision (approved, changes, in review, draft);
 - a tally of its review feedback (`FEEDBACK`).
@@ -28,6 +29,33 @@ thread's whole conversation.
 - `a` hands every open and outdated thread to that agent. It works through them, pushes to the same
   branch, and says which it changed and which it disagrees with. It doesn't reply on GitHub; you do.
 
+**Review it, and send the review to the agent that wrote it.** `r` runs colinear's local review
+of the PR (the same review `:reviews` runs, and it shows up there). When the review finishes, the
+findings it wants acted on go straight to the PR's author:
+
+- for a PR a colinear task opened, that task's agent, as with `a`;
+- otherwise, the Claude Code or Codex session behind it, resumed headless in the directory it ran
+  in, with the findings as its next turn. It fixes and pushes, or says where it disagrees, and
+  shows in [`:agents`](agents.md) while it works. Its answer is added to the review's activity.
+
+Nothing reaches GitHub. If the session was active in the last ten minutes, the confirm warns you:
+a session still open in a terminal and the same session resumed here would both write to one
+conversation.
+
+colinear finds that session by reading the transcripts under `~/.claude/projects` and
+`~/.codex/sessions`, strongest tie first:
+
+| tie | means |
+|---|---|
+| `named` | the PR's description names the session: a line mentioning a session, carrying its id, such as an `## Agent session` section with ``- Claude Code session: `<id>` `` |
+| `linked` | Claude Code linked the PR to the session (its `pr-link` record). It writes one for a PR the session created and for one it only worked with, so among linked sessions one that also ran on the PR's branch wins |
+| `branch` | the session ran on the PR's head branch, in the PR's repository |
+| `mentions` | the transcript contains the PR's URL. Codex records no link of its own. Too weak a tie to send a review to, so it is never picked |
+
+colinear's own review sessions are never picked. The preview names the session `r` would use, and
+`e` steps through the others when there are several. Reading the transcripts makes the daemon's first
+`:prs` read take a few seconds longer. After that only changed transcripts are read again.
+
 **On the PR itself.** Each of these is a `gh` call you confirm; no agent does them:
 
 | key | what |
@@ -43,6 +71,8 @@ thread's whole conversation.
 |---|---|
 | `i` `k` / ↑ ↓ | move · in the threads, move between threads · `g`/`G` top and bottom |
 | `l` / → | into the threads · `j` / ← back to the list |
+| `r` | review it locally, then send the findings to the agent that wrote it (asks first) |
+| `e` | which agent session gets them, when there are several |
 | `/` | filter by repo, number, title, branch or task |
 | `h` | show PRs quiet past [`hideStaleDays`](../configuration.md) (the `reviews` value) |
 | `u` | read your PRs again |

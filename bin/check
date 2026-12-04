@@ -135,6 +135,11 @@ echo '── sessions on disk'
 npm run check:sessions
 
 echo
+echo '── the sessions behind a PR'
+# which session the r key in :prs sends a review to; a fabricated home again
+npm run check:prsessions
+
+echo
 echo '── task review loop'
 # review a task's PR, hand back, review the push, stop at the cap
 npm run check:taskreview

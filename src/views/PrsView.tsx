@@ -16,6 +16,8 @@ import { stackOrder } from '../core/reviews.js';
 import { Popup } from '../ui/Popup.js';
 import { TextArea } from '../ui/TextArea.js';
 import { useTaskActions } from './taskActions.js';
+import { authorSession, authorSessions, sessionTag } from '../core/prhandoff.js';
+import type { PrSession } from '../core/prsessions.js';
 
 /** Wide enough for the list and the threads side by side. */
 const SPLIT_MIN = 150;
@@ -61,6 +63,8 @@ export function PrsView(_props: { param?: string }) {
   const [replying, setReplying] = useState<{ pr: MyPr; thread: PrThread }>();
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState<string>();
+  /** `e`: which of a PR's sessions its review goes to, when it is not the first */
+  const [picked, setPicked] = useState<Record<string, string>>({});
 
   const load = (refresh: boolean) => void ctx.dispatcher.myPrs(refresh).then(setState);
   useEffect(() => {
@@ -102,6 +106,8 @@ export function PrsView(_props: { param?: string }) {
   const selected = atLine?.kind === 'pr' ? atLine.item : undefined;
   const task = selected ? taskForPr(selected, tasks) : undefined;
   const threads = selected?.threads ?? [];
+  const agents = authorSessions(selected?.sessions);
+  const agent = selected ? (agents.find((s) => s.id === picked[selected.id]) ?? agents[0]) : undefined;
   const thread = threads[Math.min(threadIdx, Math.max(0, threads.length - 1))];
   useEffect(() => {
     setThreadIdx(0);
@@ -109,7 +115,7 @@ export function PrsView(_props: { param?: string }) {
   }, [selected?.id]);
 
   const act = (action: PrAction) => {
-    setBusy(`${action.kind === 'reply' ? 'replying' : action.kind === 'ready' ? 'marking ready' : action.kind === 'merge' ? 'merging' : action.kind === 'auto-merge' ? (action.enable ? 'turning on merge when ready' : 'turning off merge when ready') : 'handing the feedback over'}…`);
+    setBusy(`${action.kind === 'reply' ? 'replying' : action.kind === 'ready' ? 'marking ready' : action.kind === 'merge' ? 'merging' : action.kind === 'auto-merge' ? (action.enable ? 'turning on merge when ready' : 'turning off merge when ready') : action.kind === 'reviewToAgent' ? 'starting the review' : 'handing the feedback over'}…`);
     void ctx.dispatcher.prAction(action).then((r) => {
       setBusy(undefined);
       ctx.toast(r.text, r.ok ? 'ok' : 'err');
@@ -169,6 +175,28 @@ export function PrsView(_props: { param?: string }) {
         if (!open) return ctx.toast('nothing open to address', 'info');
         return setConfirm({ action: { kind: 'address', ...ref }, text: `hand ${open} open thread${open === 1 ? '' : 's'} on ${selected.id} to ${task.issue.identifier}'s agent?` });
       }
+      // review it here, and send what it finds to whoever wrote it
+      if (input === 'r') {
+        if (!task && !agent) {
+          return ctx.toast(
+            selected.sessions === undefined ? `still looking for the sessions behind ${selected.id}` : `no colinear task or agent session behind ${selected.id} to send a review to`,
+            'info',
+          );
+        }
+        const to = task ? `${task.issue.identifier}'s agent` : `${sessionTag(agent!)} (${agent!.via})`;
+        const live = !task && ctx.now - agent!.updatedAt < 10 * 60_000 ? ` — it was active ${age(agent!.updatedAt, ctx.now)} ago; if it is open in a terminal, finish there first` : '';
+        return setConfirm({
+          action: { kind: 'reviewToAgent', ...ref, session: task ? undefined : { runtime: agent!.runtime, id: agent!.id } },
+          text: `review ${selected.id} locally, then send the findings to ${to}${live}?`,
+        });
+      }
+      if (input === 'e') {
+        if (task) return ctx.toast(`${task.issue.identifier} opened ${selected.id}: its review goes to that task`, 'info');
+        if (agents.length < 2) return ctx.toast(agents.length ? `${sessionTag(agents[0])} is the only session behind ${selected.id}` : `no agent session behind ${selected.id}`, 'info');
+        const next = agents[(agents.indexOf(agent!) + 1) % agents.length];
+        setPicked((p) => ({ ...p, [selected.id]: next.id }));
+        return ctx.toast(`review goes to ${sessionTag(next)} (${next.via}): ${next.title}`, 'info');
+      }
       if (input === 'd') {
         if (!selected.isDraft) return ctx.toast(`${selected.id} is already ready for review`, 'info');
         return setConfirm({ action: { kind: 'ready', ...ref }, text: `mark ${selected.id} ready for review?` });
@@ -227,7 +255,7 @@ export function PrsView(_props: { param?: string }) {
         <Box flexDirection="column" width={listWidth} height={listHeight} flexShrink={0} overflow="hidden">
           <Text bold color={theme.header} wrap="truncate">
             {cell('PR', 20)}
-            {cell('TASK', 9)}
+            {cell('BY', 9)}
             {cell('CI', 6)}
             {cell('REVIEW', 10)}
             {cell('FEEDBACK', 22)}
@@ -241,10 +269,11 @@ export function PrsView(_props: { param?: string }) {
             const t = taskForPr(pr, tasks);
             // the stack mark comes out of the title's width, so the columns stay put
             const mark = line.mark ?? '';
+            const by = authorSession(pr.sessions);
             return (
               <Text key={pr.id} wrap="truncate" inverse={lit} bold={on && !lit}>
                 <Text color={lit ? undefined : pr.isDraft ? theme.dim : undefined}>{cell(`${pr.repository.split('/')[1]}#${pr.number}`, 20)}</Text>
-                <Text color={lit ? undefined : theme.accent}>{cell(t?.issue.identifier ?? '', 9)}</Text>
+                <Text color={lit ? undefined : t ? theme.accent : theme.dim}>{cell(t?.issue.identifier ?? by?.runtime ?? '', 9)}</Text>
                 <Text color={lit ? undefined : ciColor(pr.ci)}>{cell(ciText(pr.ci), 6)}</Text>
                 <Text color={lit ? undefined : decisionColor(pr)}>{cell(decisionText(pr), 10)}</Text>
                 <Text color={lit ? undefined : pr.threads.some((th) => th.state === 'open') ? theme.warn : theme.dim}>
@@ -261,6 +290,8 @@ export function PrsView(_props: { param?: string }) {
           <PrPreview
             pr={selected}
             task={task?.issue.identifier}
+            agent={agent}
+            agents={agents.length}
             threads={threads}
             threadIdx={Math.min(threadIdx, Math.max(0, threads.length - 1))}
             focused={focus === 'threads'}
@@ -321,6 +352,8 @@ function ReplyKeys(props: { onCancel: () => void }) {
 function PrPreview(props: {
   pr: MyPr;
   task?: string;
+  agent?: PrSession;
+  agents: number;
   threads: PrThread[];
   threadIdx: number;
   focused: boolean;
@@ -332,7 +365,7 @@ function PrPreview(props: {
   const w = Math.max(20, props.width - 4);
   const h = Math.max(4, props.height - 2);
   const verdicts = pr.verdicts.map((v) => `${v.author} ${v.state.toLowerCase().replace('_', ' ')}`).join(', ');
-  const head = 4;
+  const head = task ? 4 : 5;
   const sel = threads[threadIdx];
   // the selected thread's conversation, wrapped; the list above it gets what is left
   const convo = sel
@@ -350,8 +383,22 @@ function PrPreview(props: {
         {pr.headRefName} → {pr.baseRefName} · {pr.isDraft ? 'draft' : 'ready'} · {decisionText(pr)}
         {pr.mergeable === 'CONFLICTING' ? ' · conflicts' : ''}
         {pr.queued ? ' · in the merge queue' : pr.autoMerge ? ' · merges when ready (w turns it off)' : ''}
-        {task ? <Text color={theme.accent}> · task {task} (M message · s attach · a address)</Text> : <Text> · no colinear task</Text>}
+        {task ? <Text color={theme.accent}> · task {task} (M message · s attach · a address · r review)</Text> : <Text> · no colinear task</Text>}
       </Text>
+      {!task && (
+        <Text wrap="truncate" dimColor>
+          {props.agent ? (
+            <>
+              agent <Text color={theme.accent}>{sessionTag(props.agent)}</Text> · {props.agent.via} · {ago(props.agent.updatedAt, props.now)}
+              {props.agents > 1 ? ` · e: 1 of ${props.agents}` : ''} · r reviews and sends it the findings · {props.agent.title}
+            </>
+          ) : pr.sessions === undefined ? (
+            'looking for the agent session behind it…'
+          ) : (
+            'no agent session behind it on this machine'
+          )}
+        </Text>
+      )}
       <Text wrap="truncate" color={theme.info}>
         {verdicts ? `reviews: ${verdicts}` : 'no reviews yet'}
         {threads.length ? <Text dimColor> · {feedbackTally(threads)}</Text> : null}
@@ -416,6 +463,8 @@ export const prsKeys: Array<[string, string]> = [
   ['l j / → ←', 'into and out of the threads'],
   ['M s', "message / attach the task's agent"],
   ['a', "hand the open feedback to the task's agent"],
+  ['r', 'review it locally, then send the findings to the agent that wrote it'],
+  ['e', 'which agent session gets them, when there are several'],
   ['c', 'reply to the selected thread, as you'],
   ['d', 'mark ready for review'],
   ['!', 'merge (asks first)'],

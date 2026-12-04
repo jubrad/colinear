@@ -73,7 +73,7 @@ export function promptTitle(text: string): string | undefined {
   return t.replace(/\s+/g, ' ').slice(0, 200);
 }
 
-function listDir(path: string, dirs: boolean): string[] {
+export function listDir(path: string, dirs: boolean): string[] {
   try {
     return readdirSync(path, { withFileTypes: true })
       .filter((e) => (dirs ? e.isDirectory() : e.isFile()))
@@ -84,7 +84,7 @@ function listDir(path: string, dirs: boolean): string[] {
 }
 
 /** Newest first, capped: a year of transcripts is thousands of files, and only the recent ones are read. */
-function newest(paths: string[], limit: number): Array<{ path: string; mtime: number; size: number }> {
+export function newest(paths: string[], limit: number): Array<{ path: string; mtime: number; size: number }> {
   return paths
     .map((path) => {
       try {
