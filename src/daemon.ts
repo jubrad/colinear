@@ -101,10 +101,18 @@ export async function runDaemon(): Promise<void> {
     for (const s of listSessions()) if (s.sessionId) label.set(s.sessionId, s.label);
     return label;
   };
+  /** the sessions that are colinear's own reviews: a review's record, or an agent running as one */
+  const reviewSessionIds = (): Set<string> => {
+    const ids = new Set<string>();
+    for (const r of store.listReviews()) if (r.sessionId) ids.add(r.sessionId);
+    for (const s of listSessions()) if (s.kind === 'review' && s.sessionId) ids.add(s.sessionId);
+    return ids;
+  };
   myPrs.withSessions = async (prs) => {
     await prSessions.refresh();
     const label = sessionLabels();
-    return Promise.all(prs.map(async (p) => ({ ...p, sessions: await prSessions.sessionsFor(p, (id) => label.get(id)) })));
+    const reviews = reviewSessionIds();
+    return Promise.all(prs.map(async (p) => ({ ...p, sessions: await prSessions.sessionsFor(p, (id) => label.get(id), (id) => reviews.has(id)) })));
   };
 
   loadState(cfg);

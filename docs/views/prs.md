@@ -57,7 +57,7 @@ colinear finds that session by reading the transcripts under `~/.claude/projects
 | `branch` | the session ran on the PR's head branch, in the PR's repository |
 | `mentions` | the transcript contains the PR's URL. Codex records no link of its own. Too weak a tie to send a review to, so it is never picked |
 
-colinear's own review sessions are never picked. The preview names the session `r` would use, and
+colinear's own review sessions are never picked. A review session is one a review recorded, one running as a review, or one that ran in a `review-<n>` checkout. It's never judged by its name: `r` resumes the author's session under the PR's own name, and that session stays the author. The preview names the session `r` would use, and
 `e` steps through the others when there are several. Reading the transcripts makes the daemon's first
 `:prs` read take a few seconds longer. After that only changed transcripts are read again.
 
