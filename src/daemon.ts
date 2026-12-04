@@ -14,7 +14,8 @@ import { PlanManager } from './core/projectplan.js';
 import { providerFor } from './core/provider.js';
 import type { Project, RepoConfig, Severity } from './core/types.js';
 import { importRepo } from './core/repoimport.js';
-import { sweepTaskReviews } from './core/taskreview.js';
+import { actionable, sweepTaskReviews } from './core/taskreview.js';
+import { findingsText, sendToSession, sessionTag } from './core/prhandoff.js';
 import { adoptReview, notConfigured, pollReviewRequests, startReviewPolling } from './core/reviews.js';
 import {
   createDecoder,
@@ -23,6 +24,7 @@ import {
   SOCKET_PATH,
   type ClientMsg,
   type Command,
+  type PrAction,
   type ServerMsg,
 } from './core/protocol.js';
 import { findReclaimable, removeWorktree } from './core/gc.js';
@@ -33,6 +35,7 @@ import { createIssueFromPrompt } from './core/newissue.js';
 import { createProjectFromPrompt } from './core/newproject.js';
 import { listSessions, updateSession } from './core/sessions.js';
 import { scanDiskSessions } from './core/disksessions.js';
+import { PrSessionIndex } from './core/prsessions.js';
 import { store } from './core/store.js';
 import { TodoManager } from './core/todolist.js';
 import { JobRunner } from './core/jobs.js';
@@ -85,6 +88,25 @@ export async function runDaemon(): Promise<void> {
   const myPrs = new MyPrs();
   /** the @ chat: one conversation with an agent that can run colinear — its reviews start the way `r` does */
   const ask = new AskChat(cfg, (id, opts) => startReview(id, opts));
+  /** which sessions on disk are behind which PR — read whole, so kept and only re-read when a transcript changes */
+  const prSessions = new PrSessionIndex();
+  /** colinear's own headless sessions say what they were for */
+  const sessionLabels = (): Map<string, string> => {
+    const label = new Map<string, string>();
+    for (const t of store.list()) {
+      if (t.sessionId) label.set(t.sessionId, t.issue.identifier);
+      for (const h of t.sessionHistory ?? []) label.set(h.sessionId, t.issue.identifier);
+    }
+    for (const r of store.listReviews()) if (r.sessionId) label.set(r.sessionId, `${r.repository}#${r.number}`);
+    for (const s of listSessions()) if (s.sessionId) label.set(s.sessionId, s.label);
+    return label;
+  };
+  myPrs.withSessions = async (prs) => {
+    await prSessions.refresh();
+    const label = sessionLabels();
+    return Promise.all(prs.map(async (p) => ({ ...p, sessions: await prSessions.sessionsFor(p, (id) => label.get(id)) })));
+  };
+
   loadState(cfg);
   reviewer.resumeWatching(); // reviews restored from disk keep their live doc
   plans.resumeWatching();
@@ -242,7 +264,7 @@ export async function runDaemon(): Promise<void> {
           );
         break;
       case 'startReview':
-        startReview(cmd.id, cmd.opts);
+        void startReview(cmd.id, cmd.opts);
         break;
       case 'cancelReview':
         reviewer.cancel(cmd.id);
@@ -451,6 +473,7 @@ export async function runDaemon(): Promise<void> {
           }
           if (a.kind === 'merge') return `merged ${label} (${await mergePr(a.repository, a.number)})`;
           if (a.kind === 'auto-merge') return mergeWhenReady(a.repository, a.number, a.enable);
+          if (a.kind === 'reviewToAgent') return reviewToAgent(a);
           // address: the open feedback, to the agent of the task that opened it
           const pr = myPrs.get().prs.find((p) => p.repository === a.repository && p.number === a.number);
           if (!pr) throw new Error(`${label} is not in the list — u reads it again`);
@@ -476,14 +499,7 @@ export async function runDaemon(): Promise<void> {
         break;
       }
       case 'diskSessions': {
-        // colinear's own headless sessions say what they were for
-        const label = new Map<string, string>();
-        for (const t of store.list()) {
-          if (t.sessionId) label.set(t.sessionId, t.issue.identifier);
-          for (const h of t.sessionHistory ?? []) label.set(h.sessionId, t.issue.identifier);
-        }
-        for (const r of store.listReviews()) if (r.sessionId) label.set(r.sessionId, `${r.repository}#${r.number}`);
-        for (const s of listSessions()) if (s.sessionId) label.set(s.sessionId, s.label);
+        const label = sessionLabels();
         const list = isDemo(cfg) ? [] : scanDiskSessions().map((s) => ({ ...s, label: label.get(s.id) }));
         reply({ t: 'diskSessions', reqId: cmd.reqId, list });
         break;
@@ -631,15 +647,57 @@ export async function runDaemon(): Promise<void> {
    * Start a review the way `r` does: a PR in a repo you have not got is
    * cloned and added first, since reviewing it is asking for it.
    */
-  function startReview(id: string, opts?: { model?: string; instructions?: string }): void {
+  /**
+   * `r` in :prs: review the PR locally, then send what the review found to
+   * whoever wrote it — the colinear task that opened it, or the Claude Code /
+   * Codex session behind it. Answers at once; the review and the hand-off run
+   * on, and say how they went in toasts and the review's activity.
+   */
+  async function reviewToAgent(a: Extract<PrAction, { kind: 'reviewToAgent' }>): Promise<string> {
+    const label = `${a.repository}#${a.number}`;
+    const pr = myPrs.get().prs.find((p) => p.repository === a.repository && p.number === a.number);
+    if (!pr) throw new Error(`${label} is not in the list — u reads it again`);
+    const task = a.session ? undefined : taskForPr(pr);
+    const session = a.session && pr.sessions?.find((s) => s.runtime === a.session!.runtime && s.id === a.session!.id);
+    if (!task && !session) throw new Error(`nothing to send ${label}'s review to — no colinear task or agent session behind it`);
+    const to = task ? `${task.issue.identifier}'s agent` : sessionTag(session!);
+    const review = await adoptReview(cfg, pr.url);
+    if (['reviewing', 'queued', 'posting'].includes(review.status)) throw new Error(`${label} is already being reviewed — :reviews has it`);
+    const toast = (text: string, kind: 'ok' | 'err' | 'info') => broadcast({ t: 'toast', text, kind });
+    void (async () => {
+      await startReview(review.id);
+      const done = store.getReview(review.id);
+      if (done?.status !== 'ready') return toast(`${label}: the review did not finish${done?.error ? ` — ${done.error.slice(0, 120)}` : ''}; nothing sent`, 'err');
+      const findings = actionable(done.findings);
+      if (!findings.length) {
+        store.addReviewActivity(review.id, `nothing for ${to} to change`);
+        return toast(`${label}: reviewed — nothing for ${to} to change`, 'ok');
+      }
+      const text = findingsText(done, findings);
+      const what = `${findings.length} comment${findings.length === 1 ? '' : 's'}`;
+      if (task) {
+        if (!dispatcher.revise(task.issue.id, text)) dispatcher.message(task.issue.id, text, { wake: true });
+        store.addReviewActivity(review.id, `${what} handed to ${to}`);
+        return toast(`${label}: ${what} handed to ${to}`, 'ok');
+      }
+      store.addReviewActivity(review.id, `${what} sent to ${to}, resumed in ${session!.cwd}`);
+      toast(`${label}: ${what} sent to ${to} — it is working on them (:agents)`, 'info');
+      const r = await sendToSession(cfg, session!, done, text).catch((err: unknown) => ({ ok: false, text: String((err as Error)?.message ?? err) }));
+      store.addReviewActivity(review.id, r.ok ? `${to} answered: ${r.text.replace(/\s+/g, ' ').slice(0, 300)}` : `${to} failed: ${r.text}`);
+      toast(r.ok ? `${label}: ${to} is done with the review — :reviews has its answer` : `${label}: ${r.text}`, r.ok ? 'ok' : 'err');
+      void myPrs.refresh();
+    })().catch((err: unknown) => toast(`${label}: ${String((err as Error)?.message ?? err).slice(0, 200)}`, 'err'));
+    return `reviewing ${label} locally — its findings go to ${to} when it is done`;
+  }
+  /** resolves when the review has ended, however it ended — read its status for which */
+  async function startReview(id: string, opts?: { model?: string; instructions?: string }): Promise<void> {
     const asked = store.getReview(id);
     if (asked && !asked.repo && !isDemo(cfg)) {
-      void importAndReport(asked.repository).then((repo) => {
-        if (repo) void reviewer.start(id, opts);
-      });
+      const repo = await importAndReport(asked.repository);
+      if (repo) await reviewer.start(id, opts);
       return;
     }
-    void reviewer.start(id, opts);
+    await reviewer.start(id, opts);
   }
   const importing = new Map<string, Promise<RepoConfig | undefined>>();
   const importAndReport = (slug: string): Promise<RepoConfig | undefined> => {

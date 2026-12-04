@@ -19,7 +19,9 @@ export type PrAction =
   | { kind: 'merge'; repository: string; number: number }
   /** merge when ready (GitHub's auto-merge, or the merge queue); enable false turns it off */
   | { kind: 'auto-merge'; repository: string; number: number; enable: boolean }
-  | { kind: 'address'; repository: string; number: number };
+  | { kind: 'address'; repository: string; number: number }
+  /** review it locally, then hand the findings to its author: a disk session by id, or — none named — the task that opened it */
+  | { kind: 'reviewToAgent'; repository: string; number: number; session?: { runtime: 'claude' | 'codex'; id: string } };
 
 /**
  * Normally the socket sits with the rest of the state. COLINEAR_SOCKET moves
@@ -36,7 +38,7 @@ export const SOCKET_PATH = process.env.COLINEAR_SOCKET || join(STATE_DIR, 'coli.
  * TUI on an old daemon would report nothing at all and an old TUI on a new one
  * would report a requeue twice. A mismatched client refuses to attach.
  */
-export const PROTOCOL_VERSION = 29;
+export const PROTOCOL_VERSION = 30;
 
 /** Backend calls the UI makes. Anything the daemon owns lives here. */
 export type Command =

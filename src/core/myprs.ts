@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { log } from './log.js';
+import { sessionIdsInBody, type PrSession } from './prsessions.js';
 import { viewerLogin } from './reviews.js';
 import { store } from './store.js';
 import type { Task } from './types.js';
@@ -60,6 +61,10 @@ export interface MyPr {
   /** the latest verdict of each reviewer who gave one */
   verdicts: Array<{ author: string; state: string }>;
   threads: PrThread[];
+  /** session ids its description names (an `## Agent session` section) */
+  sessionIds?: string[];
+  /** the Claude Code and Codex sessions behind it, on the daemon's disk */
+  sessions?: PrSession[];
 }
 
 /** What a client draws: the list and when it was read. */
@@ -98,7 +103,7 @@ query($q: String!, $after: String) {
   search(query: $q, type: ISSUE, first: 30, after: $after) {
     pageInfo { hasNextPage endCursor }
     nodes { ... on PullRequest {
-      number title url isDraft updatedAt headRefName baseRefName reviewDecision mergeable
+      number title url body isDraft updatedAt headRefName baseRefName reviewDecision mergeable
       autoMergeRequest { enabledAt } isInMergeQueue
       repository { nameWithOwner }
       commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
@@ -115,6 +120,7 @@ interface Node {
   number: number;
   title: string;
   url: string;
+  body?: string;
   isDraft: boolean;
   updatedAt: string;
   headRefName: string;
@@ -156,6 +162,7 @@ export async function fetchMyPrs(cap = 120): Promise<MyPr[]> {
         number: n.number,
         title: n.title,
         url: n.url,
+        sessionIds: sessionIdsInBody(n.body),
         isDraft: n.isDraft,
         updatedAt: n.updatedAt,
         headRefName: n.headRefName,
@@ -286,6 +293,8 @@ export class MyPrs {
   private state: MyPrsState = { prs: [], at: 0, loading: false };
   private inflight?: Promise<void>;
   onChange?: (state: MyPrsState) => void;
+  /** fills in each PR's sessions, from transcripts on the daemon's disk */
+  withSessions?: (prs: MyPr[]) => Promise<MyPr[]>;
 
   get(): MyPrsState {
     return this.state;
@@ -295,7 +304,17 @@ export class MyPrs {
     if (this.inflight) return this.inflight;
     this.set({ loading: true });
     this.inflight = fetchMyPrs()
-      .then((prs) => this.set({ prs, at: Date.now(), loading: false, error: undefined }))
+      .then(async (prs) => {
+        // a client hears only when it asks, so the list waits for its sessions:
+        // a few seconds on the daemon's first read, milliseconds after
+        const filled = this.withSessions
+          ? await this.withSessions(prs).catch((err) => {
+              log(`my prs: sessions: ${String(err).slice(0, 200)}`);
+              return prs;
+            })
+          : prs;
+        this.set({ prs: filled, at: Date.now(), loading: false, error: undefined });
+      })
       .catch((err) => {
         log(`my prs: ${String(err).slice(0, 200)}`);
         this.set({ loading: false, error: String((err as Error)?.message ?? err).slice(0, 200) });

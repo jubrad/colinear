@@ -77,6 +77,11 @@ src/core/
   reviewer.ts        assisted review: worktree on the PR head, one session that writes
                      .colinear-review.md, chat turns that resume it, doc watch, and the
                      deterministic post/approve/request-changes path
+  prsessions.ts      which Claude Code / Codex sessions are behind a PR: reads whole transcripts
+                     (async, re-read only on mtime/size change) for pr-link records, branches and
+                     PR URLs; ties ranked named (PR body) > linked > branch > mentions
+  prhandoff.ts       :prs `r`: picks the author session (never a mention, never colinear's own
+                     review) and resumes it headless in its cwd with the review's findings
   prs.ts             gh pr list per repo w/ tasks; matching: pinnedPr > branch match > identifier in
                      head/title, ranked OPEN > MERGED > CLOSED; stack chaining by baseRef; status
                      transitions (incl. un-failing error tasks that gain a live PR); CI babysitter
