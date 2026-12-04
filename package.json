@@ -39,7 +39,8 @@
     "check:taskreview": "tsx src/core/taskreview.check.ts",
     "check:staleness": "tsx src/core/staleness.check.ts",
     "check:import": "tsx src/core/repoimport.check.ts",
-    "check:held": "tsx src/ui/held.check.ts"
+    "check:held": "tsx src/ui/held.check.ts",
+    "check:reviewparam": "tsx src/views/reviewparam.check.ts"
   },
   "engines": {
     "node": "^22.23.4 || ^24.22.1 || >=26.12.1"

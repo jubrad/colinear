@@ -155,4 +155,9 @@ echo '── held cursor'
 npm run check:held
 
 echo
+echo '── :reviews param'
+# rendered: the PR or document :reviews opened on is applied once, not on every list change
+npm run check:reviewparam
+
+echo
 echo 'ok'
