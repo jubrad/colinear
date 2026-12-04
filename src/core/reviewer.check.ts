@@ -2,11 +2,11 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { bodyByAgent, clearBrokenSubmodules, leadFinding, parseDoc, reviewBody, reviewPrompt, rereviewPrompt, staleAnchors, upsertFinding, writeFindings } from './reviewer.js';
+import { bodyByAgent, clearBrokenSubmodules, FILE_NOTES_GUIDE, leadFinding, parseDoc, reviewBody, reviewPrompt, rereviewPrompt, staleAnchors, upsertFinding, writeFindings } from './reviewer.js';
 import { formatOthers, involvesMe, lastReviewed, stackOrder, othersReviewed, parsePrSpec, refreshMeta, reviewPayload, revivedStatus, wakesHidden, type CurrentPr } from './reviews.js';
 import { store } from './store.js';
 import { askedLine, explainPrompt } from './selfreview.js';
-import type { Config, Review, ReviewFinding } from './types.js';
+import { isFileNote, type Config, type Review, type ReviewFinding } from './types.js';
 
 /**
  * An `info` finding must never reach GitHub. Not by any path.
@@ -551,6 +551,19 @@ for (const [spec, repository, number] of SPECS) {
   );
   check('only a person other than you and the author counts', got?.length === 1 && got[0].login === 'alice', JSON.stringify(got));
   check('nobody else reviewed is undefined, not empty', othersReviewed({ nodes: [node('me', 'APPROVED')] }, 'me', 'author') === undefined);
+}
+
+// a file's overview: info with a file and no line — parsed, never posted, never the PR-wide comment
+{
+  const doc = 'x\n\n```findings\n' + JSON.stringify([{ comment: 'Looks good.' }, { file: 'src/a.ts', severity: 'info', comment: 'Retries now back off.' }, { file: 'src/a.ts', line: 3, severity: 'nit', comment: 'typo' }]) + '\n```\n';
+  const parsed = parseDoc(doc).findings;
+  const note = parsed.find((f) => isFileNote(f));
+  check('an overview survives parsing', note?.file === 'src/a.ts' && note.line === undefined, JSON.stringify(parsed));
+  check('a line finding is not an overview, nor is the lead', parsed.filter((f) => isFileNote(f)).length === 1);
+  const r = { id: 'r', findings: parsed } as unknown as Review;
+  const loose = parsed.filter((f) => f.severity !== 'info' && (!f.file || !f.line));
+  check('an overview never reaches the posted body', !reviewBody(r, loose, 'COMMENT').includes('back off'));
+  check('both review prompts ask for one per file, skipping lockfiles', /one overview/.test(FILE_NOTES_GUIDE) && /requirements\.txt/.test(FILE_NOTES_GUIDE));
 }
 
 if (failures.length) {

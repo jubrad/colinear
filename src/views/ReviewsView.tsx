@@ -13,6 +13,7 @@ import { involvesMe, lastReviewed, stackOrder, parsePrSpec } from '../core/revie
 import { store } from '../core/store.js';
 import { fileStats, parseDiff, type DiffAgainst, type FileStat } from '../core/diff.js';
 import type { Review, ReviewFinding } from '../core/types.js';
+import { isFileNote } from '../core/types.js';
 import { CommandBar } from '../ui/CommandBar.js';
 import { SortBar } from '../ui/SortBar.js';
 import { AnnotatedDiff, wrapText } from '../ui/AnnotatedDiff.js';
@@ -331,7 +332,8 @@ export function ReviewsView(props: { param?: string }) {
       : selected;
 
   /** the preview's findings, in the order you would want them read */
-  const ordered = useMemo(() => byWeight(shown?.findings ?? []), [shown?.findings]);
+  // a file's overview is context for the diff, drawn at the top of its margin, not a finding to walk
+  const ordered = useMemo(() => byWeight((shown?.findings ?? []).filter((f) => !isFileNote(f))), [shown?.findings]);
   // a finding edited or added re-weighs the list; stay on the one you were on
   const findAt = useHeldIndex(ordered, findIdx, setFindIdx, (f) => `${f.file ?? ''}:${f.startLine ?? ''}:${f.line ?? ''}:${f.severity ?? ''}:${f.comment.slice(0, 40)}`);
   // another PR is another list of findings: start at its first, from the list
@@ -1031,7 +1033,7 @@ function DetailHead(props: { review: Review; now: number; resumeHint: (id: strin
 
 function Detail(props: { review: Review; now: number; resumeHint: (id: string) => string | undefined }) {
   const { review } = props;
-  const findings = review.findings ?? [];
+  const findings = (review.findings ?? []).filter((f) => !isFileNote(f));
   const blocking = findings.filter((f) => f.severity === 'blocking').length;
   return (
     <Box flexDirection="column" flexGrow={1} marginTop={1} borderStyle="single" borderColor={theme.border} paddingX={1} overflow="hidden">

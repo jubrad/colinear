@@ -246,11 +246,21 @@ for (const paneWidth of [60, 80, 100, 120, 183, 300]) {
   check('a stack on its own line has not drifted', !rows[0].drifted && !rows[1].drifted && !rows[1].text.startsWith('↓'));
 }
 
+// the file's overview covers the top of the margin: a finding anchored under it
+// starts just below and names its line; one further down is untouched
+{
+  const wrapWords = (text: string) => [text];
+  const rows = layoutMargin([{ comment: 'nit · top', key: 'a', line: 1 }, {}, {}, {}, {}, { comment: 'nit · lower', key: 'b', line: 6 }, {}], 40, wrapWords, 14, undefined, 3);
+  check('nothing starts under the overview', rows.slice(0, 3).every((r) => r.kind === 'empty'), JSON.stringify(rows));
+  check('a finding it covers starts beneath it, naming its line', rows[3].owner === 'a' && rows[3].drifted === true && rows[3].text.startsWith('↑1 '), JSON.stringify(rows[3]));
+  check('one below it stays on its own line', rows[5].owner === 'b' && !rows[5].drifted);
+}
+
 if (failures.length) {
   console.error(`diff layout: ${failures.length} failure(s)`);
   for (const f of failures) console.error(`  ✖ ${f}`);
   process.exit(1);
 }
 console.log(
-  'ok — diff rows fit the pane at every width, syntax spans are lossless and classified, and a\n     line with more than one finding shows them all',
+  'ok — diff rows fit the pane at every width, syntax spans are lossless and classified, and a\n     line with more than one finding shows them all, and the file overview pushes what it covers\n     beneath it',
 );

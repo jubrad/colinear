@@ -452,6 +452,16 @@ export interface ChatTurn {
  */
 export type Severity = 'blocking' | 'consider' | 'nit' | 'praise' | 'comment' | 'info';
 
+/**
+ * A file's overview: an `info` finding with a file and no line — what the
+ * change does in that file, in a sentence or two. Never posted (it is info),
+ * never in the PR-wide comments (it has a file), and drawn once at the top
+ * of the margin while the cursor is in that file.
+ */
+export function isFileNote(f: { severity?: string; file?: string; line?: number }): boolean {
+  return f.severity === 'info' && Boolean(f.file) && typeof f.line !== 'number';
+}
+
 /** A comment someone else left on a PR, as GitHub has it. */
 export interface OtherComment {
   author: string;

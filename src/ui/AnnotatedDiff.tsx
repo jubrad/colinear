@@ -5,6 +5,7 @@ import { stepWord, symbolsOn, wordAt, type CodeHit, type CodeSearchResult, type 
 import { CodeSearch, type SearchMemo } from './CodeSearch.js';
 import { highlightDiff } from '../core/highlight.js';
 import type { OtherComment, Review, ReviewFinding, Severity } from '../core/types.js';
+import { isFileNote } from '../core/types.js';
 import { ChatLog, spinFrame, useAwaitingReply, useFrame } from './ChatLog.js';
 import { TextArea, rowsFor } from './TextArea.js';
 import { palette, theme } from '../theme.js';
@@ -322,7 +323,15 @@ export function AnnotatedDiff(props: {
   /** the input grows with what you type, out of the conversation's rows */
   const inputRows = focus === 'chat' ? rowsFor(chat, width - 6) : 1;
   /** findings with no anchor: the lead, and anything about the PR as a whole */
-  const unanchored = (review.findings ?? []).filter((f) => !f.file || typeof f.line !== 'number');
+  const unanchored = (review.findings ?? []).filter((f) => (!f.file || typeof f.line !== 'number') && !isFileNote(f));
+  /** what the title counts as comments: everything but the files' overviews, which it counts apart */
+  const commentCount = (review.findings ?? []).filter((f) => !isFileNote(f)).length;
+  /** each file's overview, by path — the last one written wins */
+  const fileNotes = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const f of review.findings ?? []) if (isFileNote(f) && f.comment.trim()) map.set(f.file!, f.comment.trim());
+    return map;
+  }, [review.findings]);
   /**
    * The PR-wide comments, wrapped rather than cut at the right edge — the lead
    * is usually the sentence saying whether the whole thing is sound, so losing
@@ -479,6 +488,25 @@ export function AnnotatedDiff(props: {
 
   const visibleRows = Math.max(1, paneHeight - 2);
   const visible = lines.slice(scroll, scroll + visibleRows);
+  /**
+   * The overview of the file the cursor is in, wrapped for the box it sits in
+   * at the top of the margin: the pane's inner width less the box's own
+   * border. Brief by design, so capped — and capped harder on a short pane,
+   * where every row it takes is a row of findings it pushes down.
+   */
+  const overview = useMemo(() => {
+    const text = current ? fileNotes.get(current.file) : undefined;
+    if (!text) return [];
+    const cap = Math.min(4, Math.floor(visibleRows / 4));
+    if (cap < 1) return [];
+    const wrapped = wrapText(text, Math.max(4, noteWidth - 8));
+    if (wrapped.length <= cap) return wrapped;
+    const shown = wrapped.slice(0, cap);
+    shown[cap - 1] = `${shown[cap - 1].slice(0, Math.max(0, noteWidth - 9)).trimEnd()}…`;
+    return shown;
+  }, [current?.file, fileNotes, noteWidth, visibleRows]);
+  /** the margin rows the overview's box covers: its lines and its border */
+  const overviewRows = overview.length ? overview.length + 2 : 0;
   /** the right column, row-for-row with the diff on the left */
   const margin = useMemo(() => {
     // Lay out over the pane's rows rather than only the diff's: a comment
@@ -533,8 +561,8 @@ export function AnnotatedDiff(props: {
       }
       return items;
     });
-    return layoutMargin(annotated, marginText, wrapText, 14, focusedKey);
-  }, [visible, visibleRows, byLine, othersByLine, ids, signing, marginText, pending, frame, focusedKey]);
+    return layoutMargin(annotated, marginText, wrapText, 14, focusedKey, overviewRows);
+  }, [visible, visibleRows, byLine, othersByLine, ids, signing, marginText, pending, frame, focusedKey, overviewRows]);
 
   /**
    * The lines a comment would land on: just the cursor's, or the block marked
@@ -793,8 +821,9 @@ export function AnnotatedDiff(props: {
         )}
         <Text dimColor>
           {' '}
-          {review.title} · {review.findings?.length ?? 0} comment
-          {(review.findings?.length ?? 0) === 1 ? '' : 's'}
+          {review.title} · {commentCount} comment
+          {commentCount === 1 ? '' : 's'}
+          {fileNotes.size ? ` · ${fileNotes.size} file overview${fileNotes.size === 1 ? '' : 's'}` : ''}
           {annotatedRows.length ? ` · ${annotatedRows.length} anchored (n/N)` : ''}
           {review.posted ? ' · posted' : ''}
         </Text>
@@ -871,6 +900,7 @@ export function AnnotatedDiff(props: {
               onCursor={scroll + i === cursor}
               word={scroll + i === cursor ? word : undefined}
               stacked={row.line.newLine !== undefined ? (byLine.get(anchorKey(row.line.file, row.line.newLine)) ?? []) : []}
+              others={row.line.newLine !== undefined ? othersAt(row.line.file, row.line.newLine).length : 0}
               selected={
                 Boolean(markRow !== null && selection) &&
                 row.line.file === selection?.file &&
@@ -996,7 +1026,21 @@ export function AnnotatedDiff(props: {
               </Text>
             </Box>
           ) : (
-            margin.map((row, i) => {
+            <>
+            {overview.length > 0 && (
+              // the file's overview, sticky: it stays at the top of the margin
+              // however far down the file you are, and findings anchored on
+              // the rows it covers start beneath it, naming their line
+              <Box flexDirection="column" height={overviewRows} borderStyle="round" borderColor={theme.border} paddingX={1} overflow="hidden">
+                {overview.map((line, i) => (
+                  <Text key={`ov${i}`} wrap="truncate" color={theme.annotation}>
+                    {line}
+                  </Text>
+                ))}
+              </Box>
+            )}
+            {margin.slice(overviewRows).map((row, j) => {
+              const i = j + overviewRows;
               // the block the cursor is in stays lit even when the cursor is on
               // one of its middle lines, which is where you stand while reading it
               const mine = row.owner !== undefined && row.owner === focusedKey;
@@ -1018,7 +1062,8 @@ export function AnnotatedDiff(props: {
                   </Text>
                 </Text>
               );
-            })
+            })}
+            </>
           )}
         </Box>
       </Box>
@@ -1192,15 +1237,38 @@ function DiffRow(props: {
   row: VisualRow;
   width: number;
   onCursor: boolean;
-  /** the findings on this line — the marker shows how many when it is more than one */
+  /** the findings on this line: what is anchored here, and any block covering it */
   stacked: ReviewFinding[];
+  /** other reviewers' comments anchored on this line */
+  others: number;
   selected?: boolean;
   /** the word cursor, on the cursor's row: drawn as a block of its own inside the inverted row */
   word?: Word;
 }) {
-  const { row, width, onCursor, stacked, selected, word } = props;
-  const annotated = stacked.length > 0;
-  const info = annotated && stacked.every((f) => f.severity === 'info');
+  const { row, width, onCursor, stacked, selected, word, others } = props;
+  const here = row.line.newLine;
+  // comments are what goes to the author, and what others said: they get a
+  // count and a tint. Annotations explain code and are never posted, so they
+  // keep the quiet bar.
+  const comments = stacked.filter((f) => f.severity !== 'info');
+  const anchoredHere = comments.filter((f) => f.line === here).length + others;
+  const commented = comments.length > 0 || others > 0;
+  const info = !commented && stacked.length > 0;
+  /** the count on the line a comment hangs from; a block's other lines show its extent */
+  const marker = selected
+    ? '▏'
+    : !row.first
+      ? ' '
+      : anchoredHere
+        ? anchoredHere > 9
+          ? '+'
+          : String(anchoredHere)
+        : commented
+          ? '│'
+          : info
+            ? '│'
+            : ' ';
+  const tint = commented && theme.commented ? theme.commented : undefined;
   const line = { ...row.line, text: row.text };
   if (line.kind === 'file') {
     return (
@@ -1223,14 +1291,15 @@ function DiffRow(props: {
   const dimCode = line.kind === 'del';
   // a continuation shows no number: it is the same line, still
   const num = (row.first ? (line.newLine ?? line.oldLine ?? '') : '').toString().padStart(4);
+  // the tint runs the width of the pane, not just under the code's characters
+  const pad = tint ? ' '.repeat(Math.max(0, width - 7 - row.text.length)) : '';
   return (
-    <Text wrap="truncate" inverse={onCursor}>
-      {/* the marker column: where a comment lives, visible while scrolling past */}
-      {/* the marker says which kind: a comment to send, or an annotation — and
-          while a block is marked, its extent instead, which is the thing you
-          are looking at right then */}
-      <Text color={selected ? theme.selection : annotated ? (info ? theme.annotation : theme.key) : undefined}>
-        {selected ? '▏' : stacked.length > 1 ? String(Math.min(9, stacked.length)) : annotated ? (info ? '│' : '▍') : ' '}
+    <Text wrap="truncate" inverse={onCursor} backgroundColor={tint}>
+      {/* the marker column: how many comments hang from this line, visible
+          while scrolling past; a bar for an annotation, or a block's extent —
+          and while a block is marked, the selection instead */}
+      <Text bold={anchoredHere > 0} color={selected ? theme.selection : commented ? theme.key : info ? theme.annotation : undefined}>
+        {marker}
       </Text>
       {/* the +/- sits left of the number: that gutter has the room, and it puts
           "what changed" closest to the eye scanning down the margin */}
@@ -1251,6 +1320,7 @@ function DiffRow(props: {
           {sp.text}
         </Text>
       ))}
+      {pad}
     </Text>
   );
 }

@@ -10,7 +10,7 @@ import type { DiffAgainst } from './diff.js';
 import { demoDiff, isDemo } from './demo.js';
 import { guidanceFor } from './guidance.js';
 import { log } from './log.js';
-import { parseDoc, upsertFinding, REVIEW_FILE } from './reviewer.js';
+import { FILE_NOTES_GUIDE, parseDoc, upsertFinding, REVIEW_FILE } from './reviewer.js';
 import { store } from './store.js';
 import type { Config, Severity, Task } from './types.js';
 
@@ -303,6 +303,8 @@ Two of those matter especially here:
 
 - **blocking** is for what must change before this ships. The operator reads these first and hands them straight back to the agent that wrote the code, so write each one as an instruction that agent can act on.
 - **info** is never handed back: it annotates the code for the operator, who is about to read a diff they did not write. Give them what lets them judge it — the intent behind a hunk, the invariant it rests on and where that is established, what the change really changes when the diff looks larger or smaller than its effect, and what they should check themselves. Not a paraphrase of the lines.
+
+${FILE_NOTES_GUIDE}
 
 Reply briefly; the document is the deliverable.${guidanceFor(cfg.guidance, 'review')}`;
 }

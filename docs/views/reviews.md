@@ -120,10 +120,13 @@ flagged, from wherever you are.
 
 ```
 ┌ diff ──────────────────────────────┬──────────────────────────┐
-│     1  fn reconnect(&mut self) {   │                          │
-│ ▍  42 +    for _ in 0..RETRIES {   │ ▌ This retry loop has no │
+│     1  fn reconnect(&mut self) {   │ ╭──────────────────────╮ │
+│     2      let n = self.retries;   │ │ Reconnect now retries│ │
+│     3      self.reset();           │ │ with a fixed budget. │ │
+│    41      ...                     │ ╰──────────────────────╯ │
+│ 1  42 +    for _ in 0..RETRIES {   │ ▌ This retry loop has no │
 │     43        self.call()?;        │ ▌ backoff, so a flapping…│
-│ ▍  44 +    self.handle = sub()?;   │ │ Re-opens the SUBSCRIBE │
+│ │  44 +    self.handle = sub()?;   │ │ Re-opens the SUBSCRIBE │
 ├────────────────────────────────────┴──────────────────────────┤
 │ you  why does the casing matter?                              │
 └───────────────────────────────────────────────────────────────┘
@@ -132,8 +135,21 @@ flagged, from wherever you are.
 The right column is a **margin**: every comment sits at the height of the line it is about, so you
 read the two together without looking anything up. A review document read end to end gives you the
 findings in the agent's order; this gives them in the **code's** order, which is the order you check
-them in. `▍` marks an annotated line, `n`/`N` walk between them, and the view opens on the first one
-rather than on a file header.
+them in. A line with comments on it shows **how many** in the gutter (`1`, `2`, … `+` past nine,
+counting other reviewers' too) on a faint tint the width of the pane, so you can see from a long
+way off where the conversation is. A block's other lines carry a `│` for its extent, and so does
+a line with only an annotation, which is untinted. `n`/`N` walk between them, and the view opens
+on the first one rather than on a file header.
+
+At the top of the margin sits **the file's overview**, in a small box: a sentence or two on what
+the change does in the file the cursor is in. It's sticky, so it stays put however far down the
+file you scroll, and it follows you when you move to another file. Findings anchored on the rows
+it covers start just beneath it and name their line (`↑2`). The reviewer writes one per changed
+file, skipping generated files, lockfiles and files that only bump versions such as
+`requirements.txt`. With the overview carrying each file's story, it writes far fewer
+line annotations. In the review document an overview is an `info` finding with a `file` and no
+`line`, so like any annotation it's never posted. The title counts overviews separately from
+comments.
 
 Two kinds share the margin, told apart by their bar:
 
@@ -226,8 +242,8 @@ your wording, and `p` posts it.
 
 **A line can hold more than one finding.** A comment and a note on the same line, two findings from
 the agent, or a block that covers a line with its own comment are all normal. The margin draws
-everything anchored on a line as one stack, numbered `1/2`, `2/2`. The diff's marker column shows
-the count instead of `▍`, and the footer says `1/2 on this line`. `n`/`N` step through a line's
+everything anchored on a line as one stack, numbered `1/2`, `2/2`. The diff's marker column counts
+the comments on it, and the footer says `1/2 on this line`. `n`/`N` step through a line's
 findings before moving to the next line, and inside the reader (`enter`) they move between them
 without leaving it. `e`, `d` and `enter` act on the selected finding. `I` edits the line's note if
 there is one, and otherwise adds a new note beside what's there. Before, a note added to a commented
