@@ -30,6 +30,22 @@ export function authorSessions(sessions: PrSession[] | undefined): PrSession[] {
   return (sessions ?? []).filter((s) => s.via !== 'mentions' && !s.review);
 }
 
+/**
+ * What sending a PR's review to its author should do, decided by its head:
+ * - `send` — a finished review of the head as it stands, not yet sent: send
+ *   it as it is, rather than reviewing again;
+ * - `sent` — it was already sent at this head: the agent has pushed nothing
+ *   since, so sending again would only repeat it;
+ * - `review` — never reviewed, failed, or the PR has moved on: review first.
+ */
+export function handoffPlan(review: Pick<Review, 'status' | 'headSha' | 'reviewedSha' | 'handoff'> | undefined): 'send' | 'sent' | 'review' {
+  if (!review || review.status !== 'ready') return 'review';
+  if (review.headSha && review.reviewedSha && review.headSha !== review.reviewedSha) return 'review';
+  const h = review.handoff;
+  if (h && (h.state === 'sent' || h.state === 'sending') && (!h.sha || h.sha === review.reviewedSha)) return 'sent';
+  return 'send';
+}
+
 /** Short enough for a confirm line: `claude 3604853a`. */
 export const sessionTag = (s: Pick<PrSession, 'runtime' | 'id'>) => `${s.runtime} ${s.id.slice(0, 8)}`;
 

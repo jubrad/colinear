@@ -18,7 +18,7 @@ import { stackOrder } from '../core/reviews.js';
 import { Popup } from '../ui/Popup.js';
 import { TextArea } from '../ui/TextArea.js';
 import { useTaskActions } from './taskActions.js';
-import { authorSession, authorSessions, sessionTag } from '../core/prhandoff.js';
+import { authorSession, authorSessions, handoffPlan, sessionTag } from '../core/prhandoff.js';
 import type { PrSession } from '../core/prsessions.js';
 
 /** Wide enough for the list and the threads side by side. */
@@ -208,9 +208,15 @@ export function PrsView(_props: { param?: string }) {
         }
         const to = task ? `${task.issue.identifier}'s agent` : `${sessionTag(agent!)} (${agent!.via})`;
         const live = !task && ctx.now - agent!.updatedAt < 10 * 60_000 ? ` — it was active ${age(agent!.updatedAt, ctx.now)} ago; if it is open in a terminal, finish there first` : '';
+        // a review already made of this head goes as it is; one already sent is not sent twice
+        const local = localOf(selected);
+        const plan = handoffPlan(local);
+        if (plan === 'sent') return ctx.toast(`${selected.id}: its review already went to ${local?.handoff?.to ?? to}, and nothing has been pushed since`, 'info');
         return setConfirm({
           action: { kind: 'reviewToAgent', ...ref, session: task ? undefined : { runtime: agent!.runtime, id: agent!.id } },
-          text: `review ${selected.id} locally, then send the findings to ${to}${live}?`,
+          text: plan === 'send'
+            ? `send the review colinear already made of ${selected.id} (${local?.findings?.length ?? 0} findings) to ${to}${live}?`
+            : `review ${selected.id} locally, then send the findings to ${to}${live}?`,
         });
       }
       if (input === 'e') {
