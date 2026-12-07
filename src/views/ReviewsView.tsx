@@ -1,6 +1,6 @@
 import { agentFor, agentNamed, pickableModels } from '../core/agent.js';
 import { modelsFor } from '../core/models.js';
-import { mergeWhenReadyStep } from '../core/myprs.js';
+import { mergeWhenReadyStep, taskForPr } from '../core/myprs.js';
 import { stackLines, toggled, type StackLine as SharedStackLine } from '../ui/stacks.js';
 import { Box, Text, useInput } from 'ink';
 import TextInput from 'ink-text-input';
@@ -113,7 +113,7 @@ export function ReviewsView(props: { param?: string }) {
   const [sorting, setSorting] = useState(false);
   const [noting, setNoting] = useState(false);
   const [note, setNote] = useState('');
-  const [confirm, setConfirm] = useState<'post' | 'approve' | 'request-changes' | { autoMerge: boolean; ask: string }>();
+  const [confirm, setConfirm] = useState<'post' | 'approve' | 'request-changes' | { autoMerge: boolean; ask: string } | { toAgent: true; ask: string }>();
   const [reading, setReading] = useState(false);
   const [diffs, setDiffs] = useState<Record<string, string>>({});
   /** per review: files widened to the whole file, or opened from a search */
@@ -407,7 +407,12 @@ export function ReviewsView(props: { param?: string }) {
     (input, key) => {
       if (confirm) {
         if (input === 'y' || key.return) {
-          if (typeof confirm === 'object') {
+          if (typeof confirm === 'object' && 'toAgent' in confirm) {
+            // the findings, to whoever wrote the PR — the daemon finds them and says who
+            void ctx.dispatcher
+              .prAction({ kind: 'reviewToAgent', repository: selected!.repository, number: selected!.number, reuse: true })
+              .then((r) => ctx.toast(r.text, r.ok ? 'info' : 'err'));
+          } else if (typeof confirm === 'object') {
             // merge when ready: a deterministic gh call, the same one :prs makes
             const pr = `${selected!.repository}#${selected!.number}`;
             ctx.toast(`${confirm.autoMerge ? 'turning on' : 'turning off'} merge when ready for ${pr}…`, 'info');
@@ -495,6 +500,19 @@ export function ReviewsView(props: { param?: string }) {
       if (input === 'x' && ACTIVE.includes(selected.status)) ctx.dispatcher.cancelReview(selected.id);
       if (input === 'p' && (selected.summary || selected.doc)) setConfirm('post');
       if (input === 'A') setConfirm('approve');
+      // f: the review's findings to the agent that wrote the PR — the colinear
+      // task that opened it, or the Claude Code / Codex session behind it. A
+      // review that is ready and current goes as it is; else it is reviewed first
+      if (input === 'f') {
+        const pr = `${selected.repository}#${selected.number}`;
+        const task = taskForPr(selected);
+        const to = task ? `${task.issue.identifier}'s agent` : 'the agent session that wrote it';
+        const current = selected.status === 'ready' && (!selected.headSha || !selected.reviewedSha || selected.headSha === selected.reviewedSha);
+        setConfirm({
+          toAgent: true,
+          ask: current ? `send this review's findings on ${pr} to ${to}?` : `review ${pr} locally and send the findings to ${to}?`,
+        });
+      }
       if (input === 'w') {
         const next = mergeWhenReadyStep(selected);
         if (next.toast) ctx.toast(next.toast, 'info');
@@ -1376,6 +1394,7 @@ export const reviewsKeys: Array<[string, string]> = [
   ['A', 'approve'],
   ['X', 'request changes'],
   ['w', 'merge when ready — on or off (asks first)'],
+  ['f', 'send the findings to the agent that wrote the PR (asks first)'],
   ['n', 'note'],
   ['o', 'open PR'],
   ['x', 'cancel'],

@@ -15,7 +15,7 @@ import { providerFor } from './core/provider.js';
 import type { Project, RepoConfig, ReviewHandoff, Severity } from './core/types.js';
 import { importRepo } from './core/repoimport.js';
 import { actionable, sweepTaskReviews } from './core/taskreview.js';
-import { findingsText, sendToSession, sessionTag } from './core/prhandoff.js';
+import { authorSessions, findingsText, sendToSession, sessionTag } from './core/prhandoff.js';
 import { adoptReview, notConfigured, pollReviewRequests, startReviewPolling } from './core/reviews.js';
 import {
   createDecoder,
@@ -35,7 +35,7 @@ import { createIssueFromPrompt } from './core/newissue.js';
 import { createProjectFromPrompt } from './core/newproject.js';
 import { listSessions, updateSession } from './core/sessions.js';
 import { scanDiskSessions } from './core/disksessions.js';
-import { PrSessionIndex } from './core/prsessions.js';
+import { PrSessionIndex, type PrSession } from './core/prsessions.js';
 import { store } from './core/store.js';
 import { TodoManager } from './core/todolist.js';
 import { JobRunner } from './core/jobs.js';
@@ -668,20 +668,39 @@ export async function runDaemon(): Promise<void> {
    */
   async function reviewToAgent(a: Extract<PrAction, { kind: 'reviewToAgent' }>): Promise<string> {
     const label = `${a.repository}#${a.number}`;
-    const pr = myPrs.get().prs.find((p) => p.repository === a.repository && p.number === a.number);
-    if (!pr) throw new Error(`${label} is not in the list — u reads it again`);
-    const task = a.session ? undefined : taskForPr(pr);
-    const session = a.session && pr.sessions?.find((s) => s.runtime === a.session!.runtime && s.id === a.session!.id);
-    if (!task && !session) throw new Error(`nothing to send ${label}'s review to — no colinear task or agent session behind it`);
+    const same = (p: { repository: string; number: number }) => p.repository.toLowerCase() === a.repository.toLowerCase() && p.number === a.number;
+    // from :prs the PR is in its list; from :reviews it may not be, and its
+    // review record says enough to find the author by
+    const pr = myPrs.get().prs.find(same);
+    const held = store.listReviews().find(same);
+    if (!pr && !held) throw new Error(`${label} is in neither :prs nor :reviews — u reads it again`);
+    const ref = pr ?? { repository: held!.repository, number: held!.number, url: held!.url, headRefName: held!.headRefName };
+    const task = a.session ? undefined : taskForPr(ref);
+    let session: PrSession | undefined;
+    if (!task) {
+      let sessions = pr?.sessions;
+      if (!sessions) {
+        await prSessions.refresh();
+        const labels = sessionLabels();
+        const reviews = reviewSessionIds();
+        sessions = await prSessions.sessionsFor(ref, (id) => labels.get(id), (id) => reviews.has(id));
+      }
+      session = a.session ? sessions.find((s) => s.runtime === a.session!.runtime && s.id === a.session!.id) : authorSessions(sessions)[0];
+    }
+    if (!task && !session) throw new Error(`nothing to send ${label}'s review to — no colinear task or agent session on this machine wrote it`);
     const to = task ? `${task.issue.identifier}'s agent` : sessionTag(session!);
-    const review = await adoptReview(cfg, pr.url);
+    const review = held ?? (await adoptReview(cfg, ref.url));
     if (['reviewing', 'queued', 'posting'].includes(review.status)) throw new Error(`${label} is already being reviewed — :reviews has it`);
+    // a finished review of the head as it stands is sent as it is; anything
+    // else — never reviewed, failed, or the PR pushed since — is reviewed first
+    const current = review.status === 'ready' && (!review.headSha || !review.reviewedSha || review.headSha === review.reviewedSha);
+    const reuse = Boolean(a.reuse && current);
     const toast = (text: string, kind: 'ok' | 'err' | 'info') => broadcast({ t: 'toast', text, kind });
     // where the hand-off stands, on the review record: :prs draws it from there
     const handoff = (state: ReviewHandoff['state'], count?: number) => store.updateReview(review.id, { handoff: { to, state, at: Date.now(), count } });
-    handoff('reviewing');
+    handoff(reuse ? 'sending' : 'reviewing');
     void (async () => {
-      await startReview(review.id);
+      if (!reuse) await startReview(review.id);
       const done = store.getReview(review.id);
       if (done?.status !== 'ready') {
         handoff('failed');
@@ -713,7 +732,7 @@ export async function runDaemon(): Promise<void> {
       handoff('failed');
       toast(`${label}: ${String((err as Error)?.message ?? err).slice(0, 200)}`, 'err');
     });
-    return `reviewing ${label} locally — its findings go to ${to} when it is done`;
+    return reuse ? `sending ${label}'s review to ${to}` : `reviewing ${label} locally — its findings go to ${to} when it is done`;
   }
   /** resolves when the review has ended, however it ended — read its status for which */
   async function startReview(id: string, opts?: { model?: string; instructions?: string }): Promise<void> {
