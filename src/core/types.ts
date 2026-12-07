@@ -430,6 +430,8 @@ export interface ReviewHandoff {
   at: number;
   /** comments handed over */
   count?: number;
+  /** the head the handed-over review was of: sending again at the same head would only repeat it */
+  sha?: string;
 }
 
 export type ReviewStatus =

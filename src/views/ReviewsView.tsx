@@ -1,6 +1,7 @@
 import { agentFor, agentNamed, pickableModels } from '../core/agent.js';
 import { modelsFor } from '../core/models.js';
 import { mergeWhenReadyStep, taskForPr } from '../core/myprs.js';
+import { handoffPlan } from '../core/prhandoff.js';
 import { stackLines, toggled, type StackLine as SharedStackLine } from '../ui/stacks.js';
 import { Box, Text, useInput } from 'ink';
 import TextInput from 'ink-text-input';
@@ -410,7 +411,7 @@ export function ReviewsView(props: { param?: string }) {
           if (typeof confirm === 'object' && 'toAgent' in confirm) {
             // the findings, to whoever wrote the PR — the daemon finds them and says who
             void ctx.dispatcher
-              .prAction({ kind: 'reviewToAgent', repository: selected!.repository, number: selected!.number, reuse: true })
+              .prAction({ kind: 'reviewToAgent', repository: selected!.repository, number: selected!.number })
               .then((r) => ctx.toast(r.text, r.ok ? 'info' : 'err'));
           } else if (typeof confirm === 'object') {
             // merge when ready: a deterministic gh call, the same one :prs makes
@@ -507,10 +508,11 @@ export function ReviewsView(props: { param?: string }) {
         const pr = `${selected.repository}#${selected.number}`;
         const task = taskForPr(selected);
         const to = task ? `${task.issue.identifier}'s agent` : 'the agent session that wrote it';
-        const current = selected.status === 'ready' && (!selected.headSha || !selected.reviewedSha || selected.headSha === selected.reviewedSha);
+        const plan = handoffPlan(selected);
+        if (plan === 'sent') return ctx.toast(`${pr}: already sent to ${selected.handoff?.to ?? to} — nothing pushed since. r reviews it again`, 'info');
         setConfirm({
           toAgent: true,
-          ask: current ? `send this review's findings on ${pr} to ${to}?` : `review ${pr} locally and send the findings to ${to}?`,
+          ask: plan === 'send' ? `send this review's findings on ${pr} to ${to}?` : `review ${pr} locally and send the findings to ${to}?`,
         });
       }
       if (input === 'w') {

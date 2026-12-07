@@ -22,10 +22,10 @@ export type PrAction =
   | { kind: 'address'; repository: string; number: number }
   /** review it locally, then hand the findings to its author: a disk session by id, or — none named — the task that opened it */
   /**
-   * Review a PR locally and send the findings to whoever wrote it. `reuse`: a review that is ready
-   * and still current is sent as it is, rather than reviewed again (:reviews' `f`).
+   * Send a PR's review to whoever wrote it: as it is when it is ready, current and not yet sent,
+   * else after reviewing it (handoffPlan). `r` in :prs, `f` in :reviews.
    */
-  | { kind: 'reviewToAgent'; repository: string; number: number; session?: { runtime: 'claude' | 'codex'; id: string }; reuse?: boolean };
+  | { kind: 'reviewToAgent'; repository: string; number: number; session?: { runtime: 'claude' | 'codex'; id: string } };
 
 /**
  * Normally the socket sits with the rest of the state. COLINEAR_SOCKET moves

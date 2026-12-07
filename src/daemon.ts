@@ -15,7 +15,7 @@ import { providerFor } from './core/provider.js';
 import type { Project, RepoConfig, ReviewHandoff, Severity } from './core/types.js';
 import { importRepo } from './core/repoimport.js';
 import { actionable, sweepTaskReviews } from './core/taskreview.js';
-import { authorSessions, findingsText, sendToSession, sessionTag } from './core/prhandoff.js';
+import { authorSessions, findingsText, handoffPlan, sendToSession, sessionTag } from './core/prhandoff.js';
 import { adoptReview, notConfigured, pollReviewRequests, startReviewPolling } from './core/reviews.js';
 import {
   createDecoder,
@@ -691,13 +691,15 @@ export async function runDaemon(): Promise<void> {
     const to = task ? `${task.issue.identifier}'s agent` : sessionTag(session!);
     const review = held ?? (await adoptReview(cfg, ref.url));
     if (['reviewing', 'queued', 'posting'].includes(review.status)) throw new Error(`${label} is already being reviewed — :reviews has it`);
-    // a finished review of the head as it stands is sent as it is; anything
-    // else — never reviewed, failed, or the PR pushed since — is reviewed first
-    const current = review.status === 'ready' && (!review.headSha || !review.reviewedSha || review.headSha === review.reviewedSha);
-    const reuse = Boolean(a.reuse && current);
+    // a finished review of the head as it stands is sent as it is, once;
+    // anything else — never reviewed, failed, the PR pushed since — is reviewed first
+    const plan = handoffPlan(review);
+    if (plan === 'sent') throw new Error(`${label}: this review already went to ${review.handoff?.to ?? 'its author'}, and nothing has been pushed since`);
+    const reuse = plan === 'send';
     const toast = (text: string, kind: 'ok' | 'err' | 'info') => broadcast({ t: 'toast', text, kind });
     // where the hand-off stands, on the review record: :prs draws it from there
-    const handoff = (state: ReviewHandoff['state'], count?: number) => store.updateReview(review.id, { handoff: { to, state, at: Date.now(), count } });
+    const handoff = (state: ReviewHandoff['state'], count?: number) =>
+      store.updateReview(review.id, { handoff: { to, state, at: Date.now(), count, sha: store.getReview(review.id)?.reviewedSha } });
     handoff(reuse ? 'sending' : 'reviewing');
     void (async () => {
       if (!reuse) await startReview(review.id);

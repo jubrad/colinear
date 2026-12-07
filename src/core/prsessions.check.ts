@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { authorSession, authorSessions } from './prhandoff.js';
+import { authorSession, authorSessions, handoffPlan } from './prhandoff.js';
 import { PrSessionIndex, repoFromUrl, sessionIdsInBody } from './prsessions.js';
 
 /**
@@ -84,6 +84,17 @@ check('with no named session, the linked one that worked on the branch is the au
   check('the author stays the author while a hand-off runs under the PR\'s name', authorSession(handedOff)?.id === NAMED && !authorSessions(handedOff).some((s) => s.id === REVIEW), authorSessions(handedOff).map((s) => s.id).join());
 }
 check('a main-branch PR is not matched by branch', !(await index.sessionsFor({ repository: 'acme/app', number: 8, headRefName: 'main' })).some((s) => s.via === 'branch'));
+
+// sending a review to its author: as it is when current and unsent, never twice at one head
+{
+  const ready = { status: 'ready' as const, headSha: 'h1', reviewedSha: 'h1' };
+  check('a current review not yet sent goes as it is', handoffPlan(ready) === 'send');
+  check('one already sent at this head is not sent again', handoffPlan({ ...ready, handoff: { to: 'x', state: 'sent', at: 1, sha: 'h1' } }) === 'sent');
+  check('once the PR moves on, it is reviewed again', handoffPlan({ ...ready, headSha: 'h2', handoff: { to: 'x', state: 'sent', at: 1, sha: 'h1' } }) === 'review');
+  check('a review sent at an older head, then redone, can go again', handoffPlan({ status: 'ready', headSha: 'h2', reviewedSha: 'h2', handoff: { to: 'x', state: 'sent', at: 1, sha: 'h1' } }) === 'send');
+  check('a failed hand-off can be sent again', handoffPlan({ ...ready, handoff: { to: 'x', state: 'failed', at: 1, sha: 'h1' } }) === 'send');
+  check('no review, or one not finished, is reviewed first', handoffPlan(undefined) === 'review' && handoffPlan({ status: 'pending' }) === 'review' && handoffPlan({ status: 'error' }) === 'review');
+}
 
 if (failures.length) {
   console.error(`pr sessions: ${failures.length} failed\n  ${failures.join('\n  ')}`);
