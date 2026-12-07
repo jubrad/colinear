@@ -2577,7 +2577,7 @@ the network) still just fails and says so, because re-anchoring cannot help with
 </tr>
 <tr>
 <td><code>f</code></td>
-<td><strong>send the findings to the agent that wrote the PR</strong>: the colinear task that opened it, or else the Claude Code or Codex session behind it, found the way <a href="../prs/">:prs</a> finds it. A review that is ready and still current, with nothing pushed since, goes as it is. Otherwise the PR is reviewed first and the findings sent when that's done, as <code>r</code> in :prs does. It asks first. Nothing reaches GitHub: the agent fixes and pushes, or says why not, and its answer lands in the review's activity</td>
+<td><strong>send the findings to the agent that wrote the PR</strong>: the colinear task that opened it, or else the Claude Code or Codex session behind it, found the way <a href="../prs/">:prs</a> finds it. The same rule as <code>r</code> in :prs: a finished review of the PR's current head that hasn't been sent goes as it is. One already sent at this head isn't sent twice. Anything else (never reviewed, failed, or pushed since) is reviewed first, and the findings sent when that's done. It asks first. Nothing reaches GitHub: the agent fixes and pushes, or says why not, and its answer lands in the review's activity</td>
 </tr>
 <tr>
 <td><code>w</code></td>

@@ -1523,7 +1523,10 @@ thread's whole conversation.</p>
   branch, and says which it changed and which it disagrees with. It doesn't reply on GitHub; you do.</p>
 <p><strong>Review it, and send the review to the agent that wrote it.</strong> <code>r</code> runs colinear's local review
 of the PR (the same review <code>:reviews</code> runs, and it shows up there). When the review finishes, the
-findings it wants acted on go straight to the PR's author:</p>
+findings it wants acted on go straight to the PR's author. A review colinear already made of the
+PR's current head, and hasn't sent, goes as it is, with no second review. One already sent at this
+head isn't sent again, because the agent hasn't pushed anything since; <code>r</code> says so instead. Once the
+PR moves on, <code>r</code> reviews it afresh. The findings go to:</p>
 <ul>
 <li>for a PR a colinear task opened, that task's agent, as with <code>a</code>;</li>
 <li>otherwise, the Claude Code or Codex session behind it, resumed headless in the directory it ran
