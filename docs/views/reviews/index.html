@@ -2576,6 +2576,10 @@ the network) still just fails and says so, because re-anchoring cannot help with
 <td>hand the terminal to that review's claude session</td>
 </tr>
 <tr>
+<td><code>f</code></td>
+<td><strong>send the findings to the agent that wrote the PR</strong>: the colinear task that opened it, or else the Claude Code or Codex session behind it, found the way <a href="../prs/">:prs</a> finds it. A review that is ready and still current, with nothing pushed since, goes as it is. Otherwise the PR is reviewed first and the findings sent when that's done, as <code>r</code> in :prs does. It asks first. Nothing reaches GitHub: the agent fixes and pushes, or says why not, and its answer lands in the review's activity</td>
+</tr>
+<tr>
 <td><code>w</code></td>
 <td><strong>merge when ready</strong>: GitHub merges the PR once its requirements are met, or adds it to the merge queue where the base branch has one. It asks first, and <code>w</code> again turns it off. A PR already in the queue is left to GitHub (<code>o</code> opens it). The list shows <code>auto</code> or <code>queued</code> where the draft/open column was, and the preview says so. It's the same <code>gh pr merge --auto</code> call <code>w</code> makes in <a href="../prs/">:prs</a> and never uses <code>--admin</code></td>
 </tr>
