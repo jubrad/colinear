@@ -21,7 +21,11 @@ export type PrAction =
   | { kind: 'auto-merge'; repository: string; number: number; enable: boolean }
   | { kind: 'address'; repository: string; number: number }
   /** review it locally, then hand the findings to its author: a disk session by id, or — none named — the task that opened it */
-  | { kind: 'reviewToAgent'; repository: string; number: number; session?: { runtime: 'claude' | 'codex'; id: string } };
+  /**
+   * Review a PR locally and send the findings to whoever wrote it. `reuse`: a review that is ready
+   * and still current is sent as it is, rather than reviewed again (:reviews' `f`).
+   */
+  | { kind: 'reviewToAgent'; repository: string; number: number; session?: { runtime: 'claude' | 'codex'; id: string }; reuse?: boolean };
 
 /**
  * Normally the socket sits with the rest of the state. COLINEAR_SOCKET moves

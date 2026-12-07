@@ -541,6 +541,7 @@ the network) still just fails and says so, because re-anchoring cannot help with
 | `l` `j` / → ← | into and out of the [preview](#side-by-side), on a wide terminal — `enter` there opens the diff at that finding |
 | `p` post · `A` approve · `X` request changes · `n` attach a note that rides along |
 | `s` | hand the terminal to that review's claude session |
+| `f` | **send the findings to the agent that wrote the PR**: the colinear task that opened it, or else the Claude Code or Codex session behind it, found the way [:prs](prs.md) finds it. A review that is ready and still current, with nothing pushed since, goes as it is. Otherwise the PR is reviewed first and the findings sent when that's done, as `r` in :prs does. It asks first. Nothing reaches GitHub: the agent fixes and pushes, or says why not, and its answer lands in the review's activity |
 | `w` | **merge when ready**: GitHub merges the PR once its requirements are met, or adds it to the merge queue where the base branch has one. It asks first, and `w` again turns it off. A PR already in the queue is left to GitHub (`o` opens it). The list shows `auto` or `queued` where the draft/open column was, and the preview says so. It's the same `gh pr merge --auto` call `w` makes in [:prs](prs.md) and never uses `--admin` |
 | `,` | sort: needs-me / reviewed / updated / size / repo / author / cost — the [sort bar](../README.md#sorting) (`S` too). Remembered |
 | `m` | only yours, or every review. Remembered |
