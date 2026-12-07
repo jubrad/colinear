@@ -22,6 +22,24 @@ function modelOptions(models: string[]): Array<{ label: string; value?: string }
 
 type Field = 'repo' | 'pin' | 'instructions' | 'model' | 'triage' | 'rebase' | 'subs';
 
+/**
+ * The rows the modal draws: the title and a blank, a row per field, a blank,
+ * two lines of help and the key line. What its popup's height is made of.
+ */
+export const EDIT_TASK_ROWS = 2 + 7 + 1 + 2 + 1;
+
+/**
+ * Which options a row shows on its one line of `room` columns: all of them
+ * when they fit, else only the picked one, with `‹ › n/total` beside it —
+ * the custom-dispatch form's rule, which found that a scrolling window moved
+ * the list under the cursor.
+ */
+export function optionWindow(options: string[], active: number, room: number): { from: number; to: number } {
+  if (options.reduce((n, o) => n + o.length + 2, 0) <= room) return { from: 0, to: options.length };
+  const at = Math.max(0, Math.min(active, options.length - 1));
+  return { from: at, to: at + 1 };
+}
+
 /** Edit a task's metadata; enter saves, ctrl+r saves and requeues. */
 /** what the focused field actually does — the room a real dialog buys us */
 const FIELD_HELP: Record<Field, string> = {
@@ -123,23 +141,39 @@ export function EditTaskModal(props: {
     }
   });
 
-  const optionRow = (label: string, field: Field, options: string[], activeIdx: number) => (
-    <Box>
-      <Text bold color={focus === field ? theme.accent : theme.dim}>
-        {label.padEnd(14)}
-      </Text>
-      {options.map((opt, i) => (
-        <Text
-          key={opt}
-          inverse={focus === field && i === activeIdx}
-          color={i === activeIdx ? theme.selection : theme.dim}
-          bold={i === activeIdx}
-        >
-          {` ${opt} `}
+  // One line per field, always. A row of options wider than the modal used to
+  // wrap — the model row, once the runtimes reported a few dozen models, took
+  // three mangled lines and pushed `on conflict`, `new sub-issues` and the help
+  // out of the popup's fixed height. Now a row that doesn't fit shows the
+  // picked one and says where it is in the list, as custom dispatch does.
+  const optionRow = (label: string, field: Field, options: string[], activeIdx: number) => {
+    const { from, to } = optionWindow(options, activeIdx, Math.max(10, width - 14));
+    const collapsed = to - from < options.length;
+    return (
+      <Box>
+        <Text bold color={focus === field ? theme.accent : theme.dim}>
+          {label.padEnd(14)}
         </Text>
-      ))}
-    </Box>
-  );
+        <Text wrap="truncate">
+          {collapsed && <Text dimColor>‹</Text>}
+          {options.slice(from, to).map((opt, k) => {
+            const i = from + k;
+            return (
+              <Text
+                key={opt}
+                inverse={focus === field && i === activeIdx}
+                color={i === activeIdx ? theme.selection : theme.dim}
+                bold={i === activeIdx}
+              >
+                {` ${opt} `}
+              </Text>
+            );
+          })}
+          {collapsed && <Text dimColor>{`›  ${activeIdx + 1}/${options.length}`}</Text>}
+        </Text>
+      </Box>
+    );
+  };
 
   const textRow = (
     label: string,

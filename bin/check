@@ -165,4 +165,9 @@ echo '── :reviews param'
 npm run check:reviewparam
 
 echo
+echo '── option rows'
+# a form's row of options stays on one line, the picked one in view
+npm run check:options
+
+echo
 echo 'ok'

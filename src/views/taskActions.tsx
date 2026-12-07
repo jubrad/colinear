@@ -12,7 +12,7 @@ import { theme } from '../theme.js';
 import { AnswerModal } from '../ui/AnswerModal.js';
 import { Popup, popupPlacement } from '../ui/Popup.js';
 import { useColinear } from '../ui/context.js';
-import { EditTaskModal } from '../ui/EditTaskModal.js';
+import { EDIT_TASK_ROWS, EditTaskModal } from '../ui/EditTaskModal.js';
 import { SubIssueModal, type SubIssueRow } from '../ui/SubIssueModal.js';
 
 export interface TaskActions {
@@ -239,7 +239,8 @@ export function useTaskActions(): TaskActions {
           );
         })()}
       {repoModal && (
-        <Popup {...place(Math.min(92, ctx.size.columns - 8), 15)}>
+        // as tall as what it draws, and the modal told the room inside the frame
+        <Popup {...place(Math.min(92, ctx.size.columns - 8), EDIT_TASK_ROWS + 2)}>
         <EditTaskModal
           task={repoModal}
           repos={ctx.cfg.repos}
@@ -249,7 +250,7 @@ export function useTaskActions(): TaskActions {
             autoDispatchSubs: ctx.cfg.autoDispatchSubs,
             model: modelFor(ctx.cfg.model, 'work'),
           }}
-          width={ctx.size.columns}
+          width={Math.min(92, ctx.size.columns - 8) - 4}
           onCancel={() => setRepoModal(undefined)}
           onSubmit={(edits) => {
             setRepoModal(undefined);
