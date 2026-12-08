@@ -69,7 +69,7 @@ step through the options. The arrow keys always work too.
 ## Key menus
 
 Some keys open a menu of keys rather than doing one thing, the way Helix's space mode works. The
-menu shows its choices in the bottom-right corner, and the next key picks one, so `r l` is one
+menu opens in the middle of the screen, like other popups, and the next key picks one, so `r l` is one
 action. `esc`, or any key not in the menu, closes it without doing anything. The keys popup (`` ` ``)
 lists each menu with what it holds.
 

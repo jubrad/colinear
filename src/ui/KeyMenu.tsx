@@ -1,7 +1,7 @@
 import { Box, Text, useInput } from 'ink';
 import { theme } from '../theme.js';
 import { useColinear, useViewSize } from './context.js';
-import { Popup } from './Popup.js';
+import { Popup, popupPlacement } from './Popup.js';
 
 /**
  * A key that opens a menu of keys, the way Helix's space mode works: `r` in
@@ -39,7 +39,7 @@ const keyName = (key: string) => (key === ' ' ? 'space' : key);
 export const menuHeight = (menu: KeyMenuDef) => menu.items.length + 1 + 2;
 
 /**
- * The open menu, drawn in the bottom-right corner over the view. Render it
+ * The open menu, centred over the view like every other popup. Render it
  * last (Popup's rule). `onClose` runs before an item does, so an item that
  * opens a confirm or another popup lands on a view with no menu left over.
  */
@@ -59,7 +59,7 @@ export function KeyMenu(props: { menu: KeyMenuDef; onClose: () => void }) {
   const width = Math.min(view.width, labelWidth + 4);
   const height = menuHeight(menu);
   return (
-    <Popup width={width} height={height} top={Math.max(0, view.height - height)} left={Math.max(0, view.width - width)}>
+    <Popup {...popupPlacement(ctx.size, { width, height }, ctx.cmdOpen)}>
       <Text bold color={theme.header} wrap="truncate">
         {menu.key} <Text dimColor>·</Text> {menu.title}
       </Text>
