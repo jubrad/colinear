@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://jubrad.github.io/colinear/docs/views/prs/">
+        <link rel="canonical" href="https://jubrad.github.io/colinear/docs/views/pulls/">
       
       
         <link rel="prev" href="../reviews/">
@@ -27,7 +27,7 @@
     
     
       
-        <title>:prs - colinear</title>
+        <title>:pulls - colinear</title>
       
     
     
@@ -87,7 +87,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#prs-your-open-prs-and-the-feedback-on-them" class="md-skip">
+        <a href="#pulls-your-open-prs-and-the-feedback-on-them" class="md-skip">
           Skip to content
         </a>
       
@@ -123,7 +123,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              :prs
+              :pulls
             
           </span>
         </div>
@@ -962,7 +962,7 @@
   <span class="md-ellipsis">
     
   
-    :prs
+    :pulls
   
 
     
@@ -1470,8 +1470,8 @@
 
 
 
-<h1 id="prs-your-open-prs-and-the-feedback-on-them"><code>:prs</code> — your open PRs, and the feedback on them<a class="headerlink" href="#prs-your-open-prs-and-the-feedback-on-them" title="Permanent link">&para;</a></h1>
-<p>Aliases: <code>mine</code>, <code>my</code>, <code>pulls</code>. No argument. Every PR you have open, in any repo your <code>gh</code> auth can
+<h1 id="pulls-your-open-prs-and-the-feedback-on-them"><code>:pulls</code> — your open PRs, and the feedback on them<a class="headerlink" href="#pulls-your-open-prs-and-the-feedback-on-them" title="Permanent link">&para;</a></h1>
+<p>Aliases: <code>prs</code> (its old name), <code>mine</code>, <code>my</code>. An argument opens it on that PR (<code>:pulls owner/repo#123</code>). Every PR you have open, in any repo your <code>gh</code> auth can
 see, newest activity first. Each row shows:</p>
 <ul>
 <li>the PR;</li>
@@ -1566,7 +1566,7 @@ conversation.</p>
 </table>
 <p>colinear's own review sessions are never picked. A review session is one a review recorded, one running as a review, or one that ran in a <code>review-&lt;n&gt;</code> checkout. It's never judged by its name: <code>r l</code> resumes the author's session under the PR's own name, and that session stays the author. The preview names the session <code>r l</code> would use, and
 <code>e</code> steps through the others when there are several. Reading the transcripts makes the daemon's first
-<code>:prs</code> read take a few seconds longer. After that only changed transcripts are read again.</p>
+<code>:pulls</code> read take a few seconds longer. After that only changed transcripts are read again.</p>
 <p><strong>On the PR itself.</strong> Each of these is a <code>gh</code> call you confirm; no agent does them:</p>
 <table>
 <thead>
@@ -1587,6 +1587,10 @@ conversation.</p>
 <tr>
 <td><code>m w</code></td>
 <td><strong>merge when ready</strong>: GitHub merges it once it's approved and green, or adds it to the merge queue where the base branch has one. With a queue, no method is passed, since the queue sets its own. Without one, it uses the method <code>!</code> would. It asks first, <code>w</code> again turns it off, and a PR already in the queue is left to GitHub. The decision column reads <code>auto</code> or <code>queued</code> while it's on. The same key does the same in <a href="../reviews/">:reviews</a></td>
+</tr>
+<tr>
+<td><code>enter</code></td>
+<td><strong>read its code</strong>: opens the PR in <a href="../reviews/">:reviews</a>' annotated diff, adding it to the list if it isn't there. If nothing has checked it out yet, colinear checks it out to read; no agent runs. From there every reading key works (<code>/</code>, <code>*</code>, comments), and <code>esc</code> comes back</td>
 </tr>
 <tr>
 <td><code>o</code></td>
@@ -1636,11 +1640,11 @@ conversation.</p>
 </tr>
 </tbody>
 </table>
-<p>The list is read from GitHub only while <code>:prs</code> is open: when it opens, every two minutes while it
+<p>The list is read from GitHub only while <code>:pulls</code> is open: when it opens, every two minutes while it
 stays open, and on <code>u</code>. Ninety open PRs cost dozens of GitHub API points a read, too much to spend
 every minute for a view nobody is looking at.</p>
 <p><strong>It opens on the last read, at once.</strong> The daemon keeps the list it last read, on disk
-(<code>myprs.json</code> in the state directory), so <code>:prs</code> shows it immediately, even after a restart. The
+(<code>myprs.json</code> in the state directory), so <code>:pulls</code> shows it immediately, even after a restart. The
 header says how old it is (<code>read 12m ago</code>), and while a new read runs it says so in yellow, with how
 far it has got. A whole read is a search of several pages, a few seconds each. So the read starts
 with <strong>the PRs on your screen</strong>: one direct query, a second or two, which also drops any that merged
