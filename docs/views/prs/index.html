@@ -1481,7 +1481,7 @@ see, newest activity first. Each row shows:</p>
 <li>the review decision (approved, changes, in review, draft);</li>
 <li>a tally of its review feedback (<code>FEEDBACK</code>);</li>
 <li>colinear's own local review of it (<code>LOCAL</code>), the way <a href="../reviews/"><code>:reviews</code></a> shows it: a spinner
-  while it runs, and after <code>r</code> while its findings are with the agent (<code>with agent</code>). Then how it
+  while it runs, and after <code>r l</code> while its findings are with the agent (<code>with agent</code>). Then how it
   came out: <code>◆ reviewed</code> with its finding count, <code>✓ sent</code> with the comments handed over, <code>◆ clean</code>
   when there was nothing to act on, <code>✖ failed</code>, or <code>↑</code> once posted. The header counts the reviews
   still running, and the preview shows the latest step and who the findings are for.</li>
@@ -1521,12 +1521,12 @@ thread's whole conversation.</p>
   the board.
 - <code>a</code> hands every open and outdated thread to that agent. It works through them, pushes to the same
   branch, and says which it changed and which it disagrees with. It doesn't reply on GitHub; you do.</p>
-<p><strong>Review it, and send the review to the agent that wrote it.</strong> <code>r</code> runs colinear's local review
+<p><strong>Review it, and send the review to the agent that wrote it.</strong> <code>r l</code> runs colinear's local review
 of the PR (the same review <code>:reviews</code> runs, and it shows up there). When the review finishes, the
 findings it wants acted on go straight to the PR's author. A review colinear already made of the
 PR's current head, and hasn't sent, goes as it is, with no second review. One already sent at this
-head isn't sent again, because the agent hasn't pushed anything since; <code>r</code> says so instead. Once the
-PR moves on, <code>r</code> reviews it afresh. The findings go to:</p>
+head isn't sent again, because the agent hasn't pushed anything since; <code>r l</code> says so instead. Once the
+PR moves on, <code>r l</code> reviews it afresh. The findings go to:</p>
 <ul>
 <li>for a PR a colinear task opened, that task's agent, as with <code>a</code>;</li>
 <li>otherwise, the Claude Code or Codex session behind it, resumed headless in the directory it ran
@@ -1564,7 +1564,7 @@ conversation.</p>
 </tr>
 </tbody>
 </table>
-<p>colinear's own review sessions are never picked. A review session is one a review recorded, one running as a review, or one that ran in a <code>review-&lt;n&gt;</code> checkout. It's never judged by its name: <code>r</code> resumes the author's session under the PR's own name, and that session stays the author. The preview names the session <code>r</code> would use, and
+<p>colinear's own review sessions are never picked. A review session is one a review recorded, one running as a review, or one that ran in a <code>review-&lt;n&gt;</code> checkout. It's never judged by its name: <code>r l</code> resumes the author's session under the PR's own name, and that session stays the author. The preview names the session <code>r l</code> would use, and
 <code>e</code> steps through the others when there are several. Reading the transcripts makes the daemon's first
 <code>:prs</code> read take a few seconds longer. After that only changed transcripts are read again.</p>
 <p><strong>On the PR itself.</strong> Each of these is a <code>gh</code> call you confirm; no agent does them:</p>
@@ -1620,7 +1620,7 @@ conversation.</p>
 </tr>
 <tr>
 <td><code>r</code></td>
-<td>review it locally, then send the findings to the agent that wrote it (asks first)</td>
+<td>the review menu (<a href="../../#key-menus">key menus</a>): <code>r l</code> review it locally, then send the findings to the agent that wrote it (asks first) · <code>r r</code> pre-review it in <a href="../reviews/">:reviews</a>, to edit and post on GitHub · <code>r h</code> what went to its author and what came back (<a href="../reviews/#what-went-to-its-author">the history</a>)</td>
 </tr>
 <tr>
 <td><code>e</code></td>

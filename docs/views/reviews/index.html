@@ -1226,6 +1226,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#what-went-to-its-author" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What went to its author
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1996,6 +2007,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#what-went-to-its-author" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What went to its author
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -2553,11 +2575,7 @@ the network) still just fails and says so, because re-anchoring cannot help with
 <tbody>
 <tr>
 <td><code>r</code></td>
-<td>pre-review · <strong>re-review</strong> once posted · <code>x</code> cancel one · <code>u</code> refresh the list. On a PR in a repo you have not configured, <code>r</code> clones it and adds it to your repos first (<a href="../../configuration/#repos">details</a>)</td>
-</tr>
-<tr>
-<td><code>c</code></td>
-<td>the same, on a <a href="#a-different-model-your-own-instructions">model and with instructions</a> you pick — kept on the review</td>
+<td>the <strong>review menu</strong> (<a href="../../#key-menus">key menus</a>): <code>r r</code> pre-review to post on GitHub, or <strong>re-review</strong> once posted · <code>r l</code> local: send the findings to the agent that wrote the PR (below) · <code>r c</code> remote on a <a href="#a-different-model-your-own-instructions">model and with instructions</a> you pick, kept on the review (<code>c</code> alone too) · <code>r h</code> the <a href="#what-went-to-its-author">hand-off history</a>. On a PR in a repo you have not configured, a review clones it and adds it to your repos first (<a href="../../configuration/#repos">details</a>). <code>x</code> cancels one, <code>u</code> refreshes the list</td>
 </tr>
 <tr>
 <td><code>enter</code></td>
@@ -2576,7 +2594,7 @@ the network) still just fails and says so, because re-anchoring cannot help with
 <td>hand the terminal to that review's claude session</td>
 </tr>
 <tr>
-<td><code>f</code></td>
+<td><code>r l</code></td>
 <td><strong>send the findings to the agent that wrote the PR</strong>: the colinear task that opened it, or else the Claude Code or Codex session behind it, found the way <a href="../prs/">:prs</a> finds it. The same rule as <code>r</code> in :prs: a finished review of the PR's current head that hasn't been sent goes as it is. One already sent at this head isn't sent twice. Anything else (never reviewed, failed, or pushed since) is reviewed first, and the findings sent when that's done. It asks first. Nothing reaches GitHub: the agent fixes and pushes, or says why not, and its answer lands in the review's activity</td>
 </tr>
 <tr>
@@ -2720,6 +2738,15 @@ comments count too, since GitHub doesn't tell them apart there. Naming it with
 <code>:reviews owner/repo#123</code> brings it back as well.</p>
 <p>Reviews staled by the old behaviour recover on their own: once per daemon start, stale reviews whose
 PR is still open and carries a review of yours get their status back from GitHub's record.</p>
+<h2 id="what-went-to-its-author">What went to its author<a class="headerlink" href="#what-went-to-its-author" title="Permanent link">&para;</a></h2>
+<p><code>r h</code> shows every round of a PR's review that went back to the agent that wrote it, as a
+conversation, oldest first. Each round shows the head it reviewed, how many comments, and who
+they went to, then what colinear sent and what the agent answered. You can follow review, reply,
+push and review again without opening the author's transcript, where those turns are mixed in with
+everything else the session did. <code>s</code> resumes that session to pick it up yourself. When a colinear
+task opened the PR, its agent answers in the task's own activity, and <code>enter</code> opens the task. The
+last twenty rounds are kept on the review, each answer up to 8,000 characters. The same history
+opens from <a href="../prs/">:prs</a> with <code>r h</code>.</p>
 
 
 

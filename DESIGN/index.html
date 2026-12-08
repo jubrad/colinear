@@ -2522,7 +2522,7 @@ or Codex session behind it, read from transcripts (<code>prsessions.ts</code>). 
 deterministic <code>gh</code> call: reply, mark ready, merge, merge when ready. Merge when ready tries no
 method first, because a merge queue sets its own, and never <code>--admin</code>. The exceptions are <code>a</code>,
 which hands the open feedback to the task's agent, and <code>r</code>, which reviews locally and hands the
-findings to the author session (<code>prhandoff.ts</code>). PR stacks draw the same way here as in
+findings to the author session (<code>prhandoff.ts</code>). Every round is kept on the review as <code>handoffs</code> (what was sent, at which head, to whom, and the session's full answer), which <code>r h</code> reads as a conversation. PR stacks draw the same way here as in
 :reviews, from one helper (<code>ui/stacks.ts</code>) over <code>stackOrder</code>.</p>
 <h2 id="project-plans">Project plans<a class="headerlink" href="#project-plans" title="Permanent link">&para;</a></h2>
 <p>A third entity beside tasks and reviews, same CDC contract (<code>plan-*</code> deltas, keyed by project id).
@@ -2751,8 +2751,8 @@ every live worktree looks dead.</p>
 runs a few dozen <code>*.check.ts</code> scripts, each a plain tsx program that pins what a typecheck can't
 see. They cover pure helpers (layout, scoring, parsing), the CDC replay, a backup round trip
 between two homes, worktree recovery and change counting on throwaway repos, <code>gh</code> calls against a
-fake <code>gh</code> on <code>PATH</code>, and one view rendered for real with Ink (<code>views/reviewparam.check.ts</code>), for a
-bug that lived in an effect. The verification loop is:</p>
+fake <code>gh</code> on <code>PATH</code>, and :reviews rendered for real with Ink (<code>views/reviewparam.check.ts</code>, for a bug
+that lived in an effect; <code>views/reviewmenu.check.ts</code>, for its key menu). The verification loop is:</p>
 <ol>
 <li><code>npx tsc --noEmit</code> — must be clean before every commit. <strong>Ignore editor/LSP diagnostics in this repo; they are chronically stale — trust tsc.</strong></li>
 <li><code>npm run build</code> — refreshes dist so the linked <code>coli</code> binary picks up changes.</li>
@@ -2839,7 +2839,7 @@ bug that lived in an effect. The verification loop is:</p>
   character (<code>i === needle.length</code> is <code>0 === 0</code>), so a bare <code>:plan</code> resolved to whatever project came
   back first — and started a planner agent against it. Empty now means no match; callers that mean
   "no filter" special-case it themselves.</li>
-<li>Key input: views gate their useInput with <code>isActive</code> (modals/bars/cmdOpen); AppCtx.setCapture disables global keys while text inputs own the keyboard; setEscHandler lets a view consume esc (clear filters) before the stack pops.</li>
+<li>Key input: views gate their useInput with <code>isActive</code> (modals/bars/cmdOpen, and an open <code>KeyMenu</code>: a prefix key whose menu owns the next key, then closes); AppCtx.setCapture disables global keys while text inputs own the keyboard; setEscHandler lets a view consume esc (clear filters) before the stack pops.</li>
 </ul>
 <h2 id="state-files">State &amp; files<a class="headerlink" href="#state-files" title="Permanent link">&para;</a></h2>
 <table>
