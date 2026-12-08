@@ -66,8 +66,10 @@ export function IssuesView(props: { param?: string; spec?: CustomViewSpec }) {
   const { spec } = props;
   const ctx = useColinear();
   const { cfg, teams } = ctx;
+  /** `:issues /` opens on the search, which reaches past the list's narrowing — `space i` */
+  const searching = props.param === '/';
   const [team, setTeam] = useState<string | undefined>(() =>
-    resolveTeamParam(props.param, resolveTeamParam(getUiState().team, cfg.team)),
+    resolveTeamParam(searching ? undefined : props.param, resolveTeamParam(getUiState().team, cfg.team)),
   );
   const [issues, setIssues] = useState<Issue[]>([]);
   const [loading, setLoading] = useState(true);
@@ -76,7 +78,7 @@ export function IssuesView(props: { param?: string; spec?: CustomViewSpec }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState('');
   const [labelFilters, setLabelFilters] = useState<string[]>([]);
-  const [bar, setBar] = useState<BarMode | null>(null);
+  const [bar, setBar] = useState<BarMode | null>(searching ? 'fuzzy' : null);
   const [dispatching, setDispatching] = useState(false);
   /** opened by `D` with several repos: skip triage is asked for, and needs a repo named */
   const [presetSkip, setPresetSkip] = useState(false);
@@ -315,7 +317,8 @@ export function IssuesView(props: { param?: string; spec?: CustomViewSpec }) {
         });
       }
       if (input === 'b') ctx.navigate('board');
-      if (input === ' ') {
+      // x marks, as in every list; space is the global search menu
+      if (input === 'x') {
         const issue = rows[cursor];
         if (!issue) return;
         setSelected((prev) => {
@@ -572,7 +575,7 @@ function nestUnderParents(rows: Issue[]): Issue[] {
 }
 
 export const issuesKeys: Array<[string, string]> = [
-  ['space', 'select'],
+  ['x', 'select'],
   ['enter', 'dispatch'],
   ['D', 'dispatch, no triage'],
   ['c', 'custom dispatch'],

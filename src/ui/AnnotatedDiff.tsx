@@ -12,6 +12,7 @@ import { palette, theme } from '../theme.js';
 import { useColinear } from './context.js';
 import { pickableModels } from '../core/agent.js';
 import { modelsFor } from '../core/models.js';
+import { KeyMenu } from './KeyMenu.js';
 import { Popup, formHeight } from './Popup.js';
 import { ReviewOptionsModal } from './ReviewOptionsModal.js';
 
@@ -668,6 +669,19 @@ export function AnnotatedDiff(props: {
    * opened from a search closes. The cursor stays on its line, at the same
    * height on screen, so what you were reading is still under your eye.
    */
+  /** the `/` menu: reading around the change */
+  const [readMenu, setReadMenu] = useState(false);
+  const lineText = () => {
+    const row = lines[cursor];
+    return row && ['add', 'del', 'context'].includes(row.line.kind) ? row.line.text : '';
+  };
+  /** the call sites of the word under the cursor, or of a symbol picked from the line */
+  const callSites = () => {
+    if (!onSearch) return;
+    // aimed: straight to that word's call sites
+    if (word) return setSearching({ mode: 'refs', symbols: [word.text], start: word.text });
+    setSearching({ mode: 'refs', symbols: symbolsOn(lineText()) });
+  };
   const toggleExpand = () => {
     if (!onExpand || !current?.file) return;
     const file = current.file;
@@ -679,7 +693,7 @@ export function AnnotatedDiff(props: {
 
   useInput((input, key) => {
     // the popup has the keyboard while it is open
-    if (asking || searching) return;
+    if (asking || searching || readMenu) return;
     if (focus === 'compose') {
       // one pane, both halves: the level row and the comment, tab between them.
       if (key.escape) {
@@ -794,17 +808,11 @@ export function AnnotatedDiff(props: {
     }
     if (input === 'p') onPost();
     if (input === 'R' && onReview) onReview();
-    // reading around the change: search the checkout, a symbol's call sites,
-    // and the rest of the file the hunk is cut out of
-    if (input === '/' && onSearch) return setSearching({ mode: 'grep' });
-    if (input === '*' && onSearch) {
-      // aimed: straight to that word's call sites
-      if (word) return setSearching({ mode: 'refs', symbols: [word.text], start: word.text });
-      const row = lines[cursor];
-      const text = row && ['add', 'del', 'context'].includes(row.line.kind) ? row.line.text : '';
-      return setSearching({ mode: 'refs', symbols: symbolsOn(text) });
-    }
-    if (input === 'x') toggleExpand();
+    // reading around the change — search the checkout, a symbol's call sites,
+    // the rest of the file the hunk is cut out of — is one menu, `/`. `*`
+    // stays a key of its own too: aimed at a word, it is the one used most
+    if (input === '/') return setReadMenu(true);
+    if (input === '*') return callSites();
   });
 
   return (
@@ -1192,6 +1200,21 @@ export function AnnotatedDiff(props: {
             </Popup>
           );
         })()}
+      {readMenu && (
+        <KeyMenu
+          menu={{
+            key: '/',
+            title: 'read around the change',
+            items: [
+              { key: '/', label: 'search the checkout for text', disabled: onSearch ? undefined : 'nothing to search here', run: () => setSearching({ mode: 'grep' }) },
+              { key: '*', label: word ? `call sites of ${word.text}` : 'call sites of a symbol on this line', disabled: onSearch ? undefined : 'nothing to search here', run: callSites },
+              { key: 's', label: 'pick a symbol on this line, then its call sites', disabled: onSearch ? undefined : 'nothing to search here', run: () => setSearching({ mode: 'refs', symbols: symbolsOn(lineText()) }) },
+              { key: 'x', label: 'the whole file around the hunks · back to the diff', disabled: onExpand ? undefined : 'this diff cannot be widened', run: toggleExpand },
+            ],
+          }}
+          onClose={() => setReadMenu(false)}
+        />
+      )}
     </Box>
   );
 }

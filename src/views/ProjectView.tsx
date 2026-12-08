@@ -104,7 +104,8 @@ export function ProjectView(props: { param?: string }) {
       if (key.rightArrow || input === 'l' || key.downArrow || input === 'k') {
         setCursor((c) => Math.min(ordered.length - 1, c + 1));
       }
-      if (input === ' ' && current) {
+      // x marks, as in every list; space is the global search menu
+      if (input === 'x' && current) {
         setSelected((prev) => {
           const next = new Set(prev);
           if (next.has(current.id)) next.delete(current.id);
@@ -268,7 +269,7 @@ export function ProjectView(props: { param?: string }) {
 }
 
 export const projectKeys: Array<[string, string]> = [
-  ['space', 'select'],
+  ['x', 'select'],
   ['d', 'dispatch'],
   ['D', 'dispatch, no triage'],
   ['c', 'custom dispatch'],

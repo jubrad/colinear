@@ -29,7 +29,7 @@ The preview shows the PR's branch, review verdicts, every thread with its state,
 thread's whole conversation.
 
 **From here, on the task that opened the PR:**
-- `M` messages its agent, and `s` attaches to its session (`S` opens a shell, `v` its diff), as on
+- `M` messages its agent, and `s` opens its session menu (`s s` attach, `s h` a shell, `s d` its diff), as on
   the board.
 - `a` hands every open and outdated thread to that agent. It works through them, pushes to the same
   branch, and says which it changed and which it disagrees with. It doesn't reply on GitHub; you do.
@@ -69,9 +69,8 @@ colinear's own review sessions are never picked. A review session is one a revie
 | key | what |
 |---|---|
 | `c` | reply to the selected thread, as you: write it, `ctrl-d` posts it under the thread |
-| `d` | mark the PR ready for review (asks first) |
-| `!` | merge it, with the first method the repo allows: squash, then merge commit, then rebase. It asks first and says if it isn't approved or CI isn't green |
-| `w` | **merge when ready**: GitHub merges it once it's approved and green, or adds it to the merge queue where the base branch has one. With a queue, no method is passed, since the queue sets its own. Without one, it uses the method `!` would. It asks first, `w` again turns it off, and a PR already in the queue is left to GitHub. The decision column reads `auto` or `queued` while it's on. The same key does the same in [:reviews](reviews.md) |
+| `m` | the **ship menu**: `m r` mark it ready for review · `m m` merge it now, with the first method the repo allows (squash, then merge commit, then rebase), saying if it isn't approved or CI isn't green · `m w` merge when ready (below), or turn it off. Each asks first |
+| `m w` | **merge when ready**: GitHub merges it once it's approved and green, or adds it to the merge queue where the base branch has one. With a queue, no method is passed, since the queue sets its own. Without one, it uses the method `!` would. It asks first, `w` again turns it off, and a PR already in the queue is left to GitHub. The decision column reads `auto` or `queued` while it's on. The same key does the same in [:reviews](reviews.md) |
 | `o` | open it on GitHub · `t` the task |
 | `z` | fold or open the PR stack the cursor is in; `enter` on a stack's header does the same. A PR whose base branch is another of your open PRs, in the same repo, is drawn under it as a [stack](reviews.md), bottom first, each PR's number stepped in a level deeper behind a `└` while the other columns stay put, at the bottom PR's place in the list. Folded, the header says how many have open feedback, failing CI or approval |
 

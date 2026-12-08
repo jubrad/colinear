@@ -30,7 +30,7 @@ own.
 | `,` | sort: the [sort bar](../README.md#sorting). Any sort but the board's own drops the column headers and keeps the families together |
 | `h` | show the tasks hidden as quiet: no session and no change to their work in [`hideStaleDays`](../configuration.md) (21 days by default). The header counts them; a running agent is never hidden |
 | `t` | [`:agents`](agents.md): the same work grouped by whose move it is |
-| everything else | identical to the [board](board.md#keys): `enter`, `a`, `M`, `s`, `S`, `r`, `f`, `v`, `b`, `x`, `o`, … |
+| everything else | identical to the [board](board.md#keys): `enter`, `a`, `M`, `s`, `r`, `f`, `b`, `x`, `o`, … |
 
 `CHANGE` is [what the worktree has changed](board.md#what-it-has-changed): `+added -removed`, then
 `~n` for files not committed yet. It turns amber when a working agent has edited nothing for twenty

@@ -89,8 +89,8 @@ Almost nothing, deliberately — but five things had to stop assuming the daemon
 
 | | how it works remotely |
 |---|---|
-| `s` attach | `ssh -t <host> cd <worktree> && claude --resume …` — the transcript lives on the daemon's host |
-| `S` shell | `ssh -t <host> cd <worktree> && exec $SHELL -l` |
+| `s s` attach | `ssh -t <host> cd <worktree> && claude --resume …` — the transcript lives on the daemon's host |
+| `s h` shell | `ssh -t <host> cd <worktree> && exec $SHELL -l` |
 | review doc `e` | `ssh -t <host> $EDITOR <path>` |
 | `:logs` | the daemon's tail comes over the socket. The header also shows your **local** client log, which is where this process's diverted stderr (React warnings) still goes |
 | `:chan` | channel history comes over the socket |

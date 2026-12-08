@@ -34,7 +34,7 @@ settles on a row; a PR not checked out yet shows only its totals until `r` check
 
 `l` (or `→`) moves into the preview, where `i`/`k` walk the findings and **`enter` opens the
 annotated diff on the one you are on**, not at the top. `j`, `←` or `esc` go back to the list. Every
-other key — `r`, `p`, `A`, `X`, `s`, `o` — acts on the selected PR from either side.
+other key — `r`, `p`, `m`, `s`, `o` — acts on the selected PR from either side.
 
 Narrower than that, the detail pane stacks under the list as before.
 
@@ -87,7 +87,7 @@ that stales a request nobody is waiting on leaves them alone.
 
 Everything else is the same — `r` pre-reviews it, `enter` reads it against the diff, findings and
 annotations behave identically. The one difference is at the end: **GitHub will not let you approve
-or request changes on your own pull request**, so `A` and `X` say so rather than posting into a 422.
+or request changes on your own pull request**, so `p a` and `p x` say so rather than posting into a 422.
 `p` still posts the comments, which is the part worth having on your own PR.
 
 ## Assisted pre-review
@@ -278,7 +278,7 @@ acts on the line under the cursor, or on the marked block when there is one.
 
 | key | what |
 |---|---|
-| `i`/`k` ↑↓ | move a line · `space`/`pageup` a page · `g`/`G` top and bottom — the same `ijkl` as the list |
+| `i`/`k` ↑↓ | move a line · `space`/`pagedown` a page down, `pageup` up · `g`/`G` top and bottom — the same `ijkl` as the list |
 | `j`/`l` ←→ | move along the line a word at a time, to aim `*` at one · `esc` lets go of the word |
 | `n` `N` | the next and previous finding: each one on a line in turn, then the next line |
 | `]` `[` | hop to the next / previous changed file |
@@ -294,7 +294,7 @@ acts on the line under the cursor, or on the marked block when there is one.
 | `c` | ask about the marked lines your own way — pick a model, write the request |
 | `d` | drop the selected finding, block and all |
 | `ctrl+d` | save what you are writing · an empty comment removes it |
-| `p` post · `A` approve · `X` request changes — the same as from the list |
+| `p` | post the comments, asking first, as `p p` does from the list. Approving and requesting changes are `p a` and `p x` there |
 | `tab` | talk to the reviewing agent · in compose, switch level ⇄ comment · `esc` back to the diff, then out |
 | `f` | full screen on/off (the header) |
 
@@ -477,7 +477,7 @@ the new head — which refetches `pull/<n>/head`, resets the checkout and reads 
 
 ## Posting
 
-`p` posts, `A` approves, `X` requests changes — the same review with a different event. Posting is
+`p p` posts, `p a` approves, `p x` requests changes — the same review with a different event. Posting is
 **deterministic, not agentic**: the findings are already structured, so colinear clears any leftover
 pending review of yours and makes the `gh api` call itself. It costs no tokens and either works or
 says why.
@@ -508,7 +508,7 @@ the margin, yours are marked `(you)`.
 | `all` | signed | unsigned | signed when it carries the agent's words: its verdict, or a finding with no line |
 | `body` | unsigned | unsigned | signed when the agent wrote any of the review |
 
-A bare `A` or `X` with no review written is entirely yours, so it goes up unsigned. The agent is told
+A bare `p a` or `p x` with no review written is entirely yours, so it goes up unsigned. The agent is told
 never to write the field, and to keep it on any entry that has it when it rewrites the document in
 round two.
 
@@ -538,17 +538,15 @@ the network) still just fails and says so, because re-anchoring cannot help with
 | `r` | the **review menu** ([key menus](../README.md#key-menus)): `r r` pre-review to post on GitHub, or **re-review** once posted · `r l` local: send the findings to the agent that wrote the PR (below) · `r c` remote on a [model and with instructions](#a-different-model-your-own-instructions) you pick, kept on the review (`c` alone too) · `r h` the [hand-off history](#what-went-to-its-author). On a PR in a repo you have not configured, a review clones it and adds it to your repos first ([details](../configuration.md#repos)). `x` cancels one, `u` refreshes the list |
 | `enter` | the annotated diff · `d` the review document |
 | `l` `j` / → ← | into and out of the [preview](#side-by-side), on a wide terminal — `enter` there opens the diff at that finding |
-| `p` post · `A` approve · `X` request changes · `n` attach a note that rides along |
+| `p` | the **post menu**: `p p` post the comments · `p a` approve · `p x` request changes · `p n` the note that rides along. Each asks first |
 | `s` | hand the terminal to that review's claude session |
 | `r l` | **send the findings to the agent that wrote the PR**: the colinear task that opened it, or else the Claude Code or Codex session behind it, found the way [:prs](prs.md) finds it. The same rule as `r` in :prs: a finished review of the PR's current head that hasn't been sent goes as it is. One already sent at this head isn't sent twice. Anything else (never reviewed, failed, or pushed since) is reviewed first, and the findings sent when that's done. It asks first. Nothing reaches GitHub: the agent fixes and pushes, or says why not, and its answer lands in the review's activity |
-| `w` | **merge when ready**: GitHub merges the PR once its requirements are met, or adds it to the merge queue where the base branch has one. It asks first, and `w` again turns it off. A PR already in the queue is left to GitHub (`o` opens it). The list shows `auto` or `queued` where the draft/open column was, and the preview says so. It's the same `gh pr merge --auto` call `w` makes in [:prs](prs.md) and never uses `--admin` |
+| `m` | the **merge menu**: `m m` merge it now · `m w` **merge when ready**: GitHub merges the PR once its requirements are met, or adds it to the merge queue where the base branch has one, and `m w` again turns it off. A PR already in the queue is left to GitHub (`o` opens it). The list shows `auto` or `queued` where the draft/open column was. Each asks first; never `--admin` |
 | `,` | sort: needs-me / reviewed / updated / size / repo / author / cost — the [sort bar](../README.md#sorting) (`S` too). Remembered |
-| `m` | only yours, or every review. Remembered |
+| `v` | the **view menu**, for what the list shows: `v t` cycles reviews asked of you → the PRs your colinear tasks opened → both together · `v m` only yours, or every review · `v h` everything (settled, quiet and hidden), and back. Remembered. It works on an empty list too, so a list you switched to can be switched back |
 | `z` | fold or open the PR stack the cursor is in; `enter` on a stack's header does the same |
-| `t` | cycle the list: reviews asked of you → the PRs your colinear tasks opened → both together. Remembered |
 | `o` | open the PR |
 | `H` | hide this PR until it has new activity, or put a hidden one back now |
-| `h` | show everything, settled, quiet and hidden, and go back to the live list |
 
 **Every live review follows its PR**, on the same five-minute poll as the list: draft or ready,
 title, size, head, last update. The search for review requests refreshes the reviews it returns.

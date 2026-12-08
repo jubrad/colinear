@@ -1,6 +1,6 @@
 # `:diff` — read your own agent's work
 
-Alias: `selfreview`. Argument: a task identifier (`:diff CLO-203`), or `v` on a task whose draft PR
+Alias: `selfreview`. Argument: a task identifier (`:diff APP-203`), or `s d` on a task whose draft PR
 is open.
 
 The [annotated diff](reviews.md#reading-it-against-the-code) pointed at a task's own branch — the
@@ -16,7 +16,7 @@ where it goes: **`p` hands the list to the agent that wrote the code** instead o
 | `R` | have a **fresh** agent review the branch and write the findings |
 | `v` | mark a block, so a comment covers the passage rather than a line |
 | `]` `[` | hop to the next / previous changed file · `f` full screen |
-| `/` `*` `x` | search the checkout · the call sites of the word under the cursor (`j`/`l` move along the line), or of a symbol picked from it · the whole file around the hunks — see [reading around the change](reviews.md#reading-around-the-change) |
+| `/` | the read-around menu: `/ /` search the checkout · `/ *` the call sites of the word under the cursor (`j`/`l` move along the line) · `/ s` a symbol picked from the line · `/ x` the whole file around the hunks. `*` alone is the call sites too — see [reading around the change](reviews.md#reading-around-the-change) |
 | `e` `I` | write a comment · write an annotation — level and comment in one pane, `tab` between. The `comment` level (`m` on the level row) is an unlabelled question or note — see [reviews](reviews.md#reading-it-against-the-code) |
 | `a` | ask an agent what the marked lines do — the answer lands as an annotation |
 | `c` | ask about them your own way — a model and a request; a critique that finds a problem comes back as a finding you can hand back with `p`. See [asking with a model and a request](reviews.md#asking-with-a-model-and-a-request) |
@@ -27,7 +27,7 @@ where it goes: **`p` hands the list to the agent that wrote the code** instead o
 
 ## While the agent is still writing
 
-`v` works on a task whose agent is at work, not only once its draft PR is open. You get the
+`s d` works on a task whose agent is at work, not only once its draft PR is open. You get the
 worktree **as it stands** — committed, uncommitted and untracked work against where the branch
 left its base — re-read every four seconds, so you can watch the change take shape and stop it
 early (`x` on the board) if it is heading somewhere wrong.

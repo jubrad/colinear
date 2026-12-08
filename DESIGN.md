@@ -826,7 +826,7 @@ If adding tests someday: core/ is mostly pure-ish and dependency-injectable (sto
   character (`i === needle.length` is `0 === 0`), so a bare `:plan` resolved to whatever project came
   back first — and started a planner agent against it. Empty now means no match; callers that mean
   "no filter" special-case it themselves.
-- Key input: views gate their useInput with `isActive` (modals/bars/cmdOpen, and an open `KeyMenu`: a prefix key whose menu owns the next key, then closes); AppCtx.setCapture disables global keys while text inputs own the keyboard; setEscHandler lets a view consume esc (clear filters) before the stack pops.
+- Key input: views gate their useInput with `isActive` (modals/bars/cmdOpen, and an open `KeyMenu`: a prefix key whose menu owns the next key, then closes). The global `space` menu is an app overlay like the `:` palette, so views stand down through `cmdOpen`; since Ink runs every active hook, no view may also act on `space` (marking a row is `x`); AppCtx.setCapture disables global keys while text inputs own the keyboard; setEscHandler lets a view consume esc (clear filters) before the stack pops.
 
 ## State & files
 

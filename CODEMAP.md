@@ -18,7 +18,7 @@ src/client.ts        the TUI's half: connects (spawning a detached daemon if non
                      local store into a mirror, and exposes DispatcherApi — the interface views call,
                      implemented for real by Dispatcher and by message-passing here
 src/app.tsx          view stack + `:` palette, AppCtx provider, global keys (`` ` `` keys popup, `@`
-                     chat, `\` rail), the one-row title bar and crumbs, clock (pauses when no
+                     chat, `\` rail, the `space` search menu and its finder), the one-row title bar and crumbs, clock (pauses when no
                      task is timing), terminal size, toasts. Hands views a size corrected for
                      the title row and floating overlays (see DESIGN.md, rendering gotchas)
 src/theme.ts         colour themes: seventeen role tokens per theme (THEMES), applyTheme fills
@@ -242,7 +242,8 @@ src/ui/              presentation primitives: Table (generic sortable), CommandB
                      file overviews and comment counts), held.ts (useHeldIndex/useHeldPos: a
                      cursor that stays on its item as a list re-sorts), stacks.ts (PR stacks as
                      header + member lines, shared by :reviews and :prs), KeyMenu.tsx (a prefix key's
-                     menu of keys, Helix-style: `r` in :reviews/:prs), HandoffHistory.tsx (every round a
+                     menu of keys, Helix-style: space, r, p, m, v, s, /), FindPicker.tsx (`space space`:
+                     everything colinear holds, narrowed as you type), PromptInput.tsx, HandoffHistory.tsx (every round a
                      review went to a PR's author, and the answer), SortBar, AskPopup (`@`),
                      clipboard.ts, modals (Dispatch/EditTask/SubIssue/ReviewOptions — `c` in :reviews, NewIssue — `n` in :issues, NewProject, Job, ReviewDoc, Answer, CreationProgress), and Form.tsx — the pieces new popup forms are built from (one label column, one-line choice rows, a fixed-height help area, key hints, the standard form's sizing), ChatLog.tsx (an agent conversation wrapped and scrollable, plus `Working`, the spinner shown while an agent has something of yours), CodeSearch.tsx (the `/` and `*` popup over the annotated diff), AgentRail.tsx (every agent beside every view, `\`),
                      Header.tsx (the title bar) / Crumbs, format helpers, AppCtx definition (context.ts)
@@ -260,8 +261,9 @@ src/views/           registry.ts maps names/aliases → components + hotkey help
                      down a column, windowLane windows cards across a row.
                      ChannelView tails a coordination channel (experimental). TaskTable.tsx is
                      :tasks (the board as a list, families folded under parents) and :agents'
-                     table; DetailPane.tsx the task pane beside them. reviewparam.check.ts and
-                     reviewmenu.check.ts render a view: :reviews applies its param once, and its `r` menu works
+                     table; DetailPane.tsx the task pane beside them. reviewparam.check.ts,
+                     reviewmenu.check.ts and menus.check.ts render views (and the whole app): :reviews
+                     applies its param once, and every key menu works
 src/tools/gen-docs.ts the docs generator behind bin/gen-docs: the views table from registry.ts,
                      a page per view, every alias documented
 src/doctor.ts        npm run doctor — env sanity CLI

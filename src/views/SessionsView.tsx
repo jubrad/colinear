@@ -1,6 +1,6 @@
 import { Box, Text, useInput } from 'ink';
 import { homedir } from 'node:os';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { setPendingAction } from '../core/attach.js';
 import type { DiskSession } from '../core/disksessions.js';
 import { age } from '../core/fleet.js';
@@ -21,7 +21,7 @@ const tilde = (path: string) => (path.startsWith(HOME) ? `~${path.slice(HOME.len
  * comes back when you quit the CLI. Read from the daemon's disk, so with a
  * remote daemon these are that machine's sessions, resumed there.
  */
-export function SessionsView(_props: { param?: string }) {
+export function SessionsView(props: { param?: string }) {
   const ctx = useColinear();
   const pane = useViewSize();
   const [list, setList] = useState<DiskSession[] | undefined>();
@@ -71,6 +71,16 @@ export function SessionsView(_props: { param?: string }) {
 
   // a refresh re-sorts the list; the cursor stays on the session it was on
   const at = useHeldIndex(rows, cursor, setCursor, (s) => `${s.runtime}:${s.id}`);
+  // :sessions <id> lands on that session (the global finder opens it so), once:
+  // after that the cursor is yours, however the list changes
+  const applied = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!props.param || applied.current === props.param) return;
+    const idx = rows.findIndex((s) => s.id === props.param || `${s.runtime}:${s.id}` === props.param);
+    if (idx === -1) return;
+    applied.current = props.param;
+    setCursor(idx);
+  }, [props.param, rows]);
   const selected = rows[Math.min(at, Math.max(0, rows.length - 1))];
 
   useInput(

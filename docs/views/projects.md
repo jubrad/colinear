@@ -58,7 +58,7 @@ Needs a provider with the `createProjects` capability.
 | key | what |
 |---|---|
 | `ijkl` / arrows | move between issues |
-| `space` | select |
+| `x` | select |
 | `d` dispatch · `D` dispatch skipping triage (with several repos, custom dispatch preset to skip it on the first repo) · `c` custom dispatch |
 | `p` | open the [planning chat](plan.md) for this project |
 | `M` | the project's [coordination channel](chan.md) — one message to every agent working an issue in it (experimental) |

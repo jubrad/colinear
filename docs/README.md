@@ -55,6 +55,7 @@ step through the options. The arrow keys always work too.
 
 | key | what |
 |---|---|
+| `space` | the **search menu**: `space space` find anything colinear holds (a task, review, your PR or session) and go to it · `space i` an issue in the tracker, past the list's filters · `space p` a PR by `owner/repo#123` or URL · `space s` sessions · `space v` views · `space a` ask |
 | `:` | go to a view: a palette listing every view, narrowed as you type. `↑`/`↓` pick, `tab` completes, `enter` opens. An argument after the name still works (`:task CLO-142`) |
 | `` ` `` | the keys for the view you're on, and the global ones, in a popup. `` ` ``, `esc` or `q` closes it |
 | `@` | [ask colinear](#asking-colinear) to do something |
@@ -67,11 +68,25 @@ step through the options. The arrow keys always work too.
 
 ## Key menus
 
-Some keys open a menu of keys rather than doing one thing, the way Helix's space mode works. `r` on a
-PR in [:reviews](views/reviews.md) or [:prs](views/prs.md) shows its choices in the bottom-right
-corner (`r` remote, `l` local, `h` history, …) and the next key picks one, so `r l` is one
-action. `esc`, or any key not in the menu, closes it without doing anything. The keys popup
-(`` ` ``) lists each menu with what it holds.
+Some keys open a menu of keys rather than doing one thing, the way Helix's space mode works. The
+menu shows its choices in the bottom-right corner, and the next key picks one, so `r l` is one
+action. `esc`, or any key not in the menu, closes it without doing anything. The keys popup (`` ` ``)
+lists each menu with what it holds.
+
+| menu | where | holds |
+|---|---|---|
+| `space` | everywhere | finding things: `space` anything, `i` an issue, `p` a PR, `s` sessions, `v` views, `a` ask |
+| `r` | [:reviews](views/reviews.md), [:prs](views/prs.md) | reviewing: `r` remote (to post), `l` local (to the agent that wrote it), `c` custom, `h` the hand-off history |
+| `p` | :reviews | posting: `p` comments, `a` approve, `x` request changes, `n` the note |
+| `m` | :reviews, :prs | shipping: `m` merge now, `w` merge when ready, and in :prs `r` ready for review |
+| `v` | :reviews | what the list shows: `t` which list, `m` mine or all, `h` settled and hidden |
+| `s` | [the board](views/board.md), :tasks, :agents, :family, :prs | getting into a task: `s` attach claude, `h` a shell, `d` the diff |
+| `/` | the [annotated diff](views/diff.md) | reading around the change: `/` text, `*` call sites, `s` a symbol, `x` the whole file |
+
+Everything that reaches GitHub (posting, a verdict, merging) is behind a menu and asks first, so
+a stray key never does it. With `space` taken by the search menu, **`x` marks** a row wherever a
+list lets you pick several: issues to dispatch, worktrees to remove (`D` removes them), sub-issues
+to drop from a plan.
 
 ## Asking colinear
 

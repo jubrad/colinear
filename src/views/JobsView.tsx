@@ -142,7 +142,7 @@ export function JobsView(props: { param?: string }) {
       if (focus === 'report') {
         if (key.upArrow || input === 'i') setScroll((s) => Math.max(0, s - 1));
         if (key.downArrow || input === 'k') setScroll((s) => Math.min(Math.max(0, reportLines.length - 1), s + 1));
-        if (input === ' ' || key.pageDown) setScroll((s) => Math.min(Math.max(0, reportLines.length - 1), s + 10));
+        if (key.pageDown) setScroll((s) => Math.min(Math.max(0, reportLines.length - 1), s + 10));
         if (key.pageUp) setScroll((s) => Math.max(0, s - 10));
         if (input === '[') setBack((b) => Math.min(runs.length - 1, b + 1));
         if (input === ']') setBack((b) => Math.max(0, b - 1));
@@ -371,7 +371,7 @@ function Preview(props: {
       <Box flexGrow={1} />
       <Text color={theme.key} wrap="truncate">
         {props.focused
-          ? `i/k scroll · space page · [ ] other runs · v $EDITOR · y copy · esc back${props.lines.length > room ? ` · ${props.scroll + 1}-${Math.min(props.lines.length, props.scroll + room)} of ${props.lines.length}` : ''}`
+          ? `i/k scroll · pgdn page · [ ] other runs · v $EDITOR · y copy · esc back${props.lines.length > room ? ` · ${props.scroll + 1}-${Math.min(props.lines.length, props.scroll + room)} of ${props.lines.length}` : ''}`
           : 'enter read · v $EDITOR · y copy · [ ] other runs · r run now · x stop · p pause · D delete'}
       </Text>
     </Box>

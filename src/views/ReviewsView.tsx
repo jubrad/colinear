@@ -1,6 +1,7 @@
 import { agentFor, agentNamed, pickableModels } from '../core/agent.js';
 import { modelsFor } from '../core/models.js';
 import { mergeWhenReadyStep, taskForPr } from '../core/myprs.js';
+import type { PrAction } from '../core/protocol.js';
 import { handoffPlan } from '../core/prhandoff.js';
 import { KeyMenu, type KeyMenuDef } from '../ui/KeyMenu.js';
 import { HandoffHistory } from '../ui/HandoffHistory.js';
@@ -120,7 +121,7 @@ export function ReviewsView(props: { param?: string }) {
   const [menu, setMenu] = useState<KeyMenuDef>();
   /** the hand-off history of the selected PR, open over the list */
   const [history, setHistory] = useState<string>();
-  const [confirm, setConfirm] = useState<'post' | 'approve' | 'request-changes' | { autoMerge: boolean; ask: string } | { toAgent: true; ask: string }>();
+  const [confirm, setConfirm] = useState<'post' | 'approve' | 'request-changes' | { autoMerge: boolean; ask: string } | { toAgent: true; ask: string } | { pr: PrAction; ask: string }>();
   const [reading, setReading] = useState(false);
   const [diffs, setDiffs] = useState<Record<string, string>>({});
   /** per review: files widened to the whole file, or opened from a search */
@@ -414,7 +415,9 @@ export function ReviewsView(props: { param?: string }) {
     (input, key) => {
       if (confirm) {
         if (input === 'y' || key.return) {
-          if (typeof confirm === 'object' && 'toAgent' in confirm) {
+          if (typeof confirm === 'object' && 'pr' in confirm) {
+            void ctx.dispatcher.prAction(confirm.pr).then((r) => ctx.toast(r.text, r.ok ? 'ok' : 'err'));
+          } else if (typeof confirm === 'object' && 'toAgent' in confirm) {
             // the findings, to whoever wrote the PR — the daemon finds them and says who
             void ctx.dispatcher
               .prAction({ kind: 'reviewToAgent', repository: selected!.repository, number: selected!.number })
@@ -445,6 +448,55 @@ export function ReviewsView(props: { param?: string }) {
         if (key.downArrow || input === 'k') setCursor((c) => Math.min(rows.length - 1, c + 1));
       }
       if (input === '/') setFiltering(true);
+      // what the list shows is one menu, `v` — before the PR guard, so an
+      // empty list can still be switched back to one that is not
+      if (input === 'v') {
+        setMenu({
+          key: 'v',
+          title: 'what the list shows',
+          items: [
+            {
+              key: 't',
+              label: view === 'requests' ? "list: your tasks' PRs (now: reviews asked of you)" : view === 'tasks' ? "list: both (now: your tasks' PRs)" : 'list: reviews asked of you (now: both)',
+              run: () => {
+                // requests → your tasks' PRs → both → requests
+                const next = view === 'requests' ? 'tasks' : view === 'tasks' ? 'all' : undefined;
+                ctx.setUi({ reviewsView: next, reviewsTasks: undefined });
+                setCursor(0);
+                ctx.toast(
+                  next === 'tasks'
+                    ? "PRs your colinear tasks opened — r has an agent review one"
+                    : next === 'all'
+                      ? "everything: requests and your tasks' PRs, tagged with their task"
+                      : 'reviews asked of you',
+                  'info',
+                );
+              },
+            },
+            {
+              key: 'm',
+              label: mine ? 'every review (now: only yours)' : 'only yours (now: every review)',
+              run: () => {
+                ctx.setUi({ reviewsScope: mine ? undefined : 'mine' });
+                setCursor(0);
+                ctx.toast(
+                  mine ? 'every review' : "yours: asked of you directly, added, posted, noted or reviewed by colinear — team requests you haven't touched are out",
+                  'info',
+                );
+              },
+            },
+            {
+              key: 'h',
+              label: showHidden ? 'back to the live list' : 'show everything: settled, quiet and hidden',
+              run: () => {
+                setShowHidden((v) => !v);
+                setCursor(0);
+              },
+            },
+          ],
+        });
+        return;
+      }
       // a stack folds to its header and back: enter on the header, z anywhere in it
       if (!inPreview && (input === 'z' || (key.return && atLine?.kind === 'stack'))) {
         const stack = atLine?.kind === 'stack' ? atLine : atLine?.stack;
@@ -529,15 +581,45 @@ export function ReviewsView(props: { param?: string }) {
         );
       }
       if (input === 'x' && ACTIVE.includes(selected.status)) ctx.dispatcher.cancelReview(selected.id);
-      if (input === 'p' && (selected.summary || selected.doc)) setConfirm('post');
-      if (input === 'A') setConfirm('approve');
-      if (input === 'w') {
-        const next = mergeWhenReadyStep(selected);
-        if (next.toast) ctx.toast(next.toast, 'info');
-        else setConfirm({ autoMerge: next.enable!, ask: next.ask! });
+      // what goes to GitHub is one menu, `p`: comments, a verdict, the note
+      // that rides along — each a deliberate key away, each asking first
+      if (input === 'p') {
+        const written = Boolean(selected.summary || selected.doc);
+        setMenu({
+          key: 'p',
+          title: `post to ${pr}`,
+          items: [
+            { key: 'p', label: `post the comments (${selected.findings?.length ?? 0})`, disabled: written ? undefined : 'nothing written to post yet — r r pre-reviews it', run: () => setConfirm('post') },
+            { key: 'a', label: 'approve, with the review', run: () => setConfirm('approve') },
+            { key: 'x', label: 'request changes, with the review', run: () => setConfirm('request-changes') },
+            { key: 'n', label: `${selected.note ? 'edit the' : 'write a'} note that rides along with what you post`, run: () => setNoting(true) },
+          ],
+        });
+        return;
       }
-      if (input === 'X') setConfirm('request-changes');
-      if (input === 'n') setNoting(true);
+      // merging, as in :prs: `m m` now, `m w` when it is ready
+      if (input === 'm') {
+        const when = mergeWhenReadyStep(selected);
+        setMenu({
+          key: 'm',
+          title: `merge ${pr}`,
+          items: [
+            {
+              key: 'm',
+              label: 'merge it now',
+              disabled: selected.isDraft ? `${pr} is a draft — it has to be ready for review first` : undefined,
+              run: () => setConfirm({ pr: { kind: 'merge', repository: selected.repository, number: selected.number }, ask: `merge ${pr}${selected.reviewDecision === 'APPROVED' ? '' : ' — it is not approved'}?` }),
+            },
+            {
+              key: 'w',
+              label: when.enable === false ? 'merge when ready: turn it off' : 'merge when ready',
+              disabled: when.toast,
+              run: () => setConfirm({ autoMerge: when.enable!, ask: when.ask! }),
+            },
+          ],
+        });
+        return;
+      }
       if (input === 'o') {
         execFile('open', [selected.url], () => {});
         ctx.toast(`opened ${selected.repository}#${selected.number}`, 'info');
@@ -546,43 +628,15 @@ export function ReviewsView(props: { param?: string }) {
       // active useInput hook, so binding it here fired both — a refresh
       // that also restarted the frontend
       if (input === 'u') ctx.dispatcher.pollReviews();
-      if (input === 'h') {
-        setShowHidden((v) => !v);
-        setCursor(0);
-      }
       if (input === 'H') {
         // a review write like the note: the mirror forwards it to the daemon
         const hide = !selected.hidden;
         // until the PR moves again: the mark is GitHub's own updatedAt
         store.updateReview(selected.id, { hidden: hide || undefined, hiddenSince: hide ? selected.updatedAt : undefined });
         const pr = `${selected.repository}#${selected.number}`;
-        ctx.toast(hide ? `hid ${pr} until there is new activity on it${showHidden ? '' : ' — h shows hidden ones'}` : `${pr} is back on the list`, 'info');
+        ctx.toast(hide ? `hid ${pr} until there is new activity on it${showHidden ? '' : ' — v h shows hidden ones'}` : `${pr} is back on the list`, 'info');
       }
       if (input === 'S' || input === ',') setSorting(true);
-      if (input === 't') {
-        // requests → your tasks' PRs → both → requests
-        const next = view === 'requests' ? 'tasks' : view === 'tasks' ? 'all' : undefined;
-        ctx.setUi({ reviewsView: next, reviewsTasks: undefined });
-        setCursor(0);
-        ctx.toast(
-          next === 'tasks'
-            ? "PRs your colinear tasks opened — r has an agent review one · t: both"
-            : next === 'all'
-              ? "everything: requests and your tasks' PRs, tagged with their task · t: requests"
-              : 'reviews asked of you · t: your tasks\' PRs',
-          'info',
-        );
-      }
-      if (input === 'm') {
-        ctx.setUi({ reviewsScope: mine ? undefined : 'mine' });
-        setCursor(0);
-        ctx.toast(
-          mine
-            ? 'every review'
-            : "yours: asked of you directly, added, posted, noted or reviewed by colinear — team requests you haven't touched are out",
-          'info',
-        );
-      }
     },
     { isActive: !filtering && !sorting && !noting && !reading && !customizing && !menu && !history && !ctx.cmdOpen },
   );
@@ -722,21 +776,21 @@ export function ReviewsView(props: { param?: string }) {
         {ready > 0 && <Text color={REVIEW_COLORS.ready}>· {ready} pre-reviewed </Text>}
         {held && (
           <Text color={showHidden ? theme.accent : REVIEW_COLORS.stale}>
-            · {held} {showHidden ? 'shown (h hides)' : 'not shown (h shows)'}{' '}
+            · {held} {showHidden ? 'shown (v h hides)' : 'not shown (v h shows)'}{' '}
           </Text>
         )}
         {(() => {
           const n = prs.filter(fresh).length;
           return n ? <Text color={theme.accent} bold>· {n} new review{n === 1 ? '' : 's'} </Text> : null;
         })()}
-        {!tasksView && <Text color={mine ? theme.accent : theme.dim}>· {mine ? 'yours (m: all)' : 'all (m: yours)'} </Text>}
+        {!tasksView && <Text color={mine ? theme.accent : theme.dim}>· {mine ? 'yours (v m: all)' : 'all (v m: yours)'} </Text>}
         <Text color={view === 'requests' ? theme.dim : theme.accent}>
           ·{' '}
           {view === 'requests'
-            ? `t: your tasks' PRs${taskCount ? ` (${taskCount})` : ''}`
+            ? `v t: your tasks' PRs${taskCount ? ` (${taskCount})` : ''}`
             : view === 'tasks'
-              ? `your tasks' PRs (t: both)`
-              : `requests ${requestCount} + tasks ${taskCount} (t: requests)`}{' '}
+              ? `your tasks' PRs (v t: both)`
+              : `requests ${requestCount} + tasks ${taskCount} (v t: requests)`}{' '}
         </Text>
         <Text dimColor>· sort: </Text>
         <Text color={theme.accent}>
@@ -1431,23 +1485,18 @@ export const reviewsKeys: Array<[string, string]> = [
   ['i/k ↑↓', 'row'],
   ['l/j ←→', 'into / out of the preview (wide)'],
   ['r', 'review menu: r remote (pre-review, re-review once posted) · l local (to the agent that wrote it) · c custom · h history'],
-  ['c', 'review with a model + instructions'],
+  ['p', 'post menu: p comments · a approve · x request changes · n the note (each asks first)'],
+  ['m', 'merge menu: m now · w when ready (each asks first)'],
+  ['v', "view menu: t requests / your tasks' PRs / both · m only yours / all · h settled + hidden"],
   ['enter', 'diff + annotations'],
   ['d', 'the review document'],
+  ['c', 'review with a model + instructions (r c)'],
   ['s', 'attach claude'],
-  ['p', 'post comments'],
-  ['A', 'approve'],
-  ['X', 'request changes'],
-  ['w', 'merge when ready — on or off (asks first)'],
-  ['n', 'note'],
   ['o', 'open PR'],
-  ['x', 'cancel'],
-  [', S', 'sort · reviewed = newest colinear review'],
-  ['m', 'only yours / all'],
+  ['x', 'cancel a running review'],
   ['H', 'hide until new activity / unhide'],
-  ['t', "requests → your tasks' PRs → both"],
   ['z', 'fold or open the PR stack under the cursor'],
-  ['h', 'show settled + hidden'],
+  [', S', 'sort · reviewed = newest colinear review'],
   ['u', 'refresh'],
   ['/', 'filter'],
 ];

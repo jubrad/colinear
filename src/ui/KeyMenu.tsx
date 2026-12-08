@@ -32,6 +32,9 @@ export interface KeyMenuDef {
   items: MenuItem[];
 }
 
+/** How a key reads in the menu: the space bar by name, anything else as typed. */
+const keyName = (key: string) => (key === ' ' ? 'space' : key);
+
 /** The rows a menu takes: its title, a row per item, and its frame. */
 export const menuHeight = (menu: KeyMenuDef) => menu.items.length + 1 + 2;
 
@@ -51,8 +54,9 @@ export function KeyMenu(props: { menu: KeyMenuDef; onClose: () => void }) {
     if (item.disabled) return ctx.toast(item.disabled, 'info');
     item.run();
   });
-  const labelWidth = Math.max(...menu.items.map((i) => i.label.length), menu.title.length + 4);
-  const width = Math.min(view.width, labelWidth + 4 + 4);
+  const keyWidth = Math.max(...menu.items.map((i) => keyName(i.key).length));
+  const labelWidth = Math.max(...menu.items.map((i) => i.label.length + keyWidth + 2), menu.title.length + menu.key.length + 3);
+  const width = Math.min(view.width, labelWidth + 4);
   const height = menuHeight(menu);
   return (
     <Popup width={width} height={height} top={Math.max(0, view.height - height)} left={Math.max(0, view.width - width)}>
@@ -62,7 +66,7 @@ export function KeyMenu(props: { menu: KeyMenuDef; onClose: () => void }) {
       {menu.items.map((i) => (
         <Box key={i.key}>
           <Text bold color={i.disabled ? theme.dim : theme.key}>
-            {i.key}
+            {keyName(i.key).padEnd(keyWidth)}
           </Text>
           <Text dimColor={Boolean(i.disabled)} wrap="truncate">
             {'  '}
