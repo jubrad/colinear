@@ -15,7 +15,7 @@ nobody on it* is most of the question this view exists to answer.
 |---|---|
 | `i/k` `↑↓` · `g/G` | move |
 | `enter` | open that task |
-| everything else | the [board's keys](board.md#keys), on the row you're on — `r` resume, `x` cancel, `M` message, `s` attach, `v` read the diff… Promoting a draft (`d`) is in [task detail](task.md) |
+| everything else | the [board's keys](board.md#keys), on the row you're on — `r` resume, `x` cancel, `M` message, `s` the session menu (attach, a shell, the diff)… Promoting a draft (`d`) is in [task detail](task.md) |
 
 The actions are the board's, key for key, because a family is a way of *looking* at tasks rather
 than a different kind of thing. A row with no task yet has nothing to act on.

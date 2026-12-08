@@ -15,7 +15,7 @@ still dispatch.
 | `l` | add a label filter · `,` (or `s`) sort by any column — the [sort bar](../README.md#sorting) · `p` include/exclude project issues |
 | `A` | everything: every team, project issues and sub-issues at once · `A` again goes back to your own |
 | `S` | sub-issues on/off — pull in the children of the issues listed, under their parents |
-| `space` | select — actions apply to the selection, or to the row under the cursor |
+| `x` | select — actions apply to the selection, or to the row under the cursor |
 | `enter` | **dispatch** |
 | `D` | dispatch, skipping triage. With more than one repo configured, it opens custom dispatch set to skip triage on the first repo — `enter` sends it, `←`/`→` on the repo row picks another — because triage is what picks the repo, and skipping it needs one named |
 | `c` | custom dispatch: model, repo (or `+ clone from GitHub…` for one you haven't got — [details](../configuration.md#repos)), whether to triage, whether to **start** — and a paragraph-sized instructions box (enter is a newline there, `ctrl-d` dispatches). A row with more options than fit scrolls with `←→`, marked `‹ ›`; names are never cut in half |

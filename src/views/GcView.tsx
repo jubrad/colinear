@@ -149,7 +149,8 @@ export function GcView(_props: { param?: string }) {
     if (progress) return; // removal in flight: the list under you is changing
     if (key.upArrow || input === 'i') setCursor((c) => Math.max(0, c - 1));
     if (key.downArrow || input === 'k') setCursor((c) => Math.min(all.length - 1, c + 1));
-    if (input === ' ' && selected) {
+    // x marks, as in every list; space is the global search menu
+    if (input === 'x' && selected) {
       setPicked((p) => {
         const next = new Set(p);
         if (!next.delete(selected.key)) next.add(selected.key);
@@ -161,7 +162,7 @@ export function GcView(_props: { param?: string }) {
     if (input === '+') setDays((d) => d + 7);
     if (input === '-') setDays((d) => Math.max(0, d - 7));
     if (input === 'r') ctx.dispatcher.gcScan(days);
-    if (input === 'x' && picked.size) setConfirming(true);
+    if (input === 'D' && picked.size) setConfirming(true);
   });
 
   const width = ctx.size.columns - 6;
@@ -184,7 +185,7 @@ export function GcView(_props: { param?: string }) {
         <Text dimColor> · finished work kept for {days}d (+/-)</Text>
       </Box>
       <Text dimColor>
-        space picks · a all · n none · x removes · live work and reviews in play are never listed
+        x picks · a all · n none · D removes · live work and reviews in play are never listed
       </Text>
       {progress && (
         <Text color={theme.warn} wrap="truncate">
@@ -258,9 +259,9 @@ export function GcView(_props: { param?: string }) {
 
 export const gcKeys: Array<[string, string]> = [
   ['i/k ↑↓', 'row'],
-  ['space', 'pick'],
+  ['x', 'pick'],
   ['a/n', 'all/none'],
   ['+/-', 'keep-days'],
-  ['x', 'remove'],
+  ['D', 'remove what is picked (asks first)'],
   ['r', 'rescan'],
 ];

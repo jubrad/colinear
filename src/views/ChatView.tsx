@@ -163,14 +163,14 @@ export function ChatView(props: { param?: string }) {
     { isActive: !approving && !ctx.cmdOpen },
   );
 
-  // approval list: space drops, A creates, D creates + dispatches wave 1
+  // approval list: x drops, A creates, D creates + dispatches wave 1
   useInput(
     (input, key) => {
       if (!approving || !project) return;
       if (key.escape) return setApproving(false);
       if (key.downArrow || input === 'k') setApproveCursor((c) => Math.min(proposed.length - 1, c + 1));
       if (key.upArrow || input === 'i') setApproveCursor((c) => Math.max(0, c - 1));
-      if (input === ' ') {
+      if (input === 'x') {
         const title = proposed[approveCursor]?.title;
         if (!title) return;
         setDropped((prev) => {
@@ -340,7 +340,7 @@ function ApproveList(props: { proposed: PlanIssue[]; dropped: Set<string>; curso
   return (
     <Box flexDirection="column" flexShrink={0}>
       <Text bold color={theme.key}>
-        approve the plan — space drops, A creates, D creates + dispatches wave 1
+        approve the plan — x drops, A creates, D creates + dispatches wave 1
       </Text>
       {proposed.slice(0, 16).map((issue, i) => (
         <Text key={issue.title} inverse={i === cursor} wrap="truncate">

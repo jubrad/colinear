@@ -1,4 +1,4 @@
-import { Box, useApp, useInput, useStdout } from 'ink';
+import { Box, Text, useApp, useInput, useStdout } from 'ink';
 import { providerFor } from './core/provider.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DispatcherApi } from './client.js';
@@ -15,6 +15,11 @@ import { CommandPalette } from './ui/CommandPalette.js';
 import { AskPopup } from './ui/AskPopup.js';
 import type { AskState } from './core/ask.js';
 import { Popup } from './ui/Popup.js';
+import { KeyMenu } from './ui/KeyMenu.js';
+import { FindPicker, findItems } from './ui/FindPicker.js';
+import { PromptInput } from './ui/PromptInput.js';
+import type { MyPr } from './core/myprs.js';
+import type { DiskSession } from './core/disksessions.js';
 import { AgentRail, RAIL_MIN_COLUMNS, RAIL_WIDTH } from './ui/AgentRail.js';
 import { fleet, markSeen } from './core/fleet.js';
 import type { AgentSession } from './core/sessions.js';
@@ -24,6 +29,7 @@ import { applyTheme, theme } from './theme.js';
 export const VERSION = '0.2.0';
 
 const GLOBAL_KEYS: Array<[string, string]> = [
+  ['space', 'search menu: space find anything · i an issue · p a PR · s sessions · v views · a ask'],
   [':', 'go to a view'],
   ['`', 'these keys'],
   ['@', 'ask colinear to do something'],
@@ -133,8 +139,15 @@ export function App(props: {
   /** `@`: the chat with colinear's assistant */
   const [askOpen, setAskOpen] = useState(false);
   const [askState, setAskState] = useState<AskState>({ id: '', messages: [], busy: false, queued: 0 });
+  /** `space`: the global search menu, and the pickers it opens */
+  const [spaceMenu, setSpaceMenu] = useState(false);
+  const [finding, setFinding] = useState(false);
+  const [prPrompt, setPrPrompt] = useState(false);
+  const [prSpec, setPrSpec] = useState('');
+  /** your PRs and the sessions on disk, read when the finder opens */
+  const [found, setFound] = useState<{ prs?: MyPr[]; sessions?: DiskSession[]; loading: boolean }>({ loading: false });
   /** any overlay has the keyboard: views stand down while one is open */
-  const overlay = cmdOpen || keysOpen || askOpen;
+  const overlay = cmdOpen || keysOpen || askOpen || spaceMenu || finding || prPrompt;
   const [fullScreen, setFullScreen] = useState(false);
   const [toast, setToastState] = useState<{ text: string; kind: ToastKind; at: number }>();
   const [viewer, setViewer] = useState<{ id: string; displayName: string }>();
@@ -311,6 +324,11 @@ export function App(props: {
         setAskOpen(true);
         return;
       }
+      // the search menu, Helix's space mode: finding things lives here
+      if (input === ' ') {
+        setSpaceMenu(true);
+        return;
+      }
       if (input === '\\') {
         if (!ui.rail && size.columns < RAIL_MIN_COLUMNS) {
           ctx.toast(`the agent rail needs ${RAIL_MIN_COLUMNS} columns — :agents has the same list`, 'info');
@@ -461,6 +479,82 @@ export function App(props: {
                   onHistory={() => dispatcher.askHistory()}
                   onOpen={(id) => dispatcher.askOpen(id)}
                 />
+              </Popup>
+            );
+          })()}
+        {spaceMenu && (
+          <KeyMenu
+            menu={{
+              key: 'space',
+              title: 'find',
+              items: [
+                {
+                  key: ' ',
+                  label: 'anything: a task, review, PR or session',
+                  run: () => {
+                    setFinding(true);
+                    setFound((f) => ({ ...f, loading: true }));
+                    void Promise.all([
+                      dispatcher.myPrs(false).then((st) => st.prs).catch(() => undefined),
+                      dispatcher.diskSessions().catch(() => undefined),
+                    ]).then(([prs, sessions]) => setFound({ prs, sessions, loading: false }));
+                  },
+                },
+                { key: 'i', label: "an issue in the tracker, past the list's filters", run: () => navigate('issues', '/') },
+                { key: 'p', label: 'a PR, by owner/repo#123 or its URL', run: () => setPrPrompt(true) },
+                { key: 's', label: 'a Claude or Codex session', run: () => navigate('sessions') },
+                { key: 'v', label: 'a view (the : palette)', run: () => setCmdOpen(true) },
+                { key: 'a', label: 'ask colinear to do something (@)', run: () => setAskOpen(true) },
+              ],
+            }}
+            onClose={() => setSpaceMenu(false)}
+          />
+        )}
+        {finding &&
+          (() => {
+            const w = Math.min(120, size.columns - 4);
+            const listRows = Math.max(3, Math.min(size.rows - 10, 20));
+            return (
+              <Popup width={w} height={listRows + 6} top={1} left={Math.max(0, Math.floor((size.columns - 2 - w) / 2))}>
+                <FindPicker
+                  items={findItems({ tasks, reviews, prs: found.prs, sessions: found.sessions })}
+                  loading={found.loading}
+                  width={w - 4}
+                  listRows={listRows}
+                  onCancel={() => setFinding(false)}
+                  onPick={(item) => {
+                    setFinding(false);
+                    navigate(item.view, item.param);
+                  }}
+                />
+              </Popup>
+            );
+          })()}
+        {prPrompt &&
+          (() => {
+            const w = Math.min(90, size.columns - 4);
+            return (
+              <Popup width={w} height={5} top={1} left={Math.max(0, Math.floor((size.columns - 2 - w) / 2))}>
+                <Box>
+                  <Text color={theme.key} bold>
+                    PR{' '}
+                  </Text>
+                  <PromptInput
+                    value={prSpec}
+                    onChange={setPrSpec}
+                    placeholder="owner/repo#123 or its URL — opens it in :reviews, adding it if it is new"
+                    onSubmit={(v) => {
+                      setPrPrompt(false);
+                      setPrSpec('');
+                      if (v.trim()) navigate('reviews', v.trim());
+                    }}
+                    onCancel={() => {
+                      setPrPrompt(false);
+                      setPrSpec('');
+                    }}
+                  />
+                </Box>
+                <Text dimColor>enter opens · esc cancels</Text>
               </Popup>
             );
           })()}

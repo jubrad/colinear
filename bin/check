@@ -173,6 +173,8 @@ echo
 echo '── key menus'
 # rendered: r in :reviews opens its menu, which owns the next key; h shows the hand-off history
 npm run check:menu
+# and the rest: space (the whole app), p / v / m, and the finder
+npm run check:menus
 
 echo
 echo 'ok'

@@ -36,7 +36,7 @@ done 2                                                                │       
 | **done** | tasks finished in the last hour, and sessions with no task behind them — a plan, a draft — for ten minutes after they end, with their outcome. |
 
 The line on a parked row is the next step, with the key that takes it where there is one — `r`
-resumes, `v` reads the diff, `b` rebases, `f` starts a blocked task anyway. One row per thing being
+resumes, `s d` reads the diff, `b` rebases, `f` starts a blocked task anyway. One row per thing being
 worked on, and it keeps its place under the cursor as it moves between groups.
 
 A label in **bold** has something you have not seen: a question asked, a session started, a task
@@ -53,7 +53,7 @@ its worktree and a ready-to-paste `claude --resume`.
 | `i` `k` / ↑ ↓ | move · `g` top · `G` bottom |
 | `enter` | open whatever owns it — the task, the review, the plan |
 | `t` | [`:tasks`](tasks.md): every task as a list, laid out like the board |
-| everything else | on a task's row, identical to the [board](board.md#keys): `a`, `1`–`9`, `M`, `s`, `S`, `r`, `f`, `v`, `b`, `x`, `o`, … |
+| everything else | on a task's row, identical to the [board](board.md#keys): `a`, `1`–`9`, `M`, `s`, `r`, `f`, `b`, `x`, `o`, … |
 
 On a review's row, `a` takes you to the review to answer it there, where its context is.
 

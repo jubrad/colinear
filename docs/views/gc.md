@@ -6,9 +6,9 @@ retention forgets it a month later. This is how you get both back on demand.
 
 | key | what |
 |---|---|
-| `space` | pick one · `a` all · `n` none |
+| `x` | pick one · `a` all · `n` none |
 | `+` / `-` | change how long finished work is kept (`worktreeRetentionDays`, 7 days by default) |
-| `x` | remove what's picked — with per-worktree progress, because a 60 GB tree isn't instant |
+| `D` | remove what's picked, after asking — with per-worktree progress, because a 60 GB tree isn't instant |
 | `r` | rescan |
 
 The `KIND` column says which resource a row is:

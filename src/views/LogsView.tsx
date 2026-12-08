@@ -99,7 +99,7 @@ export function LogsView(_props: { param?: string }) {
     };
     if (input === 'k' || key.downArrow) move(1);
     if (input === 'i' || key.upArrow) move(-1);
-    if (key.pageDown || input === ' ') move(rows - 1);
+    if (key.pageDown) move(rows - 1);
     if (key.pageUp) move(-(rows - 1));
     if (input === 'g') {
       setFollow(false);
@@ -123,7 +123,7 @@ export function LogsView(_props: { param?: string }) {
           {' '}· {remote ? `${remote.label}:…/colinear.log · local client log ${LOG_FILE}` : LOG_FILE}
         </Text>
       </Box>
-      <Text dimColor>i/k scroll · space/pgdn page · g top · G follow · / filter</Text>
+      <Text dimColor>i/k scroll · pgdn page · g top · G follow · / filter</Text>
       {filtering && (
         <CommandBar
           prefix="/"
@@ -160,7 +160,7 @@ function lineColor(line: string): string | undefined {
 
 export const logsKeys: Array<[string, string]> = [
   ['i/k ↑↓', 'scroll'],
-  ['space', 'page'],
+  ['pgdn', 'page'],
   ['g/G', 'top/follow'],
   ['/', 'filter'],
 ];

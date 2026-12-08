@@ -63,7 +63,7 @@ forbids `ANTHROPIC_API_KEY`, because setting it silently moves you off subscript
 
 ## Attach, from outside the container
 
-Set `remote` so `s`, `S` and review-doc editing run in the container instead of on your machine:
+Set `remote` so attaching (`s s`), a shell (`s h`) and review-doc editing run in the container instead of on your machine:
 
 ```json
 { "remote": { "exec": ["docker", "exec", "-it", "coli", "sh", "-lc"], "label": "coli" } }

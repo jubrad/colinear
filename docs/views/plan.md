@@ -43,7 +43,7 @@ publish. Two separate keys, because they are two separate decisions.
 | `e` | edit the draft in `$EDITOR` (the `editor` config applies); re-absorbed on return |
 | `U` | **publish** — the prose (fence stripped) becomes the project's `Design` document |
 | `p` | **post a project update** — the plan's summary, as a tracker status post |
-| `A` | **approve** — the fence's issues, reviewed in a list: `space` drops one, `A` creates |
+| `A` | **approve** — the fence's issues, reviewed in a list: `x` drops one, `A` creates |
 | `D` | approve and **dispatch wave 1** — only issues with no in-plan blockers; later waves start as their blockers land |
 | `s` | reopen the plan: re-pull the tracker doc, reset the discussion |
 | `esc` | back — from the chat box too, which used to swallow it |

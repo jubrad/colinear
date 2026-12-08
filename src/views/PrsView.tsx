@@ -51,7 +51,7 @@ const decisionColor = (pr: MyPr) =>
  * the PR (`d`, `!`). Replies, promoting and merging are gh calls you confirm;
  * nothing here is done by an agent on GitHub.
  */
-export function PrsView(_props: { param?: string }) {
+export function PrsView(props: { param?: string }) {
   const ctx = useColinear();
   const pane = useViewSize();
   const tasks = useTasks();
@@ -130,6 +130,16 @@ export function PrsView(_props: { param?: string }) {
 
   // the cursor stays on its PR as the list is read again and re-sorts
   const at = useHeldIndex(rows, cursor, setCursor, (l) => (l.kind === 'pr' ? l.item.id : l.key));
+  // :prs owner/repo#123 lands on that PR (the global finder opens it so), once
+  const applied = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!props.param || applied.current === props.param) return;
+    const want = props.param.toLowerCase();
+    const idx = rows.findIndex((l) => l.kind === 'pr' && l.item.id.toLowerCase() === want);
+    if (idx === -1) return;
+    applied.current = props.param;
+    setCursor(idx);
+  }, [props.param, rows]);
   const atLine = rows[Math.min(at, Math.max(0, rows.length - 1))];
   /** the PR the keys act on; none on a stack's header, where enter and z fold it */
   const selected = atLine?.kind === 'pr' ? atLine.item : undefined;
@@ -251,26 +261,41 @@ export function PrsView(_props: { param?: string }) {
         setPicked((p) => ({ ...p, [selected.id]: next.id }));
         return ctx.toast(`review goes to ${sessionTag(next)} (${next.via}): ${next.title}`, 'info');
       }
-      if (input === 'd') {
-        if (!selected.isDraft) return ctx.toast(`${selected.id} is already ready for review`, 'info');
-        return setConfirm({ action: { kind: 'ready', ...ref }, text: `mark ${selected.id} ready for review?` });
-      }
-      if (input === '!') {
-        if (selected.isDraft) return ctx.toast(`${selected.id} is a draft — d marks it ready first`, 'info');
-        return setConfirm({
-          action: { kind: 'merge', ...ref },
-          text: `merge ${selected.id}${selected.reviewDecision !== 'APPROVED' ? ' — it is not approved' : ''}${selected.ci && selected.ci !== 'SUCCESS' ? ` — CI is ${selected.ci.toLowerCase()}` : ''}?`,
+      // shipping it — ready, merge, merge when ready — is one menu, `m`: all
+      // three reach GitHub, and a prefix keeps them a deliberate key away
+      if (input === 'm') {
+        const verdict = `${selected.reviewDecision !== 'APPROVED' ? ' — it is not approved' : ''}${selected.ci && selected.ci !== 'SUCCESS' ? ` — CI is ${selected.ci.toLowerCase()}` : ''}`;
+        const when = mergeWhenReadyStep(selected);
+        setMenu({
+          key: 'm',
+          title: `ship ${selected.id}`,
+          items: [
+            {
+              key: 'r',
+              label: 'ready for review',
+              disabled: selected.isDraft ? undefined : `${selected.id} is already ready for review`,
+              run: () => setConfirm({ action: { kind: 'ready', ...ref }, text: `mark ${selected.id} ready for review?` }),
+            },
+            {
+              key: 'm',
+              label: `merge it now${verdict}`,
+              disabled: selected.isDraft ? `${selected.id} is a draft — m r marks it ready first` : undefined,
+              run: () => setConfirm({ action: { kind: 'merge', ...ref }, text: `merge ${selected.id}${verdict}?` }),
+            },
+            {
+              key: 'w',
+              label: when.enable === false ? 'merge when ready: turn it off' : 'merge when ready',
+              disabled: when.toast,
+              run: () => setConfirm({ action: { kind: 'auto-merge', ...ref, enable: when.enable! }, text: when.ask! }),
+            },
+          ],
         });
-      }
-      if (input === 'w') {
-        const next = mergeWhenReadyStep(selected);
-        if (next.toast) return ctx.toast(next.toast, 'info');
-        return setConfirm({ action: { kind: 'auto-merge', ...ref, enable: next.enable! }, text: next.ask! });
+        return;
       }
       if (input === 't' && task) return ctx.navigate('task', task.issue.identifier);
-      // the task's keys — message (M), attach (s), shell (S), diff (v) — on the task that opened it
-      if (task && ['M', 's', 'S', 'v'].includes(input)) return actions.handleKey(input, key, task);
-      if (!task && ['M', 's', 'S', 'v'].includes(input)) ctx.toast(`no colinear task opened ${selected.id}`, 'info');
+      // the task's keys — message (M), its session menu (s) — on the task that opened it
+      if (task && ['M', 's'].includes(input)) return actions.handleKey(input, key, task);
+      if (!task && ['M', 's'].includes(input)) ctx.toast(`no colinear task opened ${selected.id}`, 'info');
     },
     { isActive: !filtering && !replying && !menu && !history && !actions.busy && !ctx.cmdOpen },
   );
@@ -482,7 +507,7 @@ function PrPreview(props: {
         {pr.headRefName} → {pr.baseRefName} · {pr.isDraft ? 'draft' : 'ready'} · {decisionText(pr)}
         {pr.mergeable === 'CONFLICTING' ? ' · conflicts' : ''}
         {pr.queued ? ' · in the merge queue' : pr.autoMerge ? ' · merges when ready (w turns it off)' : ''}
-        {task ? <Text color={theme.accent}> · task {task} (M message · s attach · a address · r review menu)</Text> : <Text> · no colinear task</Text>}
+        {task ? <Text color={theme.accent}> · task {task} (M message · s session menu · a address · r review menu)</Text> : <Text> · no colinear task</Text>}
       </Text>
       {!task && (
         <Text wrap="truncate" dimColor>
@@ -596,14 +621,12 @@ export function localState(r: Review | undefined, now: number): { text: string; 
 export const prsKeys: Array<[string, string]> = [
   ['i/k ↑↓', 'PR · in the threads, a thread'],
   ['l j / → ←', 'into and out of the threads'],
-  ['M s', "message / attach the task's agent"],
+  ['M s', "message the task's agent · its session menu (s attach · h shell · d diff)"],
   ['a', "hand the open feedback to the task's agent"],
   ['r', 'review menu: l local (review, send to the agent that wrote it) · r remote (pre-review to post) · h history'],
   ['e', 'which agent session gets them, when there are several'],
   ['c', 'reply to the selected thread, as you'],
-  ['d', 'mark ready for review'],
-  ['!', 'merge (asks first)'],
-  ['w', 'merge when ready — on or off (asks first)'],
+  ['m', 'ship menu: r ready for review · m merge now · w merge when ready (each asks first)'],
   ['o t', 'open on GitHub · the task'],
   ['z', 'fold or open the PR stack under the cursor (enter on its header too)'],
   ['/ h u', 'filter · quiet PRs · read again'],

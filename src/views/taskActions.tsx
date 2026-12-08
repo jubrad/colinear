@@ -11,6 +11,7 @@ import type { PendingQuestion, Task } from '../core/types.js';
 import { theme } from '../theme.js';
 import { AnswerModal } from '../ui/AnswerModal.js';
 import { Popup, popupPlacement } from '../ui/Popup.js';
+import { KeyMenu, type KeyMenuDef } from '../ui/KeyMenu.js';
 import { useColinear } from '../ui/context.js';
 import { EDIT_TASK_ROWS, EditTaskModal } from '../ui/EditTaskModal.js';
 import { SubIssueModal, type SubIssueRow } from '../ui/SubIssueModal.js';
@@ -44,7 +45,9 @@ export function useTaskActions(): TaskActions {
 
   // modals own the keyboard: without capture, global keys stay live and a
   // ":" typed into the pin field (e.g. pasting a URL) opens the command bar
-  const modalOpen = Boolean(subModal) || Boolean(repoModal) || Boolean(messaging) || Boolean(answering);
+  /** `s`: the session menu — attach, a shell, the diff — over whichever view this is */
+  const [menu, setMenu] = useState<KeyMenuDef>();
+  const modalOpen = Boolean(subModal) || Boolean(repoModal) || Boolean(messaging) || Boolean(answering) || Boolean(menu);
   useEffect(() => ctx.setCapture(modalOpen), [modalOpen]);
   useEffect(() => () => ctx.setCapture(false), []);
 
@@ -76,13 +79,26 @@ export function useTaskActions(): TaskActions {
     }
     // reading your own agent's work: live and read-only while it writes,
     // and to comment on once the draft PR is open and the branch holds still
-    if (input === 'v') {
-      const writing = selected.status === 'working' || selected.status === 'needs_input' || selected.maintenance;
-      if (!selected.worktree || (selected.status !== 'pr_open' && !writing)) {
-        ctx.toast('nothing to read yet — v works while an agent is writing, and once the draft PR is open', 'info');
-        return;
-      }
-      return ctx.navigate('diff', selected.issue.identifier);
+    const writing = selected.status === 'working' || selected.status === 'needs_input' || selected.maintenance;
+    const readable = Boolean(selected.worktree) && (selected.status === 'pr_open' || Boolean(writing));
+    // getting into the work — its claude session, a shell in its worktree, its
+    // diff — is one menu, `s`
+    if (input === 's') {
+      setMenu({
+        key: 's',
+        title: `into ${selected.issue.identifier}`,
+        items: [
+          { key: 's', label: "attach its claude session, here (a live agent is suspended first)", run: () => attachSession(selected, ctx) },
+          { key: 'h', label: 'a shell in its worktree (the agent keeps running)', run: () => attachShell(selected, ctx) },
+          {
+            key: 'd',
+            label: 'read the diff: live while it writes, with comments once the draft PR is open',
+            disabled: readable ? undefined : 'nothing to read yet — the diff opens while an agent is writing, and once the draft PR is open',
+            run: () => ctx.navigate('diff', selected.issue.identifier),
+          },
+        ],
+      });
+      return;
     }
     if (input === 'f') {
       if (selected.status === 'blocked') {
@@ -100,8 +116,6 @@ export function useTaskActions(): TaskActions {
       ctx.dispatcher.rebase(selected.issue.id);
       ctx.toast(`rebasing ${selected.issue.identifier}`, 'info');
     }
-    if (input === 's') attachSession(selected, ctx);
-    if (input === 'S') attachShell(selected, ctx);
     if (input === 'm') setRepoModal(selected);
     if (input === 'M') setMessaging(selected);
     if (input === 'u') {
@@ -267,7 +281,13 @@ export function useTaskActions(): TaskActions {
     modalOpen,
     answering: Boolean(answering),
     endAnswer: () => setAnswering(undefined),
-    modals: subModal || repoModal || messaging || answering ? modals : null,
+    modals:
+      subModal || repoModal || messaging || answering || menu ? (
+        <>
+          {modals}
+          {menu && <KeyMenu menu={menu} onClose={() => setMenu(undefined)} />}
+        </>
+      ) : null,
     handleKey,
   };
 }
@@ -354,12 +374,10 @@ export const TASK_ACTION_KEYS: Array<[string, string]> = [
   ['M', 'message agent'],
   ['a', 'answer form'],
   ['x', 'cancel'],
-  ['s', 'attach claude'],
-  ['S', 'shell'],
+  ['s', 'session menu: s attach claude · h shell · d read the diff'],
   ['r', 'resume'],
   ['f', 'force start'],
   ['F', 'family view'],
-  ['v', 'read the diff (pr open)'],
   ['b', 'rebase'],
   ['c', 'escalate'],
   ['o', 'open PR'],

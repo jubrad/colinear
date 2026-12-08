@@ -87,7 +87,8 @@ export function TaskView(props: { param?: string }) {
       if (key.escape || input === 'q') setPlanMode(false);
       if (key.upArrow || input === 'i') setPlanCursor((c) => Math.max(0, c - 1));
       if (key.downArrow || input === 'k') setPlanCursor((c) => Math.min(n - 1, c + 1));
-      if (input === ' ') {
+      // x marks, as in every list; space is the global search menu
+      if (input === 'x') {
         setDropped((prev) => {
           const next = new Set(prev);
           if (next.has(planCursor)) next.delete(planCursor);
@@ -245,7 +246,7 @@ export function TaskView(props: { param?: string }) {
               {planMode
                 ? creating
                   ? 'creating…'
-                  : 'space: toggle · A: create sub-issues · D: create + dispatch · esc: done'
+                  : 'x: drop/keep · A: create sub-issues · D: create + dispatch · esc: done'
                 : 'press P to review/approve'}
             </Text>
           </Text>

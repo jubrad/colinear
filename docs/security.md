@@ -114,7 +114,7 @@ exist and are **newer and less travelled than the rest of colinear**; treat them
 
 **ssh ([remote](remote.md)).** The daemon runs on another machine and the TUI drives it over a
 forwarded socket. The blast radius moves to that machine: agents use its credentials, its checkout,
-its network. `s`, `S` and review-doc editing run there over ssh rather than locally — which is the
+its network. Attaching, shells and review-doc editing run there over ssh rather than locally — which is the
 security-relevant part, because doing it locally would sometimes drop you in a *same-named directory
 on the wrong host* with no error.
 
