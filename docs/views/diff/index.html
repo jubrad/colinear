@@ -1604,7 +1604,7 @@
 
 
 <h1 id="diff-read-your-own-agents-work"><code>:diff</code> — read your own agent's work<a class="headerlink" href="#diff-read-your-own-agents-work" title="Permanent link">&para;</a></h1>
-<p>Alias: <code>selfreview</code>. Argument: a task identifier (<code>:diff CLO-203</code>), or <code>v</code> on a task whose draft PR
+<p>Alias: <code>selfreview</code>. Argument: a task identifier (<code>:diff APP-203</code>), or <code>s d</code> on a task whose draft PR
 is open.</p>
 <p>The <a href="../reviews/#reading-it-against-the-code">annotated diff</a> pointed at a task's own branch — the
 same in every way: syntax-highlighted, full-screen with a tab per changed file (<code>]</code>/<code>[</code> to hop, <code>f</code>
@@ -1633,8 +1633,8 @@ where it goes: <strong><code>p</code> hands the list to the agent that wrote the
 <td>hop to the next / previous changed file · <code>f</code> full screen</td>
 </tr>
 <tr>
-<td><code>/</code> <code>*</code> <code>x</code></td>
-<td>search the checkout · the call sites of the word under the cursor (<code>j</code>/<code>l</code> move along the line), or of a symbol picked from it · the whole file around the hunks — see <a href="../reviews/#reading-around-the-change">reading around the change</a></td>
+<td><code>/</code></td>
+<td>the read-around menu: <code>/ /</code> search the checkout · <code>/ *</code> the call sites of the word under the cursor (<code>j</code>/<code>l</code> move along the line) · <code>/ s</code> a symbol picked from the line · <code>/ x</code> the whole file around the hunks. <code>*</code> alone is the call sites too — see <a href="../reviews/#reading-around-the-change">reading around the change</a></td>
 </tr>
 <tr>
 <td><code>e</code> <code>I</code></td>
@@ -1667,7 +1667,7 @@ where it goes: <strong><code>p</code> hands the list to the agent that wrote the
 </tbody>
 </table>
 <h2 id="while-the-agent-is-still-writing">While the agent is still writing<a class="headerlink" href="#while-the-agent-is-still-writing" title="Permanent link">&para;</a></h2>
-<p><code>v</code> works on a task whose agent is at work, not only once its draft PR is open. You get the
+<p><code>s d</code> works on a task whose agent is at work, not only once its draft PR is open. You get the
 worktree <strong>as it stands</strong> — committed, uncommitted and untracked work against where the branch
 left its base — re-read every four seconds, so you can watch the change take shape and stop it
 early (<code>x</code> on the board) if it is heading somewhere wrong.</p>

@@ -2839,7 +2839,7 @@ that lived in an effect; <code>views/reviewmenu.check.ts</code>, for its key men
   character (<code>i === needle.length</code> is <code>0 === 0</code>), so a bare <code>:plan</code> resolved to whatever project came
   back first — and started a planner agent against it. Empty now means no match; callers that mean
   "no filter" special-case it themselves.</li>
-<li>Key input: views gate their useInput with <code>isActive</code> (modals/bars/cmdOpen, and an open <code>KeyMenu</code>: a prefix key whose menu owns the next key, then closes); AppCtx.setCapture disables global keys while text inputs own the keyboard; setEscHandler lets a view consume esc (clear filters) before the stack pops.</li>
+<li>Key input: views gate their useInput with <code>isActive</code> (modals/bars/cmdOpen, and an open <code>KeyMenu</code>: a prefix key whose menu owns the next key, then closes). The global <code>space</code> menu is an app overlay like the <code>:</code> palette, so views stand down through <code>cmdOpen</code>; since Ink runs every active hook, no view may also act on <code>space</code> (marking a row is <code>x</code>); AppCtx.setCapture disables global keys while text inputs own the keyboard; setEscHandler lets a view consume esc (clear filters) before the stack pops.</li>
 </ul>
 <h2 id="state-files">State &amp; files<a class="headerlink" href="#state-files" title="Permanent link">&para;</a></h2>
 <table>

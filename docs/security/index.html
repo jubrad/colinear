@@ -1907,7 +1907,7 @@ never exists at the path you are writing to.</p>
 exist and are <strong>newer and less travelled than the rest of colinear</strong>; treat them as work in progress.</p>
 <p><strong>ssh (<a href="../remote/">remote</a>).</strong> The daemon runs on another machine and the TUI drives it over a
 forwarded socket. The blast radius moves to that machine: agents use its credentials, its checkout,
-its network. <code>s</code>, <code>S</code> and review-doc editing run there over ssh rather than locally — which is the
+its network. Attaching, shells and review-doc editing run there over ssh rather than locally — which is the
 security-relevant part, because doing it locally would sometimes drop you in a <em>same-named directory
 on the wrong host</em> with no error.</p>
 <p><strong>Containers (<a href="../docker/">docker</a>).</strong> Agents run inside the daemon's process, so a containerized

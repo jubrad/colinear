@@ -1517,7 +1517,7 @@ GitHub's own record:</p>
 <p>The preview shows the PR's branch, review verdicts, every thread with its state, and the selected
 thread's whole conversation.</p>
 <p><strong>From here, on the task that opened the PR:</strong>
-- <code>M</code> messages its agent, and <code>s</code> attaches to its session (<code>S</code> opens a shell, <code>v</code> its diff), as on
+- <code>M</code> messages its agent, and <code>s</code> opens its session menu (<code>s s</code> attach, <code>s h</code> a shell, <code>s d</code> its diff), as on
   the board.
 - <code>a</code> hands every open and outdated thread to that agent. It works through them, pushes to the same
   branch, and says which it changed and which it disagrees with. It doesn't reply on GitHub; you do.</p>
@@ -1581,15 +1581,11 @@ conversation.</p>
 <td>reply to the selected thread, as you: write it, <code>ctrl-d</code> posts it under the thread</td>
 </tr>
 <tr>
-<td><code>d</code></td>
-<td>mark the PR ready for review (asks first)</td>
+<td><code>m</code></td>
+<td>the <strong>ship menu</strong>: <code>m r</code> mark it ready for review · <code>m m</code> merge it now, with the first method the repo allows (squash, then merge commit, then rebase), saying if it isn't approved or CI isn't green · <code>m w</code> merge when ready (below), or turn it off. Each asks first</td>
 </tr>
 <tr>
-<td><code>!</code></td>
-<td>merge it, with the first method the repo allows: squash, then merge commit, then rebase. It asks first and says if it isn't approved or CI isn't green</td>
-</tr>
-<tr>
-<td><code>w</code></td>
+<td><code>m w</code></td>
 <td><strong>merge when ready</strong>: GitHub merges it once it's approved and green, or adds it to the merge queue where the base branch has one. With a queue, no method is passed, since the queue sets its own. Without one, it uses the method <code>!</code> would. It asks first, <code>w</code> again turns it off, and a PR already in the queue is left to GitHub. The decision column reads <code>auto</code> or <code>queued</code> while it's on. The same key does the same in <a href="../reviews/">:reviews</a></td>
 </tr>
 <tr>
