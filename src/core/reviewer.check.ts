@@ -500,7 +500,7 @@ for (const [spec, repository, number] of SPECS) {
   check('a base branch in another repo does not join a stack', !stacked.has('other-repo'));
   const cycle = stackOrder([pr('p', 'one', 'two'), pr('q', 'two', 'one')]);
   check('a cycle of bases still draws each PR once', cycle.order.length === 2);
-  // the lines both lists draw from that order: :reviews and :prs share them
+  // the lines both lists draw from that order: :reviews and :pulls share them
   const lines = stackLines({ order, depth, stacked }, new Set());
   check('a stack gets a header, then its PRs marked by depth', lines.map((l) => (l.kind === 'stack' ? 'H' : `${l.mark ?? ''}${l.item.id}`)).join() === 'lone,H,└ bottom,  └ middle,    └ top,other-repo', lines.map((l) => (l.kind === 'stack' ? 'H' : `${l.mark ?? ''}${l.item.id}`)).join());
   const folded = stackLines({ order, depth, stacked }, new Set(['stack:bottom']));

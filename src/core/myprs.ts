@@ -38,7 +38,7 @@ export interface PrThread {
   comments: PrComment[];
 }
 
-/** One of your open PRs, as :prs shows it. */
+/** One of your open PRs, as :pulls shows it. */
 export interface MyPr {
   /** owner/repo#123 */
   id: string;
@@ -115,7 +115,7 @@ export function feedbackTally(threads: PrThread[]): string {
     .join(' · ');
 }
 
-/** Everything :prs shows about one PR — asked by the search and by the read of named PRs alike. */
+/** Everything :pulls shows about one PR — asked by the search and by the read of named PRs alike. */
 const PR_FIELDS = `
       number title url body isDraft state updatedAt headRefName baseRefName reviewDecision mergeable
       autoMergeRequest { enabledAt } isInMergeQueue
@@ -165,7 +165,7 @@ interface Node {
   };
 }
 
-/** One PR as GitHub answered it, in the shape :prs keeps. */
+/** One PR as GitHub answered it, in the shape :pulls keeps. */
 function toMyPr(n: Node, me: string): MyPr {
   return {
     id: `${n.repository.nameWithOwner}#${n.number}`,
@@ -224,7 +224,7 @@ export async function fetchMyPrs(cap = 120, onPage?: (page: MyPr[]) => void): Pr
 
 /**
  * Named PRs, read directly rather than searched for: one aliased query, a
- * second or two where the whole search is fifteen. What :prs reads first —
+ * second or two where the whole search is fifteen. What :pulls reads first —
  * the rows on screen. Each comes back with its state, so one that merged or
  * closed since the last read can be dropped instead of shown open.
  */
@@ -310,7 +310,7 @@ export async function mergeWhenReady(repository: string, number: number, enable 
 }
 
 /**
- * What `w` does to a PR, in :prs and :reviews alike: ask before turning merge
+ * What `w` does to a PR, in :pulls and :reviews alike: ask before turning merge
  * when ready on or off, or say why it does neither. A queued PR is past what
  * it can undo — taking one out of the queue is GitHub's to do.
  */
@@ -333,12 +333,12 @@ async function mergeMethod(repository: string): Promise<string> {
 }
 
 /**
- * The daemon's copy of your PRs. Read only while someone is looking (:prs
+ * The daemon's copy of your PRs. Read only while someone is looking (:pulls
  * asks on open and every couple of minutes after): with ninety open PRs the
  * search costs dozens of GitHub points, too much to spend every minute for
  * a view that is closed.
  */
-/** Where the last read is kept, so :prs opens on it instantly — even after a restart. */
+/** Where the last read is kept, so :pulls opens on it instantly — even after a restart. */
 const CACHE_FILE = join(STATE_DIR, 'myprs.json');
 
 export class MyPrs {

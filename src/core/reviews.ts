@@ -82,6 +82,11 @@ query($q: String!) {
 
 let cachedLogin: string | undefined;
 
+/** A PR you opened: what `v o` in :reviews leaves out. Undefined rather than false, so the field stays off rows it is not on. */
+export function isMine(author: string | undefined, login: string): true | undefined {
+  return author && login && author.toLowerCase() === login.toLowerCase() ? true : undefined;
+}
+
 /** GraphQL search has no @me, so resolve the login once. */
 export async function viewerLogin(): Promise<string> {
   if (!cachedLogin) {
@@ -224,6 +229,7 @@ export async function pollReviewRequests(cfg: Config): Promise<void> {
       autoMerge: pr.autoMergeRequest ? true : undefined,
       queued: pr.isInMergeQueue || undefined,
       othersReviewed: othersReviewed(pr.latestReviews, login, pr.author?.login),
+      mine: isMine(pr.author?.login, login),
     };
     if (existing) {
       // A review whose repo never resolved is stuck: the config it needed may
@@ -436,6 +442,7 @@ export function refreshMeta(review: Review, pr: CurrentPr): void {
     autoMerge: pr.autoMergeRequest ? true : undefined,
     queued: pr.isInMergeQueue || undefined,
     othersReviewed: othersReviewed(pr.latestReviews, cachedLogin ?? '', pr.author?.login ?? review.author),
+    mine: cachedLogin ? isMine(pr.author?.login ?? review.author, cachedLogin) : review.mine,
   };
   const changed = (Object.keys(meta) as Array<keyof Review>).filter(
     (key) => JSON.stringify(meta[key]) !== JSON.stringify(review[key]),
@@ -678,6 +685,7 @@ export async function adoptReview(cfg: Config, spec: string): Promise<Review> {
     baseRefName: pr.baseRefName,
     headSha: pr.headRefOid,
     adopted: true,
+    mine: isMine(pr.author?.login, await viewerLogin().catch(() => '')),
   };
 
   if (existing) {

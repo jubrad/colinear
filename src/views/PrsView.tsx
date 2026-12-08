@@ -44,7 +44,7 @@ const decisionColor = (pr: MyPr) =>
   pr.queued || pr.autoMerge ? theme.merged : pr.reviewDecision === 'APPROVED' ? theme.ok : pr.reviewDecision === 'CHANGES_REQUESTED' ? theme.err : theme.dim;
 
 /**
- * `:prs` — every PR you have open, wherever it is: its state, its review
+ * `:pulls` — every PR you have open, wherever it is: its state, its review
  * feedback and where each piece of it stands, and the colinear task that
  * opened it. From here you talk to that task's agent (`M`, `s`), hand it the
  * open feedback (`a`), answer a reviewer yourself (`c`), and promote or merge
@@ -130,7 +130,7 @@ export function PrsView(props: { param?: string }) {
 
   // the cursor stays on its PR as the list is read again and re-sorts
   const at = useHeldIndex(rows, cursor, setCursor, (l) => (l.kind === 'pr' ? l.item.id : l.key));
-  // :prs owner/repo#123 lands on that PR (the global finder opens it so), once
+  // :pulls owner/repo#123 lands on that PR (the global finder opens it so), once
   const applied = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!props.param || applied.current === props.param) return;
@@ -198,6 +198,9 @@ export function PrsView(props: { param?: string }) {
       if (input === 'h') return setShowQuiet((v) => !v);
       if (!selected) return;
       const ref = { repository: selected.repository, number: selected.number };
+      // enter: its code, in :reviews' annotated diff — added there if it is not
+      // on the list, checked out to read if nothing has been (no agent runs)
+      if (key.return && focus === 'list') return ctx.navigate('reviews', `diff:${reviewId(selected.repository, selected.number)}`);
       if (input === 'o') {
         execFile('open', [selected.url], () => {});
         return;
@@ -627,6 +630,7 @@ export const prsKeys: Array<[string, string]> = [
   ['e', 'which agent session gets them, when there are several'],
   ['c', 'reply to the selected thread, as you'],
   ['m', 'ship menu: r ready for review · m merge now · w merge when ready (each asks first)'],
+  ['enter', "read its code in :reviews' annotated diff (checked out to read; no agent runs)"],
   ['o t', 'open on GitHub · the task'],
   ['z', 'fold or open the PR stack under the cursor (enter on its header too)'],
   ['/ h u', 'filter · quiet PRs · read again'],

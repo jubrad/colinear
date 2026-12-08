@@ -89,7 +89,7 @@ export async function runDaemon(): Promise<void> {
   });
   const todo = new TodoManager(cfg);
   const jobs = new JobRunner(cfg, reviewer);
-  /** :prs — your open PRs, read while someone is looking */
+  /** :pulls — your open PRs, read while someone is looking */
   const myPrs = new MyPrs();
   /** the @ chat: one conversation with an agent that can run colinear — its reviews start the way `r` does */
   const ask = new AskChat(cfg, (id, opts) => startReview(id, opts));
@@ -169,7 +169,7 @@ export async function runDaemon(): Promise<void> {
   todo.startClock();
   jobs.onToast = (text, kind) => broadcast({ t: 'toast', text, kind });
   ask.onChange = (state) => broadcast({ t: 'ask', state });
-  // :prs fills in as its read goes: the PRs on screen, then each page of the search
+  // :pulls fills in as its read goes: the PRs on screen, then each page of the search
   myPrs.onChange = (state) => broadcast({ t: 'myPrsState', state });
   // demo mode reaches no network, and a scheduled job would
   if (!isDemo(cfg)) jobs.startClock();
@@ -421,8 +421,13 @@ export async function runDaemon(): Promise<void> {
         break;
       }
       case 'reviewDiff':
-        void reviewer
-          .diff(cmd.id, cmd.expand, cmd.against)
+        // a PR in a repo you have not got is cloned first, as reviewing it does
+        void (async () => {
+          const r = store.getReview(cmd.id);
+          if (r && !r.repo && !isDemo(cfg)) await importAndReport(r.repository);
+          return reviewer.diff(cmd.id, cmd.expand, cmd.against);
+        })()
+          .catch(() => '')
           .then((diff) => reply({ t: 'reviewDiff', id: cmd.id, diff, against: cmd.against }));
         break;
       case 'codeSearch': {
@@ -673,7 +678,7 @@ export async function runDaemon(): Promise<void> {
    * cloned and added first, since reviewing it is asking for it.
    */
   /**
-   * `r` in :prs: review the PR locally, then send what the review found to
+   * `r` in :pulls: review the PR locally, then send what the review found to
    * whoever wrote it — the colinear task that opened it, or the Claude Code /
    * Codex session behind it. Answers at once; the review and the hand-off run
    * on, and say how they went in toasts and the review's activity.
@@ -683,11 +688,11 @@ export async function runDaemon(): Promise<void> {
   async function reviewToAgent(a: Extract<PrAction, { kind: 'reviewToAgent' }>): Promise<string> {
     const label = `${a.repository}#${a.number}`;
     const same = (p: { repository: string; number: number }) => p.repository.toLowerCase() === a.repository.toLowerCase() && p.number === a.number;
-    // from :prs the PR is in its list; from :reviews it may not be, and its
+    // from :pulls the PR is in its list; from :reviews it may not be, and its
     // review record says enough to find the author by
     const pr = myPrs.get().prs.find(same);
     const held = store.listReviews().find(same);
-    if (!pr && !held) throw new Error(`${label} is in neither :prs nor :reviews — u reads it again`);
+    if (!pr && !held) throw new Error(`${label} is in neither :pulls nor :reviews — u reads it again`);
     const ref = pr ?? { repository: held!.repository, number: held!.number, url: held!.url, headRefName: held!.headRefName };
     const task = a.session ? undefined : taskForPr(ref);
     let session: PrSession | undefined;
@@ -711,7 +716,7 @@ export async function runDaemon(): Promise<void> {
     if (plan === 'sent') throw new Error(`${label}: this review already went to ${review.handoff?.to ?? 'its author'}, and nothing has been pushed since`);
     const reuse = plan === 'send';
     const toast = (text: string, kind: 'ok' | 'err' | 'info') => broadcast({ t: 'toast', text, kind });
-    // where the hand-off stands, on the review record: :prs draws it from there
+    // where the hand-off stands, on the review record: :pulls draws it from there
     const handoff = (state: ReviewHandoff['state'], count?: number) =>
       store.updateReview(review.id, { handoff: { to, state, at: Date.now(), count, sha: store.getReview(review.id)?.reviewedSha } });
     handoff(reuse ? 'sending' : 'reviewing');

@@ -1,5 +1,5 @@
 /**
- * A list of PRs drawn with their stacks, the way :reviews and :prs both do:
+ * A list of PRs drawn with their stacks, the way :reviews and :pulls both do:
  * a PR on its own is one line; a stack is a header line naming it, then its
  * PRs bottom first, each joined to the one it is built on (`└ `, a level
  * deeper per PR). Folded, the header stands for the whole stack.

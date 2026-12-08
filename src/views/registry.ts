@@ -162,8 +162,8 @@ const builtinViews: ViewDef[] = [
     keys: configKeys,
   },
   {
-    name: 'prs',
-    aliases: ['mine', 'my', 'pulls'],
+    name: 'pulls',
+    aliases: ['prs', 'mine', 'my'],
     describe: 'your open PRs: status, review feedback and where it stands, the task that opened each',
     Component: PrsView,
     keys: prsKeys,

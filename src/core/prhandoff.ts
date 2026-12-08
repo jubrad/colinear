@@ -4,7 +4,7 @@ import type { PrSession } from './prsessions.js';
 import type { Config, Review, ReviewFinding } from './types.js';
 
 /**
- * `r` in :prs: review one of your PRs locally, then hand what the review
+ * `r` in :pulls: review one of your PRs locally, then hand what the review
  * found to the agent that wrote the PR — the Claude Code or Codex session
  * behind it, resumed headless in the directory it ran in, so the findings
  * arrive in the conversation that already knows why the code is the way it
@@ -21,7 +21,7 @@ export function authorSession(sessions: PrSession[] | undefined): PrSession | un
   return authorSessions(sessions)[0];
 }
 
-/** Every session a PR's review could go to, the default first — what `e` in :prs walks. */
+/** Every session a PR's review could go to, the default first — what `e` in :pulls walks. */
 export function authorSessions(sessions: PrSession[] | undefined): PrSession[] {
   // Not by label: `r` resumes the author's own session under the PR's name
   // (`owner/repo#123`), the same shape a review's label has, and filtering on
@@ -80,7 +80,7 @@ export async function sendToSession(cfg: Config, session: PrSession, review: Rev
     cwd: session.cwd,
     resume: session.id,
     permissions: { mode: cfg.agentPermissionMode, deny: cfg.denyTools },
-    agent: { kind: 'work', label: `${review.repository}#${review.number}`, origin: 'you pressed r in :prs: the review, back to its author' },
+    agent: { kind: 'work', label: `${review.repository}#${review.number}`, origin: 'you pressed r in :pulls: the review, back to its author' },
     callbacks: {
       onActivity: () => {},
       onSessionId: () => {},

@@ -13,7 +13,7 @@ import { App } from '../app.js';
 /**
  * The key menus beyond `r` (ui/KeyMenu), rendered for real: :reviews' `p`
  * (post) and `v` (what the list shows — reachable on an empty list, which the
- * old single keys were not), :prs' `m` (ship), and the global finder behind
+ * old single keys were not), :pulls' `m` (ship), and the global finder behind
  * `space space`.
  */
 
@@ -23,7 +23,9 @@ const check = (name: string, ok: boolean, detail = '') => {
 };
 const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));
 
-function harness(view: () => ReturnType<typeof createElement>, dispatcher: object = {}) {
+/** what reached the daemon, and where the view navigated, in order */
+const calls: string[] = [];
+function harness(view: () => ReturnType<typeof createElement>, dispatcher: object = {}, uiStart: Record<string, unknown> = {}) {
   const out = Object.assign(new PassThrough(), { columns: 160, rows: 40, isTTY: true });
   let frame = '';
   out.on('data', (d: Buffer) => {
@@ -33,13 +35,20 @@ function harness(view: () => ReturnType<typeof createElement>, dispatcher: objec
   const stdin = Object.assign(new PassThrough(), { isTTY: true, setRawMode: () => {}, ref: () => {}, unref: () => {} });
   const toasts: string[] = [];
   function Host() {
-    const [ui, setUi] = useState<Record<string, unknown>>({});
+    const [ui, setUi] = useState<Record<string, unknown>>(uiStart);
     const ctx = {
       cfg: { repos: [], hideStaleDays: { board: 21, tasks: 21, reviews: 21 } },
       teams: [], size: { columns: 160, rows: 40 }, now: Date.now(), cmdOpen: false, fullScreen: false, setFullScreen() {},
       ui, setUi: (p: Record<string, unknown>) => setUi((u) => ({ ...u, ...p })),
-      setCapture() {}, setEscHandler() {}, toast: (t: string) => toasts.push(t), navigate() {}, back() {}, quit() {},
-      dispatcher: new Proxy(dispatcher, { get: (t: Record<string, unknown>, k: string) => t[k] ?? (() => {}) }),
+      setCapture() {}, setEscHandler() {}, toast: (t: string) => toasts.push(t), navigate: (...a: unknown[]) => calls.push(`navigate ${JSON.stringify(a)}`), back() {}, quit() {},
+      dispatcher: new Proxy(dispatcher, {
+        get: (t: Record<string, unknown>, k: string) =>
+          t[k] ??
+          ((...args: unknown[]) => {
+            calls.push(`${k} ${JSON.stringify(args)}`);
+            return k === 'prAction' ? Promise.resolve({ ok: true, text: 'ok' }) : undefined;
+          }),
+      }),
     } as unknown as AppCtx;
     return createElement(AppContext.Provider, { value: ctx }, view());
   }
@@ -76,7 +85,29 @@ const base = { activity: [], chat: [], costUsd: 0, tokens: { input: 0, output: 0
   store.deleteReview('o/r#1');
 }
 
-// :prs — m
+// :reviews — your own PRs out with v o, and diff:<id> opens one even while it is filtered out
+{
+  calls.length = 0;
+  store.upsertReview({ ...base, id: 'o/r#3', number: 3, title: 'THEIRS pr', status: 'pending', findings: [] } as never);
+  store.upsertReview({ ...base, id: 'o/r#4', number: 4, title: 'MINE pr', status: 'pending', findings: [], mine: true } as never);
+  const h = harness(() => createElement(ReviewsView, {}));
+  await wait(800);
+  check('both are listed to start', /THEIRS pr/.test(h.plain()) && /MINE pr/.test(h.plain()));
+  h.stdin.write('v');
+  await wait();
+  h.stdin.write('o');
+  await wait();
+  check('v o leaves your own PRs out', /THEIRS pr/.test(h.plain()) && !/MINE pr/.test(h.plain()) && /without your own PRs/.test(h.plain()), h.plain().slice(0, 600));
+  h.app.unmount();
+  const d = harness(() => createElement(ReviewsView, { param: 'diff:o/r#4' }), {}, { reviewsHideOwn: true });
+  await wait(800);
+  check('diff:<id> opens that PR in the annotated diff, filtered out or not', calls.some((c) => c.startsWith('reviewDiff') && c.includes('o/r#4')) && /o\/r#4/.test(d.plain()), calls.join(' | '));
+  d.app.unmount();
+  store.deleteReview('o/r#3');
+  store.deleteReview('o/r#4');
+}
+
+// :pulls — m
 {
   const pr: MyPr = { id: 'o/app#12', repository: 'o/app', number: 12, url: 'u12', title: 'SHIP-ME', isDraft: false, updatedAt: now, headRefName: 'f', baseRefName: 'main', reviewDecision: 'APPROVED', ci: 'SUCCESS', verdicts: [], threads: [] };
   const state = { prs: [pr], at: Date.now(), loading: false };
@@ -93,6 +124,11 @@ const base = { activity: [], chat: [], costUsd: 0, tokens: { input: 0, output: 0
   h.stdin.write('m');
   await wait();
   check('m m asks before merging', /merge o\/app#12\?/.test(h.plain()));
+  h.stdin.write('n');
+  await wait();
+  h.stdin.write('\r');
+  await wait();
+  check("enter opens its code in :reviews' diff", calls.some((c) => c === 'navigate ["reviews","diff:o/app#12"]'), calls.join(' | '));
   h.app.unmount();
 }
 
@@ -105,7 +141,7 @@ const base = { activity: [], chat: [], costUsd: 0, tokens: { input: 0, output: 0
     sessions: [{ runtime: 'claude', id: '1a2b3c4d-0000-4000-8000-000000000000', cwd: '/w/app', title: 'fix the flaky test', updatedAt: 0, bytes: 0, interactive: true }],
   });
   check('the finder holds tasks, reviews, PRs and sessions', items.map((i) => i.kind).join() === 'task,review,pr,session');
-  check('each opens in its own view', items.map((i) => `${i.view}:${i.param}`).join() === 'task:APP-12,reviews:o/r#7,prs:o/app#13,sessions:1a2b3c4d-0000-4000-8000-000000000000');
+  check('each opens in its own view', items.map((i) => `${i.view}:${i.param}`).join() === 'task:APP-12,reviews:o/r#7,pulls:o/app#13,sessions:1a2b3c4d-0000-4000-8000-000000000000');
   let picked: FindItem | undefined;
   const h = harness(() => createElement(FindPicker, { items, width: 120, listRows: 8, onPick: (i: FindItem) => (picked = i), onCancel() {} }));
   await wait(400);

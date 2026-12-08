@@ -5,7 +5,7 @@ import { addressText, feedbackTally, MyPrs, overlay, mergeWhenReady, mergeWhenRe
 import type { Task } from './types.js';
 
 /**
- * :prs says where each piece of review feedback stands, ties a PR to the
+ * :pulls says where each piece of review feedback stands, ties a PR to the
  * task that opened it, and hands the open feedback to that task's agent.
  * The states are what a typecheck cannot see, so they are pinned here.
  */

@@ -83,10 +83,10 @@ export interface DispatcherApi {
   codeSearch(id: string, mode: SearchMode, query: string): Promise<CodeSearchResult>;
   /** every Claude Code and Codex conversation on the daemon's disk — :sessions */
   diskSessions(): Promise<DiskSession[]>;
-  /** :prs — your open PRs; `refresh` reads GitHub again */
+  /** :pulls — your open PRs; `refresh` reads GitHub again */
   /** the held list now; `refresh` starts a read behind it, `first` (PR ids) read before the rest */
   myPrs(refresh: boolean, first?: string[]): Promise<MyPrsState>;
-  /** every step of a :prs read as it lands; returns an unsubscribe */
+  /** every step of a :pulls read as it lands; returns an unsubscribe */
   onMyPrs(fn: (state: MyPrsState) => void): () => void;
   /** an action on one of your PRs: what happened, in a line */
   prAction(action: PrAction): Promise<{ ok: boolean; text: string }>;
@@ -318,7 +318,7 @@ export async function connectToDaemon(): Promise<Connection> {
   let nextSearch = 1;
   /** :sessions lists in flight, by request id */
   const sessionLists = new Map<number, (list: DiskSession[]) => void>();
-  /** :prs requests in flight */
+  /** :pulls requests in flight */
   const prLists = new Map<number, (state: MyPrsState) => void>();
   const prActions = new Map<number, (r: { ok: boolean; text: string }) => void>();
   /** @ chat history lists in flight */

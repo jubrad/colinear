@@ -5,7 +5,7 @@ import { Popup, popupPlacement } from './Popup.js';
 
 /**
  * A key that opens a menu of keys, the way Helix's space mode works: `r` in
- * :reviews or :prs shows what can follow it — `l` review here and send it to
+ * :reviews or :pulls shows what can follow it — `l` review here and send it to
  * the agent that wrote the PR, `r` review to post, `h` the history — and the
  * next key picks one. Views were running out of single letters, and a verb
  * with three ways to do it read better as one key and a short list than as

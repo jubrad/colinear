@@ -90,7 +90,8 @@ src/core/
                      which the review-requested search can never return
   reviewer.ts        assisted review: worktree on the PR head, one session that writes
                      .colinear-review.md, chat turns that resume it, doc watch, and the
-                     deterministic post/approve/request-changes path. The prompt carries
+                     deterministic post/approve/request-changes path; prepare() checks a PR out to
+                     read with no session, so a diff never waits on one. The prompt carries
                      other reviewers' comments (fetchOthers) and asks for one overview per
                      changed file (FILE_NOTES_GUIDE)
   reviewrounds.ts    which pass this is when a review is one of several on the same change, and
@@ -103,7 +104,7 @@ src/core/
   taskreview.ts      the review loop around a task's work: actionable findings, the hand-back
                      text, and sweepTaskReviews — after-push reviews of a task's PR, driven by
                      the review poll. The before-push cycle lives in Dispatcher.reviewBeforePublishing
-  myprs.ts           :prs, the daemon half: one paged GraphQL search for every open PR you
+  myprs.ts           :pulls, the daemon half: one paged GraphQL search for every open PR you
                      authored (CI, verdicts, review threads, auto-merge and queue state),
                      threadState (open / answered / outdated / resolved), taskForPr, and the
                      deterministic actions — reply, mark ready, merge, mergeWhenReady (no method
@@ -113,7 +114,7 @@ src/core/
   prsessions.ts      which Claude Code / Codex sessions are behind a PR: reads whole transcripts
                      (async, re-read only on mtime/size change) for pr-link records, branches and
                      PR URLs; ties ranked named (PR body) > linked > branch > mentions
-  prhandoff.ts       :prs `r`: picks the author session (never a mention, never colinear's own
+  prhandoff.ts       :pulls `r`: picks the author session (never a mention, never colinear's own
                      review) and resumes it headless in its cwd with the review's findings
   prs.ts             gh pr list per repo w/ tasks; matching: pinnedPr > branch match > identifier in
                      head/title, ranked OPEN > MERGED > CLOSED; stack chaining by baseRef; status
@@ -241,7 +242,7 @@ src/ui/              presentation primitives: Table (generic sortable), CommandB
                      height), TextArea, AnnotatedDiff.tsx (the review/task diff with its margin,
                      file overviews and comment counts), held.ts (useHeldIndex/useHeldPos: a
                      cursor that stays on its item as a list re-sorts), stacks.ts (PR stacks as
-                     header + member lines, shared by :reviews and :prs), KeyMenu.tsx (a prefix key's
+                     header + member lines, shared by :reviews and :pulls), KeyMenu.tsx (a prefix key's
                      menu of keys, Helix-style: space, r, p, m, v, s, /), FindPicker.tsx (`space space`:
                      everything colinear holds, narrowed as you type), PromptInput.tsx, HandoffHistory.tsx (every round a
                      review went to a PR's author, and the answer), SortBar, AskPopup (`@`),

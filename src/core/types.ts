@@ -99,6 +99,8 @@ export interface UiState {
   reviewsSort?: string;
   reviewsSortDesc?: boolean;
   reviewsScope?: 'all' | 'mine';
+  /** :reviews leaves out the PRs you opened (`v o`) — they have :pulls */
+  reviewsHideOwn?: boolean;
   /** :reviews: requests (unset), the PRs your colinear tasks opened, or both — `t` cycles */
   reviewsView?: 'tasks' | 'all';
   /** the first version of `reviewsView`, read so a saved choice survives the upgrade */
@@ -417,7 +419,7 @@ export interface ProjectPlan {
 }
 
 /**
- * A review on its way to the PR's author, for :prs to draw:
+ * A review on its way to the PR's author, for :pulls to draw:
  * `reviewing` until the review ends (including cloning the repo first),
  * `sending` while a resumed session works through the findings, then `sent`
  * (a task was handed them, or the session answered), `nothing` (the review
@@ -438,7 +440,7 @@ export interface ReviewHandoff {
  * One round of a review going back to the agent that wrote the PR: what was
  * sent, to whom, at which head, and what came back. Kept as a list on the
  * review, so the whole back-and-forth — review, reply, push, review again —
- * can be read in order (`r h` in :reviews and :prs).
+ * can be read in order (`r h` in :reviews and :pulls).
  */
 export interface ReviewHandoffRound {
   at: number;
@@ -573,6 +575,8 @@ export interface Review {
   requestedAt?: string;
   /** GitHub's overall verdict on the PR: APPROVED · CHANGES_REQUESTED · REVIEW_REQUIRED */
   reviewDecision?: string;
+  /** you opened it — `v o` in :reviews hides these */
+  mine?: true;
   /** merge when ready is on: GitHub merges it once its requirements are met */
   autoMerge?: boolean;
   /** waiting in the base branch's merge queue */
@@ -655,7 +659,7 @@ export interface Review {
   autoRounds?: number;
   /** the reviewed commit whose findings went back to the task — handed once per review */
   handedSha?: string;
-  /** `r` in :prs: this review's findings are bound for the agent that wrote the PR — where that stands */
+  /** `r` in :pulls: this review's findings are bound for the agent that wrote the PR — where that stands */
   handoff?: ReviewHandoff;
   /** every round sent to the PR's author, oldest first (the last few) */
   handoffs?: ReviewHandoffRound[];
