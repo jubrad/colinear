@@ -678,6 +678,8 @@ export async function runDaemon(): Promise<void> {
    * Codex session behind it. Answers at once; the review and the hand-off run
    * on, and say how they went in toasts and the review's activity.
    */
+  /** the hand-off each author session is busy with, so the next waits its turn */
+  const sessionTurns = new Map<string, Promise<{ ok: boolean; text: string }>>();
   async function reviewToAgent(a: Extract<PrAction, { kind: 'reviewToAgent' }>): Promise<string> {
     const label = `${a.repository}#${a.number}`;
     const same = (p: { repository: string; number: number }) => p.repository.toLowerCase() === a.repository.toLowerCase() && p.number === a.number;
@@ -755,7 +757,17 @@ export async function runDaemon(): Promise<void> {
       handoff('sending', findings.length);
       store.addReviewActivity(review.id, `${what} sent to ${to}, resumed in ${session!.cwd}`);
       toast(`${label}: ${what} sent to ${to} — it is working on them (:agents)`, 'info');
-      const r = await sendToSession(cfg, session!, done, text).catch((err: unknown) => ({ ok: false, text: String((err as Error)?.message ?? err) }));
+      // one conversation, one writer: hand-offs to the same session take turns.
+      // Three PRs by one author used to resume its session three times at once
+      const key = `${session!.runtime}:${session!.id}`;
+      const ahead = sessionTurns.get(key);
+      if (ahead) store.addReviewActivity(review.id, `waiting for ${to} to finish another PR's review first`);
+      const turn = (ahead ?? Promise.resolve()).then(() =>
+        sendToSession(cfg, session!, done, text).catch((err: unknown) => ({ ok: false, text: String((err as Error)?.message ?? err) })),
+      );
+      sessionTurns.set(key, turn);
+      const r = await turn;
+      if (sessionTurns.get(key) === turn) sessionTurns.delete(key);
       handoff(r.ok ? 'sent' : 'failed', findings.length);
       record({ state: r.ok ? 'sent' : 'failed', reply: r.text.slice(0, HANDOFF_REPLY) });
       store.addReviewActivity(review.id, r.ok ? `${to} answered: ${r.text.replace(/\s+/g, ' ').slice(0, 300)}` : `${to} failed: ${r.text}`);

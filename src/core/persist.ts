@@ -39,6 +39,28 @@ function serialize(): string {
   return JSON.stringify(state, null, 2);
 }
 
+/**
+ * A hand-off to a PR's author that was still under way when the daemon
+ * stopped. The session it was waiting on died with the daemon, so nothing
+ * will ever record how it went, and left as it was the PR showed its review
+ * "with the agent" for good. It comes back as failed: said in the review's
+ * history, and sendable again (handoffPlan treats failed as unsent).
+ */
+export function interruptedHandoff(r: Pick<Review, 'handoff' | 'handoffs'>): Pick<Review, 'handoff' | 'handoffs'> | Record<string, never> {
+  const live = (state?: string) => state === 'reviewing' || state === 'sending';
+  if (!live(r.handoff?.state) && !r.handoffs?.some((x) => live(x.state))) return {};
+  return {
+    ...(r.handoff && live(r.handoff.state) ? { handoff: { ...r.handoff, state: 'failed' as const } } : {}),
+    ...(r.handoffs
+      ? {
+          handoffs: r.handoffs.map((x) =>
+            live(x.state) ? { ...x, state: 'failed' as const, reply: x.reply ?? 'colinear restarted while this was with the agent, so its answer was not recorded. Its session has whatever it did (s resumes it).' } : x,
+          ),
+        }
+      : {}),
+  };
+}
+
 /** Load persisted state; anything that was mid-flight comes back as `interrupted`. */
 export function loadState(cfg: Config): void {
   let raw: string;
@@ -72,7 +94,9 @@ export function loadState(cfg: Config): void {
             : 'pending'
           : // 'posted' was colinear's word before GitHub's own (COMMENTED) won
             ((r.status as string) === 'posted' ? 'commented' : r.status);
-      store.upsertReview({ ...r, status, question: undefined });
+      const cut = interruptedHandoff(r);
+      store.upsertReview({ ...r, status, question: undefined, ...cut });
+      if (cut.handoff) store.addReviewActivity(r.id, `colinear restarted while this was with ${r.handoff?.to ?? 'its author'} — its answer was not recorded; r l can send it again`);
     }
     for (const plan of data.plans ?? []) {
       // a plan session mid-chat comes back idle; the draft and its parse survive

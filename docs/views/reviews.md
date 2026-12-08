@@ -142,7 +142,7 @@ a line with only an annotation, which is untinted. `n`/`N` walk between them, an
 on the first one rather than on a file header.
 
 At the top of the margin sits **the file's overview**, in a small box: a sentence or two on what
-the change does in the file the cursor is in. It's sticky, so it stays put however far down the
+the change does in the file the cursor is in, shown in full (only one taller than half the margin is cut). It's sticky, so it stays put however far down the
 file you scroll, and it follows you when you move to another file. Findings anchored on the rows
 it covers start just beneath it and name their line (`↑2`). The reviewer writes one per changed
 file, skipping generated files, lockfiles and files that only bump versions such as
@@ -684,5 +684,5 @@ they went to, then what colinear sent and what the agent answered. You can follo
 push and review again without opening the author's transcript, where those turns are mixed in with
 everything else the session did. `s` resumes that session to pick it up yourself. When a colinear
 task opened the PR, its agent answers in the task's own activity, and `enter` opens the task. The
-last twenty rounds are kept on the review, each answer up to 8,000 characters. The same history
+last twenty rounds are kept on the review, each answer up to 8,000 characters. Hand-offs to one session take turns, so three PRs by the same author don't resume it three times at once. One that was under way when colinear restarted comes back as failed, since the agent's answer was lost with the daemon, and `r l` can send it again. The same history
 opens from [:prs](prs.md) with `r h`.
