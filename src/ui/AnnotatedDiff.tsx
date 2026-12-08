@@ -492,13 +492,14 @@ export function AnnotatedDiff(props: {
   /**
    * The overview of the file the cursor is in, wrapped for the box it sits in
    * at the top of the margin: the pane's inner width less the box's own
-   * border. Brief by design, so capped — and capped harder on a short pane,
-   * where every row it takes is a row of findings it pushes down.
+   * border. Shown whole: it is the one note about the file, and a cap of four
+   * lines cut off the end of most of them mid-sentence. Only one longer than
+   * half the margin is cut, so the findings keep room beneath it.
    */
   const overview = useMemo(() => {
     const text = current ? fileNotes.get(current.file) : undefined;
     if (!text) return [];
-    const cap = Math.min(4, Math.floor(visibleRows / 4));
+    const cap = Math.floor(visibleRows / 2);
     if (cap < 1) return [];
     const wrapped = wrapText(text, Math.max(4, noteWidth - 8));
     if (wrapped.length <= cap) return wrapped;

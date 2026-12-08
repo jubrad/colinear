@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { authorSession, authorSessions, handoffPlan } from './prhandoff.js';
+import { interruptedHandoff } from './persist.js';
 import { PrSessionIndex, repoFromUrl, sessionIdsInBody } from './prsessions.js';
 
 /**
@@ -94,6 +95,16 @@ check('a main-branch PR is not matched by branch', !(await index.sessionsFor({ r
   check('a review sent at an older head, then redone, can go again', handoffPlan({ status: 'ready', headSha: 'h2', reviewedSha: 'h2', handoff: { to: 'x', state: 'sent', at: 1, sha: 'h1' } }) === 'send');
   check('a failed hand-off can be sent again', handoffPlan({ ...ready, handoff: { to: 'x', state: 'failed', at: 1, sha: 'h1' } }) === 'send');
   check('no review, or one not finished, is reviewed first', handoffPlan(undefined) === 'review' && handoffPlan({ status: 'pending' }) === 'review' && handoffPlan({ status: 'error' }) === 'review');
+}
+
+// a hand-off under way when the daemon stopped: its session died with it, so it comes back failed — and sendable
+{
+  const r = { handoff: { to: 'claude x', state: 'sending' as const, at: 1, count: 2, sha: 'h1' }, handoffs: [{ at: 1, to: 'claude x', count: 2, sent: 's', state: 'sending' as const }] };
+  const cut = interruptedHandoff(r);
+  check('an interrupted hand-off comes back failed', cut.handoff?.state === 'failed' && cut.handoffs?.[0].state === 'failed');
+  check('its round says why there is no answer', /colinear restarted/.test(cut.handoffs?.[0].reply ?? ''));
+  check('and it can be sent again', handoffPlan({ status: 'ready', headSha: 'h1', reviewedSha: 'h1', handoff: cut.handoff }) === 'send');
+  check('a finished hand-off is left alone', Object.keys(interruptedHandoff({ handoff: { to: 'x', state: 'sent', at: 1 } })).length === 0);
 }
 
 if (failures.length) {
