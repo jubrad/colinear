@@ -929,7 +929,45 @@ export class Reviewer {
    * `expand` widens files — a changed one to the whole file, one the PR does
    * not touch opened as context (see codesearch.ts).
    */
+  /** checkouts being cut for reading, so two asks for one PR share the work */
+  private preparing = new Map<string, Promise<void>>();
+
+  /**
+   * A checkout of the PR's head to read, with no agent: what opening a PR's
+   * diff needs before anyone has pre-reviewed it — `enter` in :pulls, or on a
+   * request nobody has run `r r` on. It used to come only from a review
+   * session, so the diff of an unreviewed PR was empty.
+   */
+  prepare(id: string): Promise<void> {
+    const running = this.preparing.get(id);
+    if (running) return running;
+    const job = (async () => {
+      const review = store.getReview(id);
+      if (!review?.repo || (review.worktree && existsSync(review.worktree))) return;
+      store.addReviewActivity(id, `checking out ${review.repository}#${review.number} to read — no agent runs`);
+      const details = await fetchPrDetails(review);
+      store.updateReview(id, {
+        headRefName: details.headRefName,
+        baseRefName: details.baseRefName,
+        additions: details.additions,
+        deletions: details.deletions,
+        changedFiles: details.changedFiles,
+      });
+      const worktree = await this.checkout(review, id, details.headRefName, details.baseRefName);
+      store.updateReview(id, { worktree });
+    })()
+      .catch((err: unknown) => {
+        store.addReviewActivity(id, `could not check it out: ${String((err as Error)?.message ?? err).slice(0, 160)}`);
+      })
+      .finally(() => this.preparing.delete(id));
+    this.preparing.set(id, job);
+    return job;
+  }
+
   async diff(id: string, expand: string[] = [], against: DiffAgainst = 'base'): Promise<string> {
+    // nothing checked out yet: cut it now, rather than answer with an empty diff
+    const asked = store.getReview(id);
+    if (asked && !isDemo(this.cfg) && (!asked.worktree || !existsSync(asked.worktree))) await this.prepare(id);
     const review = store.getReview(id);
     // opening the diff is when others' comments are read: refreshed alongside, never waited on
     if (review && against === 'base') void this.refreshOthers(id);

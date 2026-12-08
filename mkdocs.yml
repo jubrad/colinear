@@ -90,7 +90,7 @@ nav:
       - ':task': docs/views/task.md
       - ':diff': docs/views/diff.md
       - ':reviews': docs/views/reviews.md
-      - ':prs': docs/views/prs.md
+      - ':pulls': docs/views/pulls.md
       - ':todo': docs/views/todo.md
       - ':jobs': docs/views/jobs.md
       - ':projects': docs/views/projects.md

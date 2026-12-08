@@ -1,6 +1,6 @@
-# `:prs` — your open PRs, and the feedback on them
+# `:pulls` — your open PRs, and the feedback on them
 
-Aliases: `mine`, `my`, `pulls`. No argument. Every PR you have open, in any repo your `gh` auth can
+Aliases: `prs` (its old name), `mine`, `my`. An argument opens it on that PR (`:pulls owner/repo#123`). Every PR you have open, in any repo your `gh` auth can
 see, newest activity first. Each row shows:
 
 - the PR;
@@ -62,7 +62,7 @@ colinear finds that session by reading the transcripts under `~/.claude/projects
 
 colinear's own review sessions are never picked. A review session is one a review recorded, one running as a review, or one that ran in a `review-<n>` checkout. It's never judged by its name: `r l` resumes the author's session under the PR's own name, and that session stays the author. The preview names the session `r l` would use, and
 `e` steps through the others when there are several. Reading the transcripts makes the daemon's first
-`:prs` read take a few seconds longer. After that only changed transcripts are read again.
+`:pulls` read take a few seconds longer. After that only changed transcripts are read again.
 
 **On the PR itself.** Each of these is a `gh` call you confirm; no agent does them:
 
@@ -71,6 +71,7 @@ colinear's own review sessions are never picked. A review session is one a revie
 | `c` | reply to the selected thread, as you: write it, `ctrl-d` posts it under the thread |
 | `m` | the **ship menu**: `m r` mark it ready for review · `m m` merge it now, with the first method the repo allows (squash, then merge commit, then rebase), saying if it isn't approved or CI isn't green · `m w` merge when ready (below), or turn it off. Each asks first |
 | `m w` | **merge when ready**: GitHub merges it once it's approved and green, or adds it to the merge queue where the base branch has one. With a queue, no method is passed, since the queue sets its own. Without one, it uses the method `!` would. It asks first, `w` again turns it off, and a PR already in the queue is left to GitHub. The decision column reads `auto` or `queued` while it's on. The same key does the same in [:reviews](reviews.md) |
+| `enter` | **read its code**: opens the PR in [:reviews](reviews.md)' annotated diff, adding it to the list if it isn't there. If nothing has checked it out yet, colinear checks it out to read; no agent runs. From there every reading key works (`/`, `*`, comments), and `esc` comes back |
 | `o` | open it on GitHub · `t` the task |
 | `z` | fold or open the PR stack the cursor is in; `enter` on a stack's header does the same. A PR whose base branch is another of your open PRs, in the same repo, is drawn under it as a [stack](reviews.md), bottom first, each PR's number stepped in a level deeper behind a `└` while the other columns stay put, at the bottom PR's place in the list. Folded, the header says how many have open feedback, failing CI or approval |
 
@@ -84,12 +85,12 @@ colinear's own review sessions are never picked. A review session is one a revie
 | `h` | show PRs quiet past [`hideStaleDays`](../configuration.md) (the `reviews` value) |
 | `u` | read your PRs again, the ones on screen first |
 
-The list is read from GitHub only while `:prs` is open: when it opens, every two minutes while it
+The list is read from GitHub only while `:pulls` is open: when it opens, every two minutes while it
 stays open, and on `u`. Ninety open PRs cost dozens of GitHub API points a read, too much to spend
 every minute for a view nobody is looking at.
 
 **It opens on the last read, at once.** The daemon keeps the list it last read, on disk
-(`myprs.json` in the state directory), so `:prs` shows it immediately, even after a restart. The
+(`myprs.json` in the state directory), so `:pulls` shows it immediately, even after a restart. The
 header says how old it is (`read 12m ago`), and while a new read runs it says so in yellow, with how
 far it has got. A whole read is a search of several pages, a few seconds each. So the read starts
 with **the PRs on your screen**: one direct query, a second or two, which also drops any that merged

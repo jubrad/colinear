@@ -174,6 +174,8 @@ export function ReviewsView(props: { param?: string }) {
   // `reviewsTasks` was the first spelling of this, kept so a saved choice holds
   const view: 'requests' | 'tasks' | 'all' = ctx.ui.reviewsView ?? (ctx.ui.reviewsTasks ? 'tasks' : 'requests');
   const tasksView = view === 'tasks';
+  /** `v o`: the PRs you opened are left out — :pulls has them. Not in the tasks list, which is all yours by definition */
+  const hideOwn = Boolean(ctx.ui.reviewsHideOwn) && !tasksView;
   /** the reviews this view is about: requests, or your tasks' PRs — never both */
   const inView = useMemo(() => (view === 'all' ? reviews : reviews.filter((r) => Boolean(r.task) === tasksView)), [reviews, view, tasksView]);
   /** a column header with the sort arrow, when this column is the sort */
@@ -194,6 +196,7 @@ export function ReviewsView(props: { param?: string }) {
       if (!showHidden && reviewIsStale(r, ctx.cfg.hideStaleDays.reviews, staleNow)) return false;
       // your own work involves you by definition; `m` narrows requests
       if (mine && !r.task && !involvesMe(r)) return false;
+      if (hideOwn && r.mine) return false;
       if (!terms.length) return true;
       const hay = `${r.repository} ${r.number} ${r.title} ${r.author} ${r.status} ${r.task ?? ''}`.toLowerCase();
       return terms.every((t) => hay.includes(t));
@@ -244,7 +247,7 @@ export function ReviewsView(props: { param?: string }) {
     const sorted = [...matched].sort(compare);
     // a PR stack is drawn together, bottom first, under its bottom PR's place
     return stackOrder(desc ? sorted.reverse() : sorted);
-  }, [inView, query, sort, desc, showHidden, mine, staleNow, ctx.cfg.hideStaleDays.reviews]);
+  }, [inView, query, sort, desc, showHidden, mine, hideOwn, staleNow, ctx.cfg.hideStaleDays.reviews]);
   /** the PRs shown, in drawing order — what the counts count */
   const prs = stacks.order;
   /** stacks folded to their header line (`z`, or enter on the header) */
@@ -379,6 +382,31 @@ export function ReviewsView(props: { param?: string }) {
   // how we land back where we were after $EDITOR or an attached session
   useEffect(() => {
     if (!props.param || applied.current === props.param) return;
+    // `diff:<id>` — enter in :pulls: straight into that PR's diff, adding it
+    // to the list first if it is not there. Opened on the review itself, not
+    // its row, so a filter that hides it (your own PRs, with v o) cannot stop it
+    if (props.param.startsWith('diff:')) {
+      const target = props.param.slice(5);
+      const held = reviews.find((r) => r.id.toLowerCase() === target.toLowerCase());
+      if (!held) {
+        if (handled.current === props.param) return;
+        handled.current = props.param;
+        if (parsePrSpec(target)) ctx.dispatcher.adoptReview(target);
+        else ctx.toast(`${target}: not a pull request — try owner/repo#123`, 'err');
+        return;
+      }
+      applied.current = props.param;
+      const idx = rows.findIndex((l) => l.kind === 'pr' && l.review.id === held.id);
+      if (idx !== -1) setCursor(idx);
+      setReadId(held.id);
+      setStartAt(undefined);
+      setAnnotated(true);
+      setReading(true);
+      setAgainst('base');
+      // no checkout yet is fine: the daemon cuts one to read, no agent
+      if (!diffs[held.id]) ctx.dispatcher.reviewDiff(held.id, expanded[held.id]);
+      return;
+    }
     const wantsDoc = props.param.startsWith('doc:');
     const id = wantsDoc ? props.param.slice(4) : props.param;
     const idx = rows.findIndex((l) => l.kind === 'pr' && l.review.id === id);
@@ -409,7 +437,7 @@ export function ReviewsView(props: { param?: string }) {
       setAnnotated(false);
       setReading(true);
     }
-  }, [props.param, rows.length]);
+  }, [props.param, rows.length, reviews.length]);
 
   useInput(
     (input, key) => {
@@ -423,7 +451,7 @@ export function ReviewsView(props: { param?: string }) {
               .prAction({ kind: 'reviewToAgent', repository: selected!.repository, number: selected!.number })
               .then((r) => ctx.toast(r.text, r.ok ? 'info' : 'err'));
           } else if (typeof confirm === 'object') {
-            // merge when ready: a deterministic gh call, the same one :prs makes
+            // merge when ready: a deterministic gh call, the same one :pulls makes
             const pr = `${selected!.repository}#${selected!.number}`;
             ctx.toast(`${confirm.autoMerge ? 'turning on' : 'turning off'} merge when ready for ${pr}…`, 'info');
             void ctx.dispatcher
@@ -483,6 +511,16 @@ export function ReviewsView(props: { param?: string }) {
                   mine ? 'every review' : "yours: asked of you directly, added, posted, noted or reviewed by colinear — team requests you haven't touched are out",
                   'info',
                 );
+              },
+            },
+            {
+              key: 'o',
+              label: ctx.ui.reviewsHideOwn ? 'your own PRs: show them again' : 'your own PRs: leave them out (:pulls has them)',
+              disabled: tasksView ? "the tasks list is your own PRs — v t switches list" : undefined,
+              run: () => {
+                ctx.setUi({ reviewsHideOwn: ctx.ui.reviewsHideOwn ? undefined : true });
+                setCursor(0);
+                ctx.toast(ctx.ui.reviewsHideOwn ? 'your own PRs are back on the list' : 'your own PRs are left out — :pulls has them', 'info');
               },
             },
             {
@@ -597,7 +635,7 @@ export function ReviewsView(props: { param?: string }) {
         });
         return;
       }
-      // merging, as in :prs: `m m` now, `m w` when it is ready
+      // merging, as in :pulls: `m m` now, `m w` when it is ready
       if (input === 'm') {
         const when = mergeWhenReadyStep(selected);
         setMenu({
@@ -784,6 +822,7 @@ export function ReviewsView(props: { param?: string }) {
           return n ? <Text color={theme.accent} bold>· {n} new review{n === 1 ? '' : 's'} </Text> : null;
         })()}
         {!tasksView && <Text color={mine ? theme.accent : theme.dim}>· {mine ? 'yours (v m: all)' : 'all (v m: yours)'} </Text>}
+        {hideOwn && <Text color={theme.accent}>· without your own PRs (v o) </Text>}
         <Text color={view === 'requests' ? theme.dim : theme.accent}>
           ·{' '}
           {view === 'requests'
@@ -1487,7 +1526,7 @@ export const reviewsKeys: Array<[string, string]> = [
   ['r', 'review menu: r remote (pre-review, re-review once posted) · l local (to the agent that wrote it) · c custom · h history'],
   ['p', 'post menu: p comments · a approve · x request changes · n the note (each asks first)'],
   ['m', 'merge menu: m now · w when ready (each asks first)'],
-  ['v', "view menu: t requests / your tasks' PRs / both · m only yours / all · h settled + hidden"],
+  ['v', "view menu: t requests / your tasks' PRs / both · m only yours / all · o your own PRs in or out · h settled + hidden"],
   ['enter', 'diff + annotations'],
   ['d', 'the review document'],
   ['c', 'review with a model + instructions (r c)'],

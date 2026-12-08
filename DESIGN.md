@@ -383,6 +383,8 @@ only a missing `comment` drops one. A line outside the diff makes GitHub reject 
 review; nothing is posted, and the findings go back to the agent to re-anchor against the
 current head (docs/views/reviews.md, "When the anchors have gone stale").
 
+**A diff never waits for an agent.** Opening the diff of a PR nobody has pre-reviewed (`enter` in :pulls, or on a fresh request) cuts the review checkout on demand (`Reviewer.prepare`: the same fetch and checkout a review session starts with, and no session). A repo not in the config is cloned first, as reviewing it would. Before, the checkout came only from a review session, so an unreviewed PR's diff was empty.
+
 **Reading around the change is one more diff, not another view.** `x` (whole file), `/` (search)
 and `*` (call sites) all end at a line of code, and the cheapest place to show a line of code is
 the annotated diff that is already open. So the daemon widens the diff it sends rather than the
@@ -449,7 +451,7 @@ itself. Neither posts anything: findings go to the agent, never to GitHub.
 
 ### Your PRs
 
-`:prs` is the other direction: every open PR you authored, in any repo `gh` can see. `MyPrs` is a
+`:pulls` is the other direction: every open PR you authored, in any repo `gh` can see. `MyPrs` is a
 daemon-side read that runs only while the view is open, because with ninety open PRs the search
 costs dozens of GitHub points, too much to spend every minute for a closed view. That read is about
 fifteen seconds of sequential search pages, so the last one is cached on disk (`myprs.json`) and
@@ -841,7 +843,7 @@ If adding tests someday: core/ is mostly pure-ish and dependency-injectable (sto
 | debug log + diverted stderr | `~/.local/state/colinear/colinear.log` |
 | `@` chat | `~/.local/state/colinear/ask/` (its session cwd) and `ask/conversations/*.json` (every conversation) |
 | model catalog | `~/.local/state/colinear/models.json` (what each runtime reports, refreshed daily) |
-| `:prs` cache | `~/.local/state/colinear/myprs.json` (the last read of your open PRs) |
+| `:pulls` cache | `~/.local/state/colinear/myprs.json` (the last read of your open PRs) |
 | question forms in $EDITOR | `~/.local/state/colinear/answers/` |
 | coordinator and job scratch cwds | `~/.local/state/colinear/coordinator/<ISSUE>/`, `jobs/<id>/` |
 | local tracker | `~/.local/state/colinear/local.db` (the sqlite provider, unless `sqlitePath` says otherwise) |

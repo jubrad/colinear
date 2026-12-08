@@ -6,7 +6,7 @@ import { interruptedHandoff } from './persist.js';
 import { PrSessionIndex, repoFromUrl, sessionIdsInBody } from './prsessions.js';
 
 /**
- * `r` in :prs sends a review into the session that wrote the PR, so what is
+ * `r` in :pulls sends a review into the session that wrote the PR, so what is
  * pinned is which session that is: the one the PR names, then the one Claude
  * Code linked to it, then one that ran on its branch in its repo —
  * and never one that only mentions it, or colinear's own review of it. All

@@ -39,7 +39,7 @@ export function findItems(sources: { tasks: Task[]; reviews: Review[]; prs?: MyP
       value: `${short(p.repository)}#${p.number}`,
       aliases: [p.id, p.headRefName],
       detail: `yours · ${p.isDraft ? 'draft' : (p.reviewDecision ?? 'open').toLowerCase().replace('_', ' ')} · ${p.title}`,
-      view: 'prs',
+      view: 'pulls',
       param: p.id,
     });
   }

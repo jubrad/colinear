@@ -37,7 +37,7 @@
 | [`:gc`](views/gc.md) | `disk` | reclaim worktree disk and finished cards |
 | [`:chan`](views/chan.md) | `channel` `irc` | coordination channels (experimental — :chan CLO-67) |
 | [`:config`](views/config.md) | `cfg` | view & edit colinear config |
-| [`:prs`](views/prs.md) | `mine` `my` `pulls` | your open PRs: status, review feedback and where it stands, the task that opened each |
+| [`:pulls`](views/pulls.md) | `prs` `mine` `my` | your open PRs: status, review feedback and where it stands, the task that opened each |
 | [`:sessions`](views/sessions.md) | `sess` `claude` `codex` | your Claude Code and Codex conversations — enter resumes one |
 | [`:theme`](views/theme.md) | `themes` `colors` | pick a colour theme, trying each as you move |
 | [`:help`](views/help.md) | `h` | views, keys, custom view schema |
@@ -76,11 +76,11 @@ lists each menu with what it holds.
 | menu | where | holds |
 |---|---|---|
 | `space` | everywhere | finding things: `space` anything, `i` an issue, `p` a PR, `s` sessions, `v` views, `a` ask |
-| `r` | [:reviews](views/reviews.md), [:prs](views/prs.md) | reviewing: `r` remote (to post), `l` local (to the agent that wrote it), `c` custom, `h` the hand-off history |
+| `r` | [:reviews](views/reviews.md), [:pulls](views/pulls.md) | reviewing: `r` remote (to post), `l` local (to the agent that wrote it), `c` custom, `h` the hand-off history |
 | `p` | :reviews | posting: `p` comments, `a` approve, `x` request changes, `n` the note |
-| `m` | :reviews, :prs | shipping: `m` merge now, `w` merge when ready, and in :prs `r` ready for review |
-| `v` | :reviews | what the list shows: `t` which list, `m` mine or all, `h` settled and hidden |
-| `s` | [the board](views/board.md), :tasks, :agents, :family, :prs | getting into a task: `s` attach claude, `h` a shell, `d` the diff |
+| `m` | :reviews, :pulls | shipping: `m` merge now, `w` merge when ready, and in :pulls `r` ready for review |
+| `v` | :reviews | what the list shows: `t` which list, `m` mine or all, `o` your own PRs in or out, `h` settled and hidden |
+| `s` | [the board](views/board.md), :tasks, :agents, :family, :pulls | getting into a task: `s` attach claude, `h` a shell, `d` the diff |
 | `/` | the [annotated diff](views/diff.md) | reading around the change: `/` text, `*` call sites, `s` a symbol, `x` the whole file |
 
 Everything that reaches GitHub (posting, a verdict, merging) is behind a menu and asks first, so

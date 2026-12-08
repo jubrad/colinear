@@ -12,7 +12,7 @@ import type { CodeSearchResult, SearchMode } from './symbols.js';
 import type { ProjectBrief } from './newproject.js';
 import type { Config, Issue, RepoConfig, TaskEdits, UiState } from './types.js';
 
-/** What :prs asks the daemon to do to one of your PRs. Each is a deterministic gh call, or a message to the task's agent. */
+/** What :pulls asks the daemon to do to one of your PRs. Each is a deterministic gh call, or a message to the task's agent. */
 export type PrAction =
   | { kind: 'reply'; repository: string; number: number; commentId: number; body: string }
   | { kind: 'ready'; repository: string; number: number }
@@ -23,7 +23,7 @@ export type PrAction =
   /** review it locally, then hand the findings to its author: a disk session by id, or — none named — the task that opened it */
   /**
    * Send a PR's review to whoever wrote it: as it is when it is ready, current and not yet sent,
-   * else after reviewing it (handoffPlan). `r` in :prs, `f` in :reviews.
+   * else after reviewing it (handoffPlan). `r` in :pulls, `f` in :reviews.
    */
   /** colinear's pre-review of the PR, to post on GitHub — onto :reviews' list if it is not there */
   | { kind: 'review'; repository: string; number: number }
@@ -109,7 +109,7 @@ export type Command =
   | { name: 'askOpen'; id: string }
   /** every Claude Code and Codex conversation on the daemon's disk, newest first — :sessions */
   | { name: 'diskSessions'; reqId: number }
-  /** :prs — your open PRs (read again when `refresh`), and an action on one */
+  /** :pulls — your open PRs (read again when `refresh`), and an action on one */
   | { name: 'myPrs'; reqId: number; refresh: boolean; /** read these PRs before the rest — the rows on screen */ first?: string[] }
   | { name: 'prAction'; reqId: number; action: PrAction }
   /** edit, add or drop the comment anchored at a line (rewrites the document) */
@@ -164,7 +164,7 @@ export type ServerMsg =
   | { t: 'codeSearch'; id: string; reqId: number; result: CodeSearchResult }
   | { t: 'diskSessions'; reqId: number; list: DiskSession[] }
   | { t: 'myPrs'; reqId: number; state: MyPrsState }
-  /** :prs' list changed: a step of a read landed */
+  /** :pulls' list changed: a step of a read landed */
   | { t: 'myPrsState'; state: MyPrsState }
   | { t: 'prAction'; reqId: number; ok: boolean; text: string }
   /** the @ chat changed: every client draws the same conversation */
