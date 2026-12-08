@@ -2161,7 +2161,7 @@ way off where the conversation is. A block's other lines carry a <code>│</code
 a line with only an annotation, which is untinted. <code>n</code>/<code>N</code> walk between them, and the view opens
 on the first one rather than on a file header.</p>
 <p>At the top of the margin sits <strong>the file's overview</strong>, in a small box: a sentence or two on what
-the change does in the file the cursor is in. It's sticky, so it stays put however far down the
+the change does in the file the cursor is in, shown in full (only one taller than half the margin is cut). It's sticky, so it stays put however far down the
 file you scroll, and it follows you when you move to another file. Findings anchored on the rows
 it covers start just beneath it and name their line (<code>↑2</code>). The reviewer writes one per changed
 file, skipping generated files, lockfiles and files that only bump versions such as
@@ -2737,7 +2737,7 @@ they went to, then what colinear sent and what the agent answered. You can follo
 push and review again without opening the author's transcript, where those turns are mixed in with
 everything else the session did. <code>s</code> resumes that session to pick it up yourself. When a colinear
 task opened the PR, its agent answers in the task's own activity, and <code>enter</code> opens the task. The
-last twenty rounds are kept on the review, each answer up to 8,000 characters. The same history
+last twenty rounds are kept on the review, each answer up to 8,000 characters. Hand-offs to one session take turns, so three PRs by the same author don't resume it three times at once. One that was under way when colinear restarted comes back as failed, since the agent's answer was lost with the daemon, and <code>r l</code> can send it again. The same history
 opens from <a href="../prs/">:prs</a> with <code>r h</code>.</p>
 
 
