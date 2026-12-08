@@ -12,7 +12,7 @@ import { startPrPolling } from './core/prs.js';
 import { Reviewer } from './core/reviewer.js';
 import { PlanManager } from './core/projectplan.js';
 import { providerFor } from './core/provider.js';
-import type { Project, RepoConfig, ReviewHandoff, Severity } from './core/types.js';
+import type { Project, RepoConfig, ReviewHandoff, ReviewHandoffRound, Severity } from './core/types.js';
 import { importRepo } from './core/repoimport.js';
 import { actionable, sweepTaskReviews } from './core/taskreview.js';
 import { authorSessions, findingsText, handoffPlan, sendToSession, sessionTag } from './core/prhandoff.js';
@@ -67,12 +67,17 @@ function readLogTail(bytes: number): string {
 
 export const PID_PATH = join(STATE_DIR, 'coli.pid');
 
+/** Rounds kept on a review, and how much of an agent's answer each keeps: a conversation, not a transcript. */
+const HANDOFF_ROUNDS = 20;
+const HANDOFF_REPLY = 8000;
+
 /**
  * The backend half: owns the dispatcher, the store, persistence, PR polling
  * and the Linear sweeps. Clients attach over a unix socket, hydrate from a
  * snapshot and follow the delta stream, so a TUI can come and go (or crash)
  * without touching a running agent.
  */
+
 export async function runDaemon(): Promise<void> {
   const cfg = loadConfig();
   const dispatcher = new Dispatcher(cfg);
@@ -487,6 +492,13 @@ export async function runDaemon(): Promise<void> {
           if (a.kind === 'merge') return `merged ${label} (${await mergePr(a.repository, a.number)})`;
           if (a.kind === 'auto-merge') return mergeWhenReady(a.repository, a.number, a.enable);
           if (a.kind === 'reviewToAgent') return reviewToAgent(a);
+          if (a.kind === 'review') {
+            const pr = myPrs.get().prs.find((p) => p.repository === a.repository && p.number === a.number);
+            const review = await adoptReview(cfg, pr?.url ?? `${a.repository}#${a.number}`);
+            if (['reviewing', 'queued', 'posting'].includes(review.status)) return `${label} is already being reviewed — :reviews has it`;
+            void startReview(review.id);
+            return `${review.posted ? 're-reviewing' : 'pre-reviewing'} ${label} — :reviews has it, to edit and post`;
+          }
           // address: the open feedback, to the agent of the task that opened it
           const pr = myPrs.get().prs.find((p) => p.repository === a.repository && p.number === a.number);
           if (!pr) throw new Error(`${label} is not in the list — u reads it again`);
@@ -716,6 +728,24 @@ export async function runDaemon(): Promise<void> {
       }
       const text = findingsText(done, findings);
       const what = `${findings.length} comment${findings.length === 1 ? '' : 's'}`;
+      // the round, in full, on the review: what went, to whom, and — once it
+      // answers — what came back
+      const round: ReviewHandoffRound = {
+        at: Date.now(),
+        to,
+        ...(task ? { task: task.issue.identifier } : { session: { runtime: session!.runtime, id: session!.id, cwd: session!.cwd } }),
+        sha: done.reviewedSha,
+        count: findings.length,
+        sent: text,
+        state: task ? 'sent' : 'sending',
+      };
+      const record = (patch: Partial<ReviewHandoffRound>) => {
+        const rounds = store.getReview(review.id)?.handoffs ?? [];
+        const at = rounds.findIndex((r) => r.at === round.at);
+        const next = at === -1 ? [...rounds, { ...round, ...patch }] : rounds.map((r, i) => (i === at ? { ...r, ...patch } : r));
+        store.updateReview(review.id, { handoffs: next.slice(-HANDOFF_ROUNDS) });
+      };
+      record({});
       if (task) {
         if (!dispatcher.revise(task.issue.id, text)) dispatcher.message(task.issue.id, text, { wake: true });
         handoff('sent', findings.length);
@@ -727,6 +757,7 @@ export async function runDaemon(): Promise<void> {
       toast(`${label}: ${what} sent to ${to} — it is working on them (:agents)`, 'info');
       const r = await sendToSession(cfg, session!, done, text).catch((err: unknown) => ({ ok: false, text: String((err as Error)?.message ?? err) }));
       handoff(r.ok ? 'sent' : 'failed', findings.length);
+      record({ state: r.ok ? 'sent' : 'failed', reply: r.text.slice(0, HANDOFF_REPLY) });
       store.addReviewActivity(review.id, r.ok ? `${to} answered: ${r.text.replace(/\s+/g, ' ').slice(0, 300)}` : `${to} failed: ${r.text}`);
       toast(r.ok ? `${label}: ${to} is done with the review — :reviews has its answer` : `${label}: ${r.text}`, r.ok ? 'ok' : 'err');
       void myPrs.refresh();

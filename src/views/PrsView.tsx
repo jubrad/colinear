@@ -13,6 +13,9 @@ import { CommandBar } from '../ui/CommandBar.js';
 import { useColinear, useViewSize } from '../ui/context.js';
 import { cell, spinner } from '../ui/format.js';
 import { useHeldIndex } from '../ui/held.js';
+import { KeyMenu, type KeyMenuDef } from '../ui/KeyMenu.js';
+import { HandoffHistory } from '../ui/HandoffHistory.js';
+import { attachTo } from '../core/attach.js';
 import { stackLines, toggled, type StackLine } from '../ui/stacks.js';
 import { stackOrder } from '../core/reviews.js';
 import { Popup } from '../ui/Popup.js';
@@ -96,7 +99,10 @@ export function PrsView(_props: { param?: string }) {
     const t = setInterval(() => load(true), REFRESH_MS);
     return () => clearInterval(t);
   }, [primed]);
-  useEffect(() => ctx.setCapture(filtering || Boolean(replying)), [filtering, replying]);
+  /** the `r` menu, and the hand-off history it opens, over the list */
+  const [menu, setMenu] = useState<KeyMenuDef>();
+  const [history, setHistory] = useState<string>();
+  useEffect(() => ctx.setCapture(filtering || Boolean(replying) || Boolean(menu) || Boolean(history)), [filtering, replying, menu, history]);
   useEffect(() => () => ctx.setCapture(false), []);
 
   const quietMs = ctx.cfg.hideStaleDays.reviews * 86_400_000;
@@ -138,7 +144,7 @@ export function PrsView(_props: { param?: string }) {
   }, [selected?.id]);
 
   const act = (action: PrAction) => {
-    setBusy(`${action.kind === 'reply' ? 'replying' : action.kind === 'ready' ? 'marking ready' : action.kind === 'merge' ? 'merging' : action.kind === 'auto-merge' ? (action.enable ? 'turning on merge when ready' : 'turning off merge when ready') : action.kind === 'reviewToAgent' ? 'starting the review' : 'handing the feedback over'}…`);
+    setBusy(`${action.kind === 'reply' ? 'replying' : action.kind === 'ready' ? 'marking ready' : action.kind === 'merge' ? 'merging' : action.kind === 'auto-merge' ? (action.enable ? 'turning on merge when ready' : 'turning off merge when ready') : action.kind === 'reviewToAgent' ? 'starting the review' : action.kind === 'review' ? 'starting the pre-review' : 'handing the feedback over'}…`);
     void ctx.dispatcher.prAction(action).then((r) => {
       setBusy(undefined);
       ctx.toast(r.text, r.ok ? 'ok' : 'err');
@@ -199,7 +205,7 @@ export function PrsView(_props: { param?: string }) {
         return setConfirm({ action: { kind: 'address', ...ref }, text: `hand ${open} open thread${open === 1 ? '' : 's'} on ${selected.id} to ${task.issue.identifier}'s agent?` });
       }
       // review it here, and send what it finds to whoever wrote it
-      if (input === 'r') {
+      const reviewLocal = () => {
         if (!task && !agent) {
           return ctx.toast(
             selected.sessions === undefined ? `still looking for the sessions behind ${selected.id}` : `no colinear task or agent session behind ${selected.id} to send a review to`,
@@ -218,6 +224,25 @@ export function PrsView(_props: { param?: string }) {
             ? `send the review colinear already made of ${selected.id} (${local?.findings?.length ?? 0} findings) to ${to}${live}?`
             : `review ${selected.id} locally, then send the findings to ${to}${live}?`,
         });
+      };
+      if (input === 'r') {
+        const local = localOf(selected);
+        const rounds = local?.handoffs?.length ?? 0;
+        setMenu({
+          key: 'r',
+          title: `review ${selected.id}`,
+          items: [
+            { key: 'l', label: `local: review it here and send the findings to ${task ? `${task.issue.identifier}'s agent` : agent ? sessionTag(agent) : 'the agent that wrote it'}`, run: reviewLocal },
+            { key: 'r', label: 'remote: pre-review it in :reviews, to post on GitHub', run: () => act({ kind: 'review', ...ref }) },
+            {
+              key: 'h',
+              label: `history: what went to its author and what came back${rounds ? ` (${rounds})` : ''}`,
+              disabled: local ? undefined : `${selected.id} has no review yet — r l makes one and sends it`,
+              run: () => setHistory(local!.id),
+            },
+          ],
+        });
+        return;
       }
       if (input === 'e') {
         if (task) return ctx.toast(`${task.issue.identifier} opened ${selected.id}: its review goes to that task`, 'info');
@@ -247,7 +272,7 @@ export function PrsView(_props: { param?: string }) {
       if (task && ['M', 's', 'S', 'v'].includes(input)) return actions.handleKey(input, key, task);
       if (!task && ['M', 's', 'S', 'v'].includes(input)) ctx.toast(`no colinear task opened ${selected.id}`, 'info');
     },
-    { isActive: !filtering && !replying && !actions.busy && !ctx.cmdOpen },
+    { isActive: !filtering && !replying && !menu && !history && !actions.busy && !ctx.cmdOpen },
   );
 
   const wide = pane.width >= SPLIT_MIN;
@@ -379,8 +404,34 @@ export function PrsView(_props: { param?: string }) {
             </Popup>
           );
         })()}
+      {history &&
+        (() => {
+          const r = reviews.find((x) => x.id === history);
+          if (!r) return null;
+          return (
+            <HandoffHistory
+              review={r}
+              onClose={() => setHistory(undefined)}
+              onTask={(identifier) => {
+                setHistory(undefined);
+                ctx.navigate('task', identifier);
+              }}
+              onAttach={(round) => {
+                setHistory(undefined);
+                attachTo(
+                  { id: '', identifier: round.to, sessionId: round.session!.id, worktree: round.session!.cwd, live: false, runtime: round.session!.runtime },
+                  ctx.cfg,
+                  () => {},
+                  ctx.toast,
+                  ctx.quit,
+                );
+              }}
+            />
+          );
+        })()}
       {/* last: absolute boxes paint in tree order */}
       {actions.modals}
+      {menu && <KeyMenu menu={menu} onClose={() => setMenu(undefined)} />}
     </Box>
   );
 }
@@ -431,14 +482,14 @@ function PrPreview(props: {
         {pr.headRefName} → {pr.baseRefName} · {pr.isDraft ? 'draft' : 'ready'} · {decisionText(pr)}
         {pr.mergeable === 'CONFLICTING' ? ' · conflicts' : ''}
         {pr.queued ? ' · in the merge queue' : pr.autoMerge ? ' · merges when ready (w turns it off)' : ''}
-        {task ? <Text color={theme.accent}> · task {task} (M message · s attach · a address · r review)</Text> : <Text> · no colinear task</Text>}
+        {task ? <Text color={theme.accent}> · task {task} (M message · s attach · a address · r review menu)</Text> : <Text> · no colinear task</Text>}
       </Text>
       {!task && (
         <Text wrap="truncate" dimColor>
           {props.agent ? (
             <>
               agent <Text color={theme.accent}>{sessionTag(props.agent)}</Text> · {props.agent.via} · {ago(props.agent.updatedAt, props.now)}
-              {props.agents > 1 ? ` · e: 1 of ${props.agents}` : ''} · r reviews and sends it the findings · {props.agent.title}
+              {props.agents > 1 ? ` · e: 1 of ${props.agents}` : ''} · r l reviews and sends it the findings · {props.agent.title}
             </>
           ) : pr.sessions === undefined ? (
             'looking for the agent session behind it…'
@@ -547,7 +598,7 @@ export const prsKeys: Array<[string, string]> = [
   ['l j / → ←', 'into and out of the threads'],
   ['M s', "message / attach the task's agent"],
   ['a', "hand the open feedback to the task's agent"],
-  ['r', 'review it locally, then send the findings to the agent that wrote it'],
+  ['r', 'review menu: l local (review, send to the agent that wrote it) · r remote (pre-review to post) · h history'],
   ['e', 'which agent session gets them, when there are several'],
   ['c', 'reply to the selected thread, as you'],
   ['d', 'mark ready for review'],
