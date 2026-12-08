@@ -249,7 +249,7 @@ src/ui/              presentation primitives: Table (generic sortable), CommandB
                      clipboard.ts, modals (Dispatch/EditTask/SubIssue/ReviewOptions — `c` in :reviews, NewIssue — `n` in :issues, NewProject, Job, ReviewDoc, Answer, CreationProgress), and Form.tsx — the pieces new popup forms are built from (one label column, one-line choice rows, a fixed-height help area, key hints, the standard form's sizing), ChatLog.tsx (an agent conversation wrapped and scrollable, plus `Working`, the spinner shown while an agent has something of yours), CodeSearch.tsx (the `/` and `*` popup over the annotated diff), AgentRail.tsx (every agent beside every view, `\`),
                      Header.tsx (the title bar) / Crumbs, format helpers, AppCtx definition (context.ts)
 src/views/           registry.ts maps names/aliases → components + hotkey help; issues/board/tasks/
-                     agents/family/task/diff/projects/project/plan/reviews/prs/todo/jobs/sessions/
+                     agents/family/task/diff/projects/project/plan/reviews/pulls/todo/jobs/sessions/
                      costs/logs/gc/chan/config/theme/help; custom views wrap
                      IssuesView with a spec. taskActions.tsx holds the verbs a task has (cancel,
                      resume, force, rebase, attach, edit, escalate, …) plus their modals, so the

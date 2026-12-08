@@ -83,8 +83,9 @@ lists each menu with what it holds.
 | `s` | [the board](views/board.md), :tasks, :agents, :family, :pulls | getting into a task: `s` attach claude, `h` a shell, `d` the diff |
 | `/` | the [annotated diff](views/diff.md) | reading around the change: `/` text, `*` call sites, `s` a symbol, `x` the whole file |
 
-Everything that reaches GitHub (posting, a verdict, merging) is behind a menu and asks first, so
-a stray key never does it. With `space` taken by the search menu, **`x` marks** a row wherever a
+Everything that reaches GitHub (posting, a verdict, merging) is behind a menu, so a stray key never
+does it. The menu is the deliberate step, so a pick runs at once: `p a` approves, `r l` sends.
+Set [`confirmMenuActions`](configuration.md) to `true` for a `y` after each pick as well. With `space` taken by the search menu, **`x` marks** a row wherever a
 list lets you pick several: issues to dispatch, worktrees to remove (`D` removes them), sub-issues
 to drop from a plan.
 

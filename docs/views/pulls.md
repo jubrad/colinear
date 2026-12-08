@@ -69,8 +69,8 @@ colinear's own review sessions are never picked. A review session is one a revie
 | key | what |
 |---|---|
 | `c` | reply to the selected thread, as you: write it, `ctrl-d` posts it under the thread |
-| `m` | the **ship menu**: `m r` mark it ready for review · `m m` merge it now, with the first method the repo allows (squash, then merge commit, then rebase), saying if it isn't approved or CI isn't green · `m w` merge when ready (below), or turn it off. Each asks first |
-| `m w` | **merge when ready**: GitHub merges it once it's approved and green, or adds it to the merge queue where the base branch has one. With a queue, no method is passed, since the queue sets its own. Without one, it uses the method `!` would. It asks first, `w` again turns it off, and a PR already in the queue is left to GitHub. The decision column reads `auto` or `queued` while it's on. The same key does the same in [:reviews](reviews.md) |
+| `m` | the **ship menu**: `m r` mark it ready for review · `m m` merge it now, with the first method the repo allows (squash, then merge commit, then rebase), saying if it isn't approved or CI isn't green · `m w` merge when ready (below), or turn it off. Each runs at once; `confirmMenuActions` makes them ask first |
+| `m w` | **merge when ready**: GitHub merges it once it's approved and green, or adds it to the merge queue where the base branch has one. With a queue, no method is passed, since the queue sets its own. Without one, it uses the method `!` would. `w` again turns it off, and a PR already in the queue is left to GitHub. The decision column reads `auto` or `queued` while it's on. The same key does the same in [:reviews](reviews.md) |
 | `enter` | **read its code**: opens the PR in [:reviews](reviews.md)' annotated diff, adding it to the list if it isn't there. If nothing has checked it out yet, colinear checks it out to read; no agent runs. From there every reading key works (`/`, `*`, comments), and `esc` comes back |
 | `o` | open it on GitHub · `t` the task |
 | `z` | fold or open the PR stack the cursor is in; `enter` on a stack's header does the same. A PR whose base branch is another of your open PRs, in the same repo, is drawn under it as a [stack](reviews.md), bottom first, each PR's number stepped in a level deeper behind a `└` while the other columns stay put, at the bottom PR's place in the list. Folded, the header says how many have open feedback, failing CI or approval |
@@ -79,7 +79,7 @@ colinear's own review sessions are never picked. A review session is one a revie
 |---|---|
 | `i` `k` / ↑ ↓ | move · in the threads, move between threads · `g`/`G` top and bottom |
 | `l` / → | into the threads · `j` / ← back to the list |
-| `r` | the review menu ([key menus](../README.md#key-menus)): `r l` review it locally, then send the findings to the agent that wrote it (asks first) · `r r` pre-review it in [:reviews](reviews.md), to edit and post on GitHub · `r h` what went to its author and what came back ([the history](reviews.md#what-went-to-its-author)) |
+| `r` | the review menu ([key menus](../README.md#key-menus)): `r l` review it locally, then send the findings to the agent that wrote it (it asks first only when that session was active in the last ten minutes, or with `confirmMenuActions`) · `r r` pre-review it in [:reviews](reviews.md), to edit and post on GitHub · `r h` what went to its author and what came back ([the history](reviews.md#what-went-to-its-author)) |
 | `e` | which agent session gets them, when there are several |
 | `/` | filter by repo, number, title, branch or task |
 | `h` | show PRs quiet past [`hideStaleDays`](../configuration.md) (the `reviews` value) |

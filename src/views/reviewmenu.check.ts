@@ -9,12 +9,15 @@ import { ReviewsView } from './ReviewsView.js';
 /**
  * `r` in :reviews is a menu now (ui/KeyMenu): `r` remote, `l` local, `c`
  * custom, `h` history. Rendered for real: the menu opens over the list and
- * owns the next key, `l` reaches the hand-off confirm, `h` opens every round
+ * owns the next key, `l` sends the review at once (the menu is the deliberate
+ * step; confirmMenuActions brings a `y` back), `h` opens every round
  * that went to the PR's author with the agent's answer, and a key not in
  * the menu closes it rather than running anything.
  */
 
 const failures: string[] = [];
+/** what reached the daemon, in order */
+const calls: string[] = [];
 const check = (name: string, ok: boolean, detail = '') => {
   if (!ok) failures.push(`${name}${detail ? ` — ${detail}` : ''}`);
 };
@@ -41,7 +44,12 @@ function Host() {
     teams: [], size: { columns: 160, rows: 40 }, now: Date.now(), cmdOpen: false, fullScreen: false, setFullScreen() {},
     ui, setUi: (p: Record<string, unknown>) => setUi((u) => ({ ...u, ...p })),
     setCapture() {}, setEscHandler() {}, toast() {}, navigate() {}, back() {}, quit() {},
-    dispatcher: new Proxy({}, { get: () => () => {} }),
+    dispatcher: new Proxy({}, {
+      get: (_t, k: string) => (...args: unknown[]) => {
+        calls.push(`${k} ${JSON.stringify(args)}`);
+        return k === 'prAction' ? Promise.resolve({ ok: true, text: 'ok' }) : undefined;
+      },
+    }),
   } as unknown as AppCtx;
   return createElement(AppContext.Provider, { value: ctx }, createElement(ReviewsView, {}));
 }
@@ -55,8 +63,7 @@ await wait();
 check('r opens the review menu', /remote: pre-review/.test(plain()) && /local: send the findings/.test(plain()) && /history:.*\(1\)/.test(plain()), plain().slice(-1500));
 stdin.write('l');
 await wait();
-check("l reaches the hand-off confirm, offering the current review as it is", /send this review's findings on o\/r#1/.test(plain()) && !/remote: pre-review/.test(plain()));
-stdin.write('n'); // cancels the confirm
+check('l sends it at once, asking nothing', calls.some((c) => c.startsWith('prAction') && c.includes('reviewToAgent')) && !/send this review's findings/.test(plain()) && !/remote: pre-review/.test(plain()), calls.join(' | '));
 await wait();
 stdin.write('r');
 await wait();

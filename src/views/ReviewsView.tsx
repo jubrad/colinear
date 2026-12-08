@@ -439,27 +439,41 @@ export function ReviewsView(props: { param?: string }) {
     }
   }, [props.param, rows.length, reviews.length]);
 
+  type Confirm = NonNullable<typeof confirm>;
+  /** run what a confirm (or a menu pick, with confirmMenuActions off) stands for */
+  const runConfirm = (confirm: Confirm) => {
+    if (typeof confirm === 'object' && 'pr' in confirm) {
+      void ctx.dispatcher.prAction(confirm.pr).then((r) => ctx.toast(r.text, r.ok ? 'ok' : 'err'));
+    } else if (typeof confirm === 'object' && 'toAgent' in confirm) {
+      // the findings, to whoever wrote the PR — the daemon finds them and says who
+      void ctx.dispatcher
+        .prAction({ kind: 'reviewToAgent', repository: selected!.repository, number: selected!.number })
+        .then((r) => ctx.toast(r.text, r.ok ? 'info' : 'err'));
+    } else if (typeof confirm === 'object') {
+      // merge when ready: a deterministic gh call, the same one :pulls makes
+      const pr = `${selected!.repository}#${selected!.number}`;
+      ctx.toast(`${confirm.autoMerge ? 'turning on' : 'turning off'} merge when ready for ${pr}…`, 'info');
+      void ctx.dispatcher
+        .prAction({ kind: 'auto-merge', repository: selected!.repository, number: selected!.number, enable: confirm.autoMerge })
+        .then((r) => ctx.toast(r.text, r.ok ? 'ok' : 'err'));
+    } else {
+      // said at once: with no confirm in between, this is the only sign the key did something
+      const pr = `${selected!.repository}#${selected!.number}`;
+      ctx.toast(confirm === 'post' ? `posting to ${pr}…` : confirm === 'approve' ? `approving ${pr}…` : `requesting changes on ${pr}…`, 'info');
+      if (confirm === 'post') ctx.dispatcher.postReview(selected!.id);
+      else ctx.dispatcher.reviewVerdict(selected!.id, confirm);
+    }
+  };
+  /**
+   * A menu pick: run it, or — with `confirmMenuActions` on — ask first. The
+   * menu is already the deliberate step, so by default it does not ask again.
+   */
+  const confirmOr = (c: Confirm) => (ctx.cfg.confirmMenuActions ? setConfirm(c) : runConfirm(c));
+
   useInput(
     (input, key) => {
       if (confirm) {
-        if (input === 'y' || key.return) {
-          if (typeof confirm === 'object' && 'pr' in confirm) {
-            void ctx.dispatcher.prAction(confirm.pr).then((r) => ctx.toast(r.text, r.ok ? 'ok' : 'err'));
-          } else if (typeof confirm === 'object' && 'toAgent' in confirm) {
-            // the findings, to whoever wrote the PR — the daemon finds them and says who
-            void ctx.dispatcher
-              .prAction({ kind: 'reviewToAgent', repository: selected!.repository, number: selected!.number })
-              .then((r) => ctx.toast(r.text, r.ok ? 'info' : 'err'));
-          } else if (typeof confirm === 'object') {
-            // merge when ready: a deterministic gh call, the same one :pulls makes
-            const pr = `${selected!.repository}#${selected!.number}`;
-            ctx.toast(`${confirm.autoMerge ? 'turning on' : 'turning off'} merge when ready for ${pr}…`, 'info');
-            void ctx.dispatcher
-              .prAction({ kind: 'auto-merge', repository: selected!.repository, number: selected!.number, enable: confirm.autoMerge })
-              .then((r) => ctx.toast(r.text, r.ok ? 'ok' : 'err'));
-          } else if (confirm === 'post') ctx.dispatcher.postReview(selected!.id);
-          else ctx.dispatcher.reviewVerdict(selected!.id, confirm);
-        }
+        if (input === 'y' || key.return) runConfirm(confirm);
         setConfirm(undefined);
         return;
       }
@@ -586,7 +600,7 @@ export function ReviewsView(props: { param?: string }) {
         const to = task ? `${task.issue.identifier}'s agent` : 'the agent session that wrote it';
         const plan = handoffPlan(selected);
         if (plan === 'sent') return ctx.toast(`${pr}: already sent to ${selected.handoff?.to ?? to} — nothing pushed since. r r reviews it again`, 'info');
-        setConfirm({
+        confirmOr({
           toAgent: true,
           ask: plan === 'send' ? `send this review's findings on ${pr} to ${to}?` : `review ${pr} locally and send the findings to ${to}?`,
         });
@@ -627,9 +641,9 @@ export function ReviewsView(props: { param?: string }) {
           key: 'p',
           title: `post to ${pr}`,
           items: [
-            { key: 'p', label: `post the comments (${selected.findings?.length ?? 0})`, disabled: written ? undefined : 'nothing written to post yet — r r pre-reviews it', run: () => setConfirm('post') },
-            { key: 'a', label: 'approve, with the review', run: () => setConfirm('approve') },
-            { key: 'x', label: 'request changes, with the review', run: () => setConfirm('request-changes') },
+            { key: 'p', label: `post the comments (${selected.findings?.length ?? 0})`, disabled: written ? undefined : 'nothing written to post yet — r r pre-reviews it', run: () => confirmOr('post') },
+            { key: 'a', label: 'approve, with the review', run: () => confirmOr('approve') },
+            { key: 'x', label: 'request changes, with the review', run: () => confirmOr('request-changes') },
             { key: 'n', label: `${selected.note ? 'edit the' : 'write a'} note that rides along with what you post`, run: () => setNoting(true) },
           ],
         });
@@ -646,13 +660,13 @@ export function ReviewsView(props: { param?: string }) {
               key: 'm',
               label: 'merge it now',
               disabled: selected.isDraft ? `${pr} is a draft — it has to be ready for review first` : undefined,
-              run: () => setConfirm({ pr: { kind: 'merge', repository: selected.repository, number: selected.number }, ask: `merge ${pr}${selected.reviewDecision === 'APPROVED' ? '' : ' — it is not approved'}?` }),
+              run: () => confirmOr({ pr: { kind: 'merge', repository: selected.repository, number: selected.number }, ask: `merge ${pr}${selected.reviewDecision === 'APPROVED' ? '' : ' — it is not approved'}?` }),
             },
             {
               key: 'w',
               label: when.enable === false ? 'merge when ready: turn it off' : 'merge when ready',
               disabled: when.toast,
-              run: () => setConfirm({ autoMerge: when.enable!, ask: when.ask! }),
+              run: () => confirmOr({ autoMerge: when.enable!, ask: when.ask! }),
             },
           ],
         });
