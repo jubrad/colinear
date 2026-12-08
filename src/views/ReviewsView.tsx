@@ -2,6 +2,8 @@ import { agentFor, agentNamed, pickableModels } from '../core/agent.js';
 import { modelsFor } from '../core/models.js';
 import { mergeWhenReadyStep, taskForPr } from '../core/myprs.js';
 import { handoffPlan } from '../core/prhandoff.js';
+import { KeyMenu, type KeyMenuDef } from '../ui/KeyMenu.js';
+import { HandoffHistory } from '../ui/HandoffHistory.js';
 import { stackLines, toggled, type StackLine as SharedStackLine } from '../ui/stacks.js';
 import { Box, Text, useInput } from 'ink';
 import TextInput from 'ink-text-input';
@@ -114,6 +116,10 @@ export function ReviewsView(props: { param?: string }) {
   const [sorting, setSorting] = useState(false);
   const [noting, setNoting] = useState(false);
   const [note, setNote] = useState('');
+  /** the `r` menu, open over the list (KeyMenu) */
+  const [menu, setMenu] = useState<KeyMenuDef>();
+  /** the hand-off history of the selected PR, open over the list */
+  const [history, setHistory] = useState<string>();
   const [confirm, setConfirm] = useState<'post' | 'approve' | 'request-changes' | { autoMerge: boolean; ask: string } | { toAgent: true; ask: string }>();
   const [reading, setReading] = useState(false);
   const [diffs, setDiffs] = useState<Record<string, string>>({});
@@ -340,8 +346,8 @@ export function ReviewsView(props: { param?: string }) {
 
   useEffect(() => {
     // the modal's chat input owns the keyboard too
-    ctx.setCapture(filtering || sorting || noting || reading || customizing);
-  }, [filtering, sorting, noting, reading, customizing]);
+    ctx.setCapture(filtering || sorting || noting || reading || customizing || Boolean(menu) || Boolean(history));
+  }, [filtering, sorting, noting, reading, customizing, menu, history]);
   useEffect(() => () => ctx.setCapture(false), []);
   useEffect(() => {
     // esc steps back out of the preview before it clears a filter
@@ -470,22 +476,46 @@ export function ReviewsView(props: { param?: string }) {
         setAnnotated(false);
         setReading(true);
       }
-      if (input === 'r') {
+      const pr = `${selected.repository}#${selected.number}`;
+      const reviewRemote = () => {
         ctx.dispatcher.startReview(selected.id);
         // one key, two jobs: a review that has been sent revises itself
         // against what landed since, rather than reviewing the PR again
-        ctx.toast(
-          selected.posted
-            ? `re-reviewing ${selected.repository}#${selected.number} — changes and replies since you posted`
-            : `pre-reviewing ${selected.repository}#${selected.number}`,
-          'info',
-        );
-      }
-      if (input === 'c') {
+        ctx.toast(selected.posted ? `re-reviewing ${pr} — changes and replies since you posted` : `pre-reviewing ${pr}`, 'info');
+      };
+      const customize = () => {
         if (ACTIVE.includes(selected.status)) ctx.toast('a session is running on this review — x stops it first', 'info');
         else if (!selected.repo) ctx.toast(`${selected.repository} is not in your repos allowlist`, 'err');
         else setCustomizing(true);
+      };
+      // the findings to the agent that wrote the PR — the colinear task that
+      // opened it, or the Claude Code / Codex session behind it. A review that
+      // is ready, current and unsent goes as it is; else it is reviewed first
+      const reviewLocal = () => {
+        const task = taskForPr(selected);
+        const to = task ? `${task.issue.identifier}'s agent` : 'the agent session that wrote it';
+        const plan = handoffPlan(selected);
+        if (plan === 'sent') return ctx.toast(`${pr}: already sent to ${selected.handoff?.to ?? to} — nothing pushed since. r r reviews it again`, 'info');
+        setConfirm({
+          toAgent: true,
+          ask: plan === 'send' ? `send this review's findings on ${pr} to ${to}?` : `review ${pr} locally and send the findings to ${to}?`,
+        });
+      };
+      if (input === 'r') {
+        const rounds = selected.handoffs?.length ?? 0;
+        setMenu({
+          key: 'r',
+          title: `review ${pr}`,
+          items: [
+            { key: 'r', label: selected.posted ? 'remote: re-review what changed since you posted' : 'remote: pre-review, to post on GitHub', run: reviewRemote },
+            { key: 'l', label: 'local: send the findings to the agent that wrote it', run: reviewLocal },
+            { key: 'c', label: 'remote, with a model and instructions you pick', run: customize },
+            { key: 'h', label: `history: what went to its author and what came back${rounds ? ` (${rounds})` : ''}`, run: () => setHistory(selected.id) },
+          ],
+        });
+        return;
       }
+      if (input === 'c') customize();
       if (input === 's') {
         // same as the board: hand this terminal to the review's own session,
         // on the runtime that owns it
@@ -501,20 +531,6 @@ export function ReviewsView(props: { param?: string }) {
       if (input === 'x' && ACTIVE.includes(selected.status)) ctx.dispatcher.cancelReview(selected.id);
       if (input === 'p' && (selected.summary || selected.doc)) setConfirm('post');
       if (input === 'A') setConfirm('approve');
-      // f: the review's findings to the agent that wrote the PR — the colinear
-      // task that opened it, or the Claude Code / Codex session behind it. A
-      // review that is ready and current goes as it is; else it is reviewed first
-      if (input === 'f') {
-        const pr = `${selected.repository}#${selected.number}`;
-        const task = taskForPr(selected);
-        const to = task ? `${task.issue.identifier}'s agent` : 'the agent session that wrote it';
-        const plan = handoffPlan(selected);
-        if (plan === 'sent') return ctx.toast(`${pr}: already sent to ${selected.handoff?.to ?? to} — nothing pushed since. r reviews it again`, 'info');
-        setConfirm({
-          toAgent: true,
-          ask: plan === 'send' ? `send this review's findings on ${pr} to ${to}?` : `review ${pr} locally and send the findings to ${to}?`,
-        });
-      }
       if (input === 'w') {
         const next = mergeWhenReadyStep(selected);
         if (next.toast) ctx.toast(next.toast, 'info');
@@ -568,7 +584,7 @@ export function ReviewsView(props: { param?: string }) {
         );
       }
     },
-    { isActive: !filtering && !sorting && !noting && !reading && !customizing && !ctx.cmdOpen },
+    { isActive: !filtering && !sorting && !noting && !reading && !customizing && !menu && !history && !ctx.cmdOpen },
   );
 
   const ready = inView.filter((r) => r.status === 'ready' && !r.hidden).length;
@@ -986,6 +1002,33 @@ export function ReviewsView(props: { param?: string }) {
             </Popup>
           );
         })()}
+      {history &&
+        (() => {
+          const r = reviews.find((x) => x.id === history);
+          if (!r) return null;
+          return (
+            <HandoffHistory
+              review={r}
+              onClose={() => setHistory(undefined)}
+              onTask={(identifier) => {
+                setHistory(undefined);
+                ctx.navigate('task', identifier);
+              }}
+              onAttach={(round) => {
+                setHistory(undefined);
+                rememberView('reviews', r.id);
+                attachTo(
+                  { id: '', identifier: round.to, sessionId: round.session!.id, worktree: round.session!.cwd, live: false, runtime: round.session!.runtime },
+                  ctx.cfg,
+                  () => {},
+                  ctx.toast,
+                  ctx.quit,
+                );
+              }}
+            />
+          );
+        })()}
+      {menu && <KeyMenu menu={menu} onClose={() => setMenu(undefined)} />}
     </Box>
   );
 }
@@ -1025,7 +1068,7 @@ function DetailHead(props: { review: Review; now: number; resumeHint: (id: strin
       </Text>
       {review.repo ? (
         <Text dimColor wrap="truncate">
-          {review.worktree ?? `${review.repo.name} (not checked out yet — s to pre-review)`}
+          {review.worktree ?? `${review.repo.name} (not checked out yet — r r pre-reviews it)`}
         </Text>
       ) : (
         <Text color={theme.warn} wrap="truncate">
@@ -1105,7 +1148,7 @@ function Detail(props: { review: Review; now: number; resumeHint: (id: string) =
           {!review.activity.length && <Text dimColor>starting…</Text>}
         </>
       ) : (
-        <Text dimColor>no pre-review yet — press r to check the PR out and read the diff</Text>
+        <Text dimColor>no pre-review yet — r r checks the PR out and reads the diff</Text>
       )}
     </Box>
   );
@@ -1387,7 +1430,7 @@ function shortRepo(repository: string): string {
 export const reviewsKeys: Array<[string, string]> = [
   ['i/k ↑↓', 'row'],
   ['l/j ←→', 'into / out of the preview (wide)'],
-  ['r', 'pre-review · re-review once posted'],
+  ['r', 'review menu: r remote (pre-review, re-review once posted) · l local (to the agent that wrote it) · c custom · h history'],
   ['c', 'review with a model + instructions'],
   ['enter', 'diff + annotations'],
   ['d', 'the review document'],
@@ -1396,7 +1439,6 @@ export const reviewsKeys: Array<[string, string]> = [
   ['A', 'approve'],
   ['X', 'request changes'],
   ['w', 'merge when ready — on or off (asks first)'],
-  ['f', 'send the findings to the agent that wrote the PR (asks first)'],
   ['n', 'note'],
   ['o', 'open PR'],
   ['x', 'cancel'],

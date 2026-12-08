@@ -241,7 +241,9 @@ src/ui/              presentation primitives: Table (generic sortable), CommandB
                      height), TextArea, AnnotatedDiff.tsx (the review/task diff with its margin,
                      file overviews and comment counts), held.ts (useHeldIndex/useHeldPos: a
                      cursor that stays on its item as a list re-sorts), stacks.ts (PR stacks as
-                     header + member lines, shared by :reviews and :prs), SortBar, AskPopup (`@`),
+                     header + member lines, shared by :reviews and :prs), KeyMenu.tsx (a prefix key's
+                     menu of keys, Helix-style: `r` in :reviews/:prs), HandoffHistory.tsx (every round a
+                     review went to a PR's author, and the answer), SortBar, AskPopup (`@`),
                      clipboard.ts, modals (Dispatch/EditTask/SubIssue/ReviewOptions — `c` in :reviews, NewIssue — `n` in :issues, NewProject, Job, ReviewDoc, Answer, CreationProgress), and Form.tsx — the pieces new popup forms are built from (one label column, one-line choice rows, a fixed-height help area, key hints, the standard form's sizing), ChatLog.tsx (an agent conversation wrapped and scrollable, plus `Working`, the spinner shown while an agent has something of yours), CodeSearch.tsx (the `/` and `*` popup over the annotated diff), AgentRail.tsx (every agent beside every view, `\`),
                      Header.tsx (the title bar) / Crumbs, format helpers, AppCtx definition (context.ts)
 src/views/           registry.ts maps names/aliases → components + hotkey help; issues/board/tasks/
@@ -258,8 +260,8 @@ src/views/           registry.ts maps names/aliases → components + hotkey help
                      down a column, windowLane windows cards across a row.
                      ChannelView tails a coordination channel (experimental). TaskTable.tsx is
                      :tasks (the board as a list, families folded under parents) and :agents'
-                     table; DetailPane.tsx the task pane beside them. reviewparam.check.ts is the
-                     one check that renders a view: :reviews applies its param once
+                     table; DetailPane.tsx the task pane beside them. reviewparam.check.ts and
+                     reviewmenu.check.ts render a view: :reviews applies its param once, and its `r` menu works
 src/tools/gen-docs.ts the docs generator behind bin/gen-docs: the views table from registry.ts,
                      a page per view, every alias documented
 src/doctor.ts        npm run doctor — env sanity CLI

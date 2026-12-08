@@ -434,6 +434,30 @@ export interface ReviewHandoff {
   sha?: string;
 }
 
+/**
+ * One round of a review going back to the agent that wrote the PR: what was
+ * sent, to whom, at which head, and what came back. Kept as a list on the
+ * review, so the whole back-and-forth — review, reply, push, review again —
+ * can be read in order (`r h` in :reviews and :prs).
+ */
+export interface ReviewHandoffRound {
+  at: number;
+  /** `APP-12's agent`, `claude 3604853a` */
+  to: string;
+  /** the colinear task it went to, when one opened the PR */
+  task?: string;
+  /** the session it went to otherwise, which `s` resumes */
+  session?: { runtime: 'claude' | 'codex'; id: string; cwd: string };
+  /** the head the review was of */
+  sha?: string;
+  count: number;
+  /** the findings, exactly as the agent was handed them */
+  sent: string;
+  /** a session's answer; a task's agent answers in its own activity */
+  reply?: string;
+  state: 'sending' | 'sent' | 'failed';
+}
+
 export type ReviewStatus =
   /** listed as awaiting my review; nothing done yet */
   | 'pending'
@@ -633,6 +657,8 @@ export interface Review {
   handedSha?: string;
   /** `r` in :prs: this review's findings are bound for the agent that wrote the PR — where that stands */
   handoff?: ReviewHandoff;
+  /** every round sent to the PR's author, oldest first (the last few) */
+  handoffs?: ReviewHandoffRound[];
   requested?: boolean;
   /**
    * Who it was asked of. GitHub's `review-requested:<you>` search returns both

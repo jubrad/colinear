@@ -65,6 +65,14 @@ step through the options. The arrow keys always work too.
 | `\` | the [agent rail](views/agents.md#beside-every-view) beside every view |
 | `ctrl+c` | quit |
 
+## Key menus
+
+Some keys open a menu of keys rather than doing one thing, the way Helix's space mode works. `r` on a
+PR in [:reviews](views/reviews.md) or [:prs](views/prs.md) shows its choices in the bottom-right
+corner (`r` remote, `l` local, `h` history, …) and the next key picks one, so `r l` is one
+action. `esc`, or any key not in the menu, closes it without doing anything. The keys popup
+(`` ` ``) lists each menu with what it holds.
+
 ## Asking colinear
 
 `@` opens a chat with an agent that can run colinear. Ask it for something in your own words:

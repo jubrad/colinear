@@ -10,7 +10,7 @@ see, newest activity first. Each row shows:
 - the review decision (approved, changes, in review, draft);
 - a tally of its review feedback (`FEEDBACK`);
 - colinear's own local review of it (`LOCAL`), the way [`:reviews`](reviews.md) shows it: a spinner
-  while it runs, and after `r` while its findings are with the agent (`with agent`). Then how it
+  while it runs, and after `r l` while its findings are with the agent (`with agent`). Then how it
   came out: `◆ reviewed` with its finding count, `✓ sent` with the comments handed over, `◆ clean`
   when there was nothing to act on, `✖ failed`, or `↑` once posted. The header counts the reviews
   still running, and the preview shows the latest step and who the findings are for.
@@ -34,12 +34,12 @@ thread's whole conversation.
 - `a` hands every open and outdated thread to that agent. It works through them, pushes to the same
   branch, and says which it changed and which it disagrees with. It doesn't reply on GitHub; you do.
 
-**Review it, and send the review to the agent that wrote it.** `r` runs colinear's local review
+**Review it, and send the review to the agent that wrote it.** `r l` runs colinear's local review
 of the PR (the same review `:reviews` runs, and it shows up there). When the review finishes, the
 findings it wants acted on go straight to the PR's author. A review colinear already made of the
 PR's current head, and hasn't sent, goes as it is, with no second review. One already sent at this
-head isn't sent again, because the agent hasn't pushed anything since; `r` says so instead. Once the
-PR moves on, `r` reviews it afresh. The findings go to:
+head isn't sent again, because the agent hasn't pushed anything since; `r l` says so instead. Once the
+PR moves on, `r l` reviews it afresh. The findings go to:
 
 - for a PR a colinear task opened, that task's agent, as with `a`;
 - otherwise, the Claude Code or Codex session behind it, resumed headless in the directory it ran
@@ -60,7 +60,7 @@ colinear finds that session by reading the transcripts under `~/.claude/projects
 | `branch` | the session ran on the PR's head branch, in the PR's repository |
 | `mentions` | the transcript contains the PR's URL. Codex records no link of its own. Too weak a tie to send a review to, so it is never picked |
 
-colinear's own review sessions are never picked. A review session is one a review recorded, one running as a review, or one that ran in a `review-<n>` checkout. It's never judged by its name: `r` resumes the author's session under the PR's own name, and that session stays the author. The preview names the session `r` would use, and
+colinear's own review sessions are never picked. A review session is one a review recorded, one running as a review, or one that ran in a `review-<n>` checkout. It's never judged by its name: `r l` resumes the author's session under the PR's own name, and that session stays the author. The preview names the session `r l` would use, and
 `e` steps through the others when there are several. Reading the transcripts makes the daemon's first
 `:prs` read take a few seconds longer. After that only changed transcripts are read again.
 
@@ -79,7 +79,7 @@ colinear's own review sessions are never picked. A review session is one a revie
 |---|---|
 | `i` `k` / ↑ ↓ | move · in the threads, move between threads · `g`/`G` top and bottom |
 | `l` / → | into the threads · `j` / ← back to the list |
-| `r` | review it locally, then send the findings to the agent that wrote it (asks first) |
+| `r` | the review menu ([key menus](../README.md#key-menus)): `r l` review it locally, then send the findings to the agent that wrote it (asks first) · `r r` pre-review it in [:reviews](reviews.md), to edit and post on GitHub · `r h` what went to its author and what came back ([the history](reviews.md#what-went-to-its-author)) |
 | `e` | which agent session gets them, when there are several |
 | `/` | filter by repo, number, title, branch or task |
 | `h` | show PRs quiet past [`hideStaleDays`](../configuration.md) (the `reviews` value) |

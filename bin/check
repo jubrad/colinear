@@ -170,4 +170,9 @@ echo '── option rows'
 npm run check:options
 
 echo
+echo '── key menus'
+# rendered: r in :reviews opens its menu, which owns the next key; h shows the hand-off history
+npm run check:menu
+
+echo
 echo 'ok'

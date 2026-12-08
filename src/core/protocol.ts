@@ -25,6 +25,8 @@ export type PrAction =
    * Send a PR's review to whoever wrote it: as it is when it is ready, current and not yet sent,
    * else after reviewing it (handoffPlan). `r` in :prs, `f` in :reviews.
    */
+  /** colinear's pre-review of the PR, to post on GitHub — onto :reviews' list if it is not there */
+  | { kind: 'review'; repository: string; number: number }
   | { kind: 'reviewToAgent'; repository: string; number: number; session?: { runtime: 'claude' | 'codex'; id: string } };
 
 /**

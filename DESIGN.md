@@ -463,7 +463,7 @@ or Codex session behind it, read from transcripts (`prsessions.ts`). Every actio
 deterministic `gh` call: reply, mark ready, merge, merge when ready. Merge when ready tries no
 method first, because a merge queue sets its own, and never `--admin`. The exceptions are `a`,
 which hands the open feedback to the task's agent, and `r`, which reviews locally and hands the
-findings to the author session (`prhandoff.ts`). PR stacks draw the same way here as in
+findings to the author session (`prhandoff.ts`). Every round is kept on the review as `handoffs` (what was sent, at which head, to whom, and the session's full answer), which `r h` reads as a conversation. PR stacks draw the same way here as in
 :reviews, from one helper (`ui/stacks.ts`) over `stackOrder`.
 
 ## Project plans
@@ -744,8 +744,8 @@ No unit-test framework (deliberate — UI-heavy, fast-moving). What there is ins
 runs a few dozen `*.check.ts` scripts, each a plain tsx program that pins what a typecheck can't
 see. They cover pure helpers (layout, scoring, parsing), the CDC replay, a backup round trip
 between two homes, worktree recovery and change counting on throwaway repos, `gh` calls against a
-fake `gh` on `PATH`, and one view rendered for real with Ink (`views/reviewparam.check.ts`), for a
-bug that lived in an effect. The verification loop is:
+fake `gh` on `PATH`, and :reviews rendered for real with Ink (`views/reviewparam.check.ts`, for a bug
+that lived in an effect; `views/reviewmenu.check.ts`, for its key menu). The verification loop is:
 
 1. `npx tsc --noEmit` — must be clean before every commit. **Ignore editor/LSP diagnostics in this repo; they are chronically stale — trust tsc.**
 2. `npm run build` — refreshes dist so the linked `coli` binary picks up changes.
@@ -826,7 +826,7 @@ If adding tests someday: core/ is mostly pure-ish and dependency-injectable (sto
   character (`i === needle.length` is `0 === 0`), so a bare `:plan` resolved to whatever project came
   back first — and started a planner agent against it. Empty now means no match; callers that mean
   "no filter" special-case it themselves.
-- Key input: views gate their useInput with `isActive` (modals/bars/cmdOpen); AppCtx.setCapture disables global keys while text inputs own the keyboard; setEscHandler lets a view consume esc (clear filters) before the stack pops.
+- Key input: views gate their useInput with `isActive` (modals/bars/cmdOpen, and an open `KeyMenu`: a prefix key whose menu owns the next key, then closes); AppCtx.setCapture disables global keys while text inputs own the keyboard; setEscHandler lets a view consume esc (clear filters) before the stack pops.
 
 ## State & files
 

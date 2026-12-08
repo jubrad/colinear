@@ -535,13 +535,12 @@ the network) still just fails and says so, because re-anchoring cannot help with
 
 | key | what |
 |---|---|
-| `r` | pre-review · **re-review** once posted · `x` cancel one · `u` refresh the list. On a PR in a repo you have not configured, `r` clones it and adds it to your repos first ([details](../configuration.md#repos)) |
-| `c` | the same, on a [model and with instructions](#a-different-model-your-own-instructions) you pick — kept on the review |
+| `r` | the **review menu** ([key menus](../README.md#key-menus)): `r r` pre-review to post on GitHub, or **re-review** once posted · `r l` local: send the findings to the agent that wrote the PR (below) · `r c` remote on a [model and with instructions](#a-different-model-your-own-instructions) you pick, kept on the review (`c` alone too) · `r h` the [hand-off history](#what-went-to-its-author). On a PR in a repo you have not configured, a review clones it and adds it to your repos first ([details](../configuration.md#repos)). `x` cancels one, `u` refreshes the list |
 | `enter` | the annotated diff · `d` the review document |
 | `l` `j` / → ← | into and out of the [preview](#side-by-side), on a wide terminal — `enter` there opens the diff at that finding |
 | `p` post · `A` approve · `X` request changes · `n` attach a note that rides along |
 | `s` | hand the terminal to that review's claude session |
-| `f` | **send the findings to the agent that wrote the PR**: the colinear task that opened it, or else the Claude Code or Codex session behind it, found the way [:prs](prs.md) finds it. The same rule as `r` in :prs: a finished review of the PR's current head that hasn't been sent goes as it is. One already sent at this head isn't sent twice. Anything else (never reviewed, failed, or pushed since) is reviewed first, and the findings sent when that's done. It asks first. Nothing reaches GitHub: the agent fixes and pushes, or says why not, and its answer lands in the review's activity |
+| `r l` | **send the findings to the agent that wrote the PR**: the colinear task that opened it, or else the Claude Code or Codex session behind it, found the way [:prs](prs.md) finds it. The same rule as `r` in :prs: a finished review of the PR's current head that hasn't been sent goes as it is. One already sent at this head isn't sent twice. Anything else (never reviewed, failed, or pushed since) is reviewed first, and the findings sent when that's done. It asks first. Nothing reaches GitHub: the agent fixes and pushes, or says why not, and its answer lands in the review's activity |
 | `w` | **merge when ready**: GitHub merges the PR once its requirements are met, or adds it to the merge queue where the base branch has one. It asks first, and `w` again turns it off. A PR already in the queue is left to GitHub (`o` opens it). The list shows `auto` or `queued` where the draft/open column was, and the preview says so. It's the same `gh pr merge --auto` call `w` makes in [:prs](prs.md) and never uses `--admin` |
 | `,` | sort: needs-me / reviewed / updated / size / repo / author / cost — the [sort bar](../README.md#sorting) (`S` too). Remembered |
 | `m` | only yours, or every review. Remembered |
@@ -678,3 +677,14 @@ comments count too, since GitHub doesn't tell them apart there. Naming it with
 
 Reviews staled by the old behaviour recover on their own: once per daemon start, stale reviews whose
 PR is still open and carries a review of yours get their status back from GitHub's record.
+
+## What went to its author
+
+`r h` shows every round of a PR's review that went back to the agent that wrote it, as a
+conversation, oldest first. Each round shows the head it reviewed, how many comments, and who
+they went to, then what colinear sent and what the agent answered. You can follow review, reply,
+push and review again without opening the author's transcript, where those turns are mixed in with
+everything else the session did. `s` resumes that session to pick it up yourself. When a colinear
+task opened the PR, its agent answers in the task's own activity, and `enter` opens the task. The
+last twenty rounds are kept on the review, each answer up to 8,000 characters. The same history
+opens from [:prs](prs.md) with `r h`.
