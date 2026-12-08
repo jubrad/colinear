@@ -153,6 +153,8 @@ export function PrsView(props: { param?: string }) {
     if (!selected?.threads.length) setFocus('list');
   }, [selected?.id]);
 
+  /** a menu pick: run it, or — with `confirmMenuActions` on — ask first */
+  const confirmOr = (c: { action: PrAction; text: string }) => (ctx.cfg.confirmMenuActions ? setConfirm(c) : act(c.action));
   const act = (action: PrAction) => {
     setBusy(`${action.kind === 'reply' ? 'replying' : action.kind === 'ready' ? 'marking ready' : action.kind === 'merge' ? 'merging' : action.kind === 'auto-merge' ? (action.enable ? 'turning on merge when ready' : 'turning off merge when ready') : action.kind === 'reviewToAgent' ? 'starting the review' : action.kind === 'review' ? 'starting the pre-review' : 'handing the feedback over'}…`);
     void ctx.dispatcher.prAction(action).then((r) => {
@@ -231,7 +233,10 @@ export function PrsView(props: { param?: string }) {
         const local = localOf(selected);
         const plan = handoffPlan(local);
         if (plan === 'sent') return ctx.toast(`${selected.id}: its review already went to ${local?.handoff?.to ?? to}, and nothing has been pushed since`, 'info');
-        return setConfirm({
+        // a session active in the last ten minutes may still be open in a
+        // terminal: resuming it here would make a second writer, so that one
+        // asks whatever confirmMenuActions says
+        return (live ? setConfirm : confirmOr)({
           action: { kind: 'reviewToAgent', ...ref, session: task ? undefined : { runtime: agent!.runtime, id: agent!.id } },
           text: plan === 'send'
             ? `send the review colinear already made of ${selected.id} (${local?.findings?.length ?? 0} findings) to ${to}${live}?`
@@ -277,19 +282,19 @@ export function PrsView(props: { param?: string }) {
               key: 'r',
               label: 'ready for review',
               disabled: selected.isDraft ? undefined : `${selected.id} is already ready for review`,
-              run: () => setConfirm({ action: { kind: 'ready', ...ref }, text: `mark ${selected.id} ready for review?` }),
+              run: () => confirmOr({ action: { kind: 'ready', ...ref }, text: `mark ${selected.id} ready for review?` }),
             },
             {
               key: 'm',
               label: `merge it now${verdict}`,
               disabled: selected.isDraft ? `${selected.id} is a draft — m r marks it ready first` : undefined,
-              run: () => setConfirm({ action: { kind: 'merge', ...ref }, text: `merge ${selected.id}${verdict}?` }),
+              run: () => confirmOr({ action: { kind: 'merge', ...ref }, text: `merge ${selected.id}${verdict}?` }),
             },
             {
               key: 'w',
               label: when.enable === false ? 'merge when ready: turn it off' : 'merge when ready',
               disabled: when.toast,
-              run: () => setConfirm({ action: { kind: 'auto-merge', ...ref, enable: when.enable! }, text: when.ask! }),
+              run: () => confirmOr({ action: { kind: 'auto-merge', ...ref, enable: when.enable! }, text: when.ask! }),
             },
           ],
         });

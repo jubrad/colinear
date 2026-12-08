@@ -1070,6 +1070,12 @@ export interface Config {
    * Code's SendMessage while they run — alongside colinear's own channels.
    */
   nativeClaudeChannels: boolean;
+  /**
+   * Ask `y` before running what a key menu picked — `r l`, `p a`, `m m`, …
+   * (default off: the menu is the deliberate step, two keys no stray press
+   * hits). Single keys that reach GitHub still ask either way.
+   */
+  confirmMenuActions: boolean;
   /** how often the daemon asks GitHub for review requests and refreshes the PRs it tracks (default 60, at least 30) */
   reviewPollSeconds: number;
   /**

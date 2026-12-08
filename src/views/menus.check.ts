@@ -25,7 +25,7 @@ const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));
 
 /** what reached the daemon, and where the view navigated, in order */
 const calls: string[] = [];
-function harness(view: () => ReturnType<typeof createElement>, dispatcher: object = {}, uiStart: Record<string, unknown> = {}) {
+function harness(view: () => ReturnType<typeof createElement>, dispatcher: object = {}, cfgExtra: object = {}, uiStart: Record<string, unknown> = {}) {
   const out = Object.assign(new PassThrough(), { columns: 160, rows: 40, isTTY: true });
   let frame = '';
   out.on('data', (d: Buffer) => {
@@ -37,7 +37,7 @@ function harness(view: () => ReturnType<typeof createElement>, dispatcher: objec
   function Host() {
     const [ui, setUi] = useState<Record<string, unknown>>(uiStart);
     const ctx = {
-      cfg: { repos: [], hideStaleDays: { board: 21, tasks: 21, reviews: 21 } },
+      cfg: { repos: [], hideStaleDays: { board: 21, tasks: 21, reviews: 21 }, ...cfgExtra },
       teams: [], size: { columns: 160, rows: 40 }, now: Date.now(), cmdOpen: false, fullScreen: false, setFullScreen() {},
       ui, setUi: (p: Record<string, unknown>) => setUi((u) => ({ ...u, ...p })),
       setCapture() {}, setEscHandler() {}, toast: (t: string) => toasts.push(t), navigate: (...a: unknown[]) => calls.push(`navigate ${JSON.stringify(a)}`), back() {}, quit() {},
@@ -69,9 +69,7 @@ const base = { activity: [], chat: [], costUsd: 0, tokens: { input: 0, output: 0
   check('p opens the post menu', /post the comments \(1\)/.test(h.plain()) && /approve, with the review/.test(h.plain()) && /request changes/.test(h.plain()));
   h.stdin.write('a');
   await wait();
-  check('p a asks before approving', /approve o\/r#1\?/.test(h.plain()), h.plain().slice(-400));
-  h.stdin.write('n');
-  await wait();
+  check('p a approves at once, asking nothing', calls.some((c) => c.startsWith('reviewVerdict') && c.includes('approve')) && !/approve o\/r#1\?/.test(h.plain()), calls.join(' | '));
   h.stdin.write('v');
   await wait();
   check('v opens the view menu', /what the list shows/.test(h.plain()) && /only yours/.test(h.plain()));
@@ -99,12 +97,30 @@ const base = { activity: [], chat: [], costUsd: 0, tokens: { input: 0, output: 0
   await wait();
   check('v o leaves your own PRs out', /THEIRS pr/.test(h.plain()) && !/MINE pr/.test(h.plain()) && /without your own PRs/.test(h.plain()), h.plain().slice(0, 600));
   h.app.unmount();
-  const d = harness(() => createElement(ReviewsView, { param: 'diff:o/r#4' }), {}, { reviewsHideOwn: true });
+  const d = harness(() => createElement(ReviewsView, { param: 'diff:o/r#4' }), {}, {}, { reviewsHideOwn: true });
   await wait(800);
   check('diff:<id> opens that PR in the annotated diff, filtered out or not', calls.some((c) => c.startsWith('reviewDiff') && c.includes('o/r#4')) && /o\/r#4/.test(d.plain()), calls.join(' | '));
   d.app.unmount();
   store.deleteReview('o/r#3');
   store.deleteReview('o/r#4');
+}
+
+// confirmMenuActions on: the same pick asks first, and sends nothing until y
+{
+  calls.length = 0;
+  store.upsertReview({ ...base, id: 'o/r#2', number: 2, title: 'SECOND pr', status: 'ready', summary: 's', findings: [] } as never);
+  const h = harness(() => createElement(ReviewsView, {}), {}, { confirmMenuActions: true });
+  await wait(800);
+  h.stdin.write('p');
+  await wait();
+  h.stdin.write('a');
+  await wait();
+  check('with confirmMenuActions on, p a asks first', /approve o\/r#2\?/.test(h.plain()) && !calls.some((c) => c.startsWith('reviewVerdict')), calls.join(' | '));
+  h.stdin.write('y');
+  await wait();
+  check('and approves on y', calls.some((c) => c.startsWith('reviewVerdict') && c.includes('approve')));
+  h.app.unmount();
+  store.deleteReview('o/r#2');
 }
 
 // :pulls — m
@@ -123,9 +139,7 @@ const base = { activity: [], chat: [], costUsd: 0, tokens: { input: 0, output: 0
   await wait();
   h.stdin.write('m');
   await wait();
-  check('m m asks before merging', /merge o\/app#12\?/.test(h.plain()));
-  h.stdin.write('n');
-  await wait();
+  check('m m merges at once, asking nothing', calls.some((c) => c.includes('"kind":"merge"')) && !/merge o\/app#12\?/.test(h.plain()), calls.join(' | '));
   h.stdin.write('\r');
   await wait();
   check("enter opens its code in :reviews' diff", calls.some((c) => c === 'navigate ["reviews","diff:o/app#12"]'), calls.join(' | '));
@@ -195,5 +209,5 @@ if (failures.length) {
   console.error(`FAIL\n  ${failures.join('\n  ')}`);
   process.exit(1);
 }
-console.log("ok — p posts, v changes what the list shows (even an empty one), m ships, and the finder\n     narrows everything colinear holds and opens the one you pick");
+console.log("ok — a menu pick runs at once (confirmMenuActions asks first), p posts, v changes what the list shows (even an empty one), m ships, and the finder\n     narrows everything colinear holds and opens the one you pick");
 process.exit(0);
