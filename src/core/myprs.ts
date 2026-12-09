@@ -78,7 +78,24 @@ export interface MyPrsState {
   error?: string;
   /** what the read under way has got to, for the view to say while it shows the older list */
   progress?: string;
+  /** what you said to each PR's agent session with `M`, and what it answered, by PR id */
+  exchanges?: Record<string, PrExchange[]>;
 }
+
+/** One message to the agent session behind a PR (`M` in :pulls), and its answer. */
+export interface PrExchange {
+  at: number;
+  /** `claude 1a2b3c4d` */
+  to: string;
+  session: { runtime: 'claude' | 'codex'; id: string };
+  sent: string;
+  reply?: string;
+  state: 'sending' | 'answered' | 'failed';
+}
+
+/** Exchanges kept per PR, and how much of an answer each keeps. */
+const EXCHANGES = 20;
+const EXCHANGE_REPLY = 8000;
 
 /**
  * The last read laid under a fresh partial one: PRs it carries replace their
@@ -236,7 +253,15 @@ export async function fetchPrsByRef(refs: Array<{ repository: string; number: nu
     return `p${i}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { pullRequest(number: ${Math.floor(r.number)}) { ...F } }`;
   });
   const query = `query {\n${parts.join('\n')}\n}\nfragment F on PullRequest {${PR_FIELDS}\n}`;
-  const { stdout } = await exec('gh', ['api', 'graphql', '-f', `query=${query}`], { maxBuffer: 32 * 1024 * 1024 });
+  // One PR GitHub will not return — deleted, or in a repo this login lost —
+  // makes gh exit non-zero for the whole batch, though the answer still
+  // carries every other PR. Read what came back rather than lose them all.
+  const stdout = await exec('gh', ['api', 'graphql', '-f', `query=${query}`], { maxBuffer: 32 * 1024 * 1024 })
+    .then((r) => r.stdout)
+    .catch((err: { stdout?: string }) => {
+      if (err?.stdout?.includes('"data"')) return err.stdout;
+      throw err;
+    });
   const data = (JSON.parse(stdout) as { data?: Record<string, { pullRequest?: Node | null } | null> }).data ?? {};
   return Object.values(data).flatMap((repo) => (repo?.pullRequest?.repository ? [{ ...toMyPr(repo.pullRequest, me), state: repo.pullRequest.state }] : []));
 }
@@ -352,8 +377,8 @@ export class MyPrs {
     this.state = { prs: [], at: 0, loading: false };
     if (!cacheFile) return;
     try {
-      const saved = JSON.parse(readFileSync(cacheFile, 'utf8')) as { prs?: MyPr[]; at?: number };
-      if (Array.isArray(saved.prs)) this.state = { prs: saved.prs, at: saved.at ?? 0, loading: false };
+      const saved = JSON.parse(readFileSync(cacheFile, 'utf8')) as { prs?: MyPr[]; at?: number; exchanges?: MyPrsState['exchanges'] };
+      if (Array.isArray(saved.prs)) this.state = { prs: saved.prs, at: saved.at ?? 0, loading: false, exchanges: saved.exchanges };
     } catch {
       // no cache yet, or an unreadable one: the first read fills it
     }
@@ -412,11 +437,30 @@ export class MyPrs {
     return this.inflight;
   }
 
+  /**
+   * What an action just did to one PR, shown at once rather than after the
+   * next read: marked ready, merge when ready on or off. `null` drops it —
+   * merged. The read that follows confirms it or puts it right.
+   */
+  patch(id: string, change: Partial<MyPr> | null): void {
+    const prs = change === null ? this.state.prs.filter((p) => p.id !== id) : this.state.prs.map((p) => (p.id === id ? { ...p, ...change } : p));
+    this.set({ prs });
+  }
+
+  /** A message to a PR's agent session, or what became of it: kept with the PR, newest last. */
+  exchange(prId: string, ex: PrExchange): void {
+    const list = this.state.exchanges?.[prId] ?? [];
+    const at = list.findIndex((x) => x.at === ex.at);
+    const next = (at === -1 ? [...list, ex] : list.map((x, i) => (i === at ? ex : x))).slice(-EXCHANGES);
+    this.set({ exchanges: { ...this.state.exchanges, [prId]: next.map((x) => (x.reply ? { ...x, reply: x.reply.slice(0, EXCHANGE_REPLY) } : x)) } });
+    this.save();
+  }
+
   private save() {
     if (!this.cacheFile) return;
     try {
       mkdirSync(dirname(this.cacheFile), { recursive: true });
-      writeFileSync(`${this.cacheFile}.tmp`, JSON.stringify({ prs: this.state.prs, at: this.state.at }));
+      writeFileSync(`${this.cacheFile}.tmp`, JSON.stringify({ prs: this.state.prs, at: this.state.at, exchanges: this.state.exchanges }));
       renameSync(`${this.cacheFile}.tmp`, this.cacheFile);
     } catch (err) {
       log(`my prs: cache: ${String(err).slice(0, 200)}`);

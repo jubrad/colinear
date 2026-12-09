@@ -29,7 +29,7 @@ The preview shows the PR's branch, review verdicts, every thread with its state,
 thread's whole conversation.
 
 **From here, on the task that opened the PR:**
-- `M` messages its agent, and `s` opens its session menu (`s s` attach, `s h` a shell, `s d` its diff), as on
+- `M` messages its agent (for a PR with no colinear task, see *Talking to the session behind it* below), and `s` opens its session menu (`s s` attach, `s h` a shell, `s d` its diff), as on
   the board.
 - `a` hands every open and outdated thread to that agent. It works through them, pushes to the same
   branch, and says which it changed and which it disagrees with. It doesn't reply on GitHub; you do.
@@ -96,3 +96,18 @@ far it has got. A whole read is a search of several pages, a few seconds each. S
 with **the PRs on your screen**: one direct query, a second or two, which also drops any that merged
 or closed since. The search then fills in the rest page by page, and each step reaches the view as
 it lands. Anything still shown from the old read stays until the search confirms or replaces it.
+
+## Talking to the session behind it
+
+A PR no colinear task opened can still have an agent behind it: the Claude Code or Codex session
+found the way `r l` finds it (the preview names it, and `e` picks another). `M` opens a
+conversation with that session. Type a message and `ctrl+d` sends it. The session is resumed
+headless in the directory it ran in, a spinner shows while it works, and its answer appears in
+full beneath your message. Earlier messages stay in the conversation, kept with the PR across
+restarts, and `pgup`/`pgdn` scroll back. Turns take their place in line: a message sent while the
+session is answering another (or working through a review from `r l`) goes next, never alongside.
+Nothing reaches GitHub. Whatever the session does, it does with its own permissions, as when you
+resume it yourself.
+
+**`m r`, `m m` and `m w` show at once.** The row changes the moment GitHub confirms, and that PR is
+read again first, so you don't wait on the whole list.

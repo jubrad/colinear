@@ -40,7 +40,7 @@ import { store } from './core/store.js';
 import { TodoManager } from './core/todolist.js';
 import { JobRunner } from './core/jobs.js';
 import { AskChat } from './core/ask.js';
-import { addressText, markReady, mergePr, mergeWhenReady, MyPrs, replyToComment, taskForPr } from './core/myprs.js';
+import { addressText, markReady, mergePr, mergeWhenReady, MyPrs, type PrExchange, replyToComment, taskForPr } from './core/myprs.js';
 import { agentNamed, knownAgents } from './core/agent.js';
 import { CATALOG_REFRESH_MS, getCatalog, loadCatalog, refreshCatalog, saveCatalog } from './core/modelcatalog.js';
 
@@ -490,12 +490,24 @@ export async function runDaemon(): Promise<void> {
             await replyToComment(a.repository, a.number, a.commentId, a.body);
             return `replied on ${label}`;
           }
+          // each shows on its row the moment GitHub says yes, not after the next read
+          const id = `${a.repository}#${a.number}`;
           if (a.kind === 'ready') {
             await markReady(a.repository, a.number);
+            myPrs.patch(id, { isDraft: false });
             return `${label} is ready for review`;
           }
-          if (a.kind === 'merge') return `merged ${label} (${await mergePr(a.repository, a.number)})`;
-          if (a.kind === 'auto-merge') return mergeWhenReady(a.repository, a.number, a.enable);
+          if (a.kind === 'merge') {
+            const method = await mergePr(a.repository, a.number);
+            myPrs.patch(id, null);
+            return `merged ${label} (${method})`;
+          }
+          if (a.kind === 'auto-merge') {
+            const said = await mergeWhenReady(a.repository, a.number, a.enable);
+            myPrs.patch(id, { autoMerge: a.enable || undefined });
+            return said;
+          }
+          if (a.kind === 'message') return messageSession(a);
           if (a.kind === 'reviewToAgent') return reviewToAgent(a);
           if (a.kind === 'review') {
             const pr = myPrs.get().prs.find((p) => p.repository === a.repository && p.number === a.number);
@@ -521,7 +533,8 @@ export async function runDaemon(): Promise<void> {
         void run()
           .then((text) => {
             done(true, text);
-            void myPrs.refresh();
+            // that PR first: a read of the rows on screen is seconds, the whole list fifteen
+            void myPrs.refresh([`${a.repository}#${a.number}`]);
             // the same PR may be on :reviews, which shows merge when ready too
             if (a.kind === 'auto-merge' || a.kind === 'merge') void pollReviewRequests(cfg);
           })
@@ -685,6 +698,42 @@ export async function runDaemon(): Promise<void> {
    */
   /** the hand-off each author session is busy with, so the next waits its turn */
   const sessionTurns = new Map<string, Promise<{ ok: boolean; text: string }>>();
+  /** one conversation, one writer: a turn in a session waits for the one before it, hand-off or message */
+  const takeTurn = (session: PrSession, run: () => Promise<{ ok: boolean; text: string }>) => {
+    const key = `${session.runtime}:${session.id}`;
+    const ahead = sessionTurns.get(key);
+    const turn = (ahead ?? Promise.resolve()).then(run, run);
+    sessionTurns.set(key, turn);
+    void turn.finally(() => {
+      if (sessionTurns.get(key) === turn) sessionTurns.delete(key);
+    });
+    return { turn, waited: Boolean(ahead) };
+  };
+
+  /**
+   * `M` in :pulls on a PR no colinear task opened: the message, to the agent
+   * session behind it, resumed headless in the directory it ran in. Answers
+   * at once; the exchange — sent, then the answer in full — lands on the PR's
+   * conversation, which the view draws as it changes.
+   */
+  async function messageSession(a: Extract<PrAction, { kind: 'message' }>): Promise<string> {
+    const label = `${a.repository}#${a.number}`;
+    const pr = myPrs.get().prs.find((p) => p.repository === a.repository && p.number === a.number);
+    if (!pr) throw new Error(`${label} is not in the list — u reads it again`);
+    const session = pr.sessions?.find((s) => s.runtime === a.session.runtime && s.id === a.session.id);
+    if (!session) throw new Error(`that session is no longer behind ${label} — u reads the list again`);
+    const to = sessionTag(session);
+    const ex: PrExchange = { at: Date.now(), to, session: { runtime: session.runtime, id: session.id }, sent: a.text, state: 'sending' };
+    myPrs.exchange(pr.id, ex);
+    const { turn, waited } = takeTurn(session, () =>
+      sendToSession(cfg, session, pr, a.text, 'you messaged it from :pulls (M)').catch((err: unknown) => ({ ok: false, text: String((err as Error)?.message ?? err) })),
+    );
+    void turn.then((r) => {
+      myPrs.exchange(pr.id, { ...ex, state: r.ok ? 'answered' : 'failed', reply: r.text });
+      broadcast({ t: 'toast', text: r.ok ? `${to} answered about ${label} — M shows it` : `${label}: ${r.text.slice(0, 160)}`, kind: r.ok ? 'ok' : 'err' });
+    });
+    return waited ? `${to} is busy with another turn — your message goes next` : `sent to ${to}, resumed in ${session.cwd}`;
+  }
   async function reviewToAgent(a: Extract<PrAction, { kind: 'reviewToAgent' }>): Promise<string> {
     const label = `${a.repository}#${a.number}`;
     const same = (p: { repository: string; number: number }) => p.repository.toLowerCase() === a.repository.toLowerCase() && p.number === a.number;
@@ -764,15 +813,11 @@ export async function runDaemon(): Promise<void> {
       toast(`${label}: ${what} sent to ${to} — it is working on them (:agents)`, 'info');
       // one conversation, one writer: hand-offs to the same session take turns.
       // Three PRs by one author used to resume its session three times at once
-      const key = `${session!.runtime}:${session!.id}`;
-      const ahead = sessionTurns.get(key);
-      if (ahead) store.addReviewActivity(review.id, `waiting for ${to} to finish another PR's review first`);
-      const turn = (ahead ?? Promise.resolve()).then(() =>
+      const { turn, waited } = takeTurn(session!, () =>
         sendToSession(cfg, session!, done, text).catch((err: unknown) => ({ ok: false, text: String((err as Error)?.message ?? err) })),
       );
-      sessionTurns.set(key, turn);
+      if (waited) store.addReviewActivity(review.id, `waiting for ${to} to finish another turn first`);
       const r = await turn;
-      if (sessionTurns.get(key) === turn) sessionTurns.delete(key);
       handoff(r.ok ? 'sent' : 'failed', findings.length);
       record({ state: r.ok ? 'sent' : 'failed', reply: r.text.slice(0, HANDOFF_REPLY) });
       store.addReviewActivity(review.id, r.ok ? `${to} answered: ${r.text.replace(/\s+/g, ' ').slice(0, 300)}` : `${to} failed: ${r.text}`);

@@ -70,7 +70,13 @@ export function findingsText(review: Review, findings: ReviewFinding[]): string 
  * directory, and the agent's edits belong in that checkout. Shows in :agents
  * while it works.
  */
-export async function sendToSession(cfg: Config, session: PrSession, review: Review, text: string): Promise<{ ok: boolean; text: string }> {
+export async function sendToSession(
+  cfg: Config,
+  session: PrSession,
+  review: Pick<Review, 'repository' | 'number'>,
+  text: string,
+  origin = 'you pressed r in :pulls: the review, back to its author',
+): Promise<{ ok: boolean; text: string }> {
   if (!existsSync(session.cwd)) {
     return { ok: false, text: `${sessionTag(session)} ran in ${session.cwd}, which is gone — it cannot be resumed there` };
   }
@@ -80,7 +86,7 @@ export async function sendToSession(cfg: Config, session: PrSession, review: Rev
     cwd: session.cwd,
     resume: session.id,
     permissions: { mode: cfg.agentPermissionMode, deny: cfg.denyTools },
-    agent: { kind: 'work', label: `${review.repository}#${review.number}`, origin: 'you pressed r in :pulls: the review, back to its author' },
+    agent: { kind: 'work', label: `${review.repository}#${review.number}`, origin },
     callbacks: {
       onActivity: () => {},
       onSessionId: () => {},
