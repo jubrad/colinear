@@ -1582,11 +1582,11 @@ conversation.</p>
 </tr>
 <tr>
 <td><code>m</code></td>
-<td>the <strong>ship menu</strong>: <code>m r</code> mark it ready for review · <code>m m</code> merge it now, with the first method the repo allows (squash, then merge commit, then rebase), saying if it isn't approved or CI isn't green · <code>m w</code> merge when ready (below), or turn it off. Each asks first</td>
+<td>the <strong>ship menu</strong>: <code>m r</code> mark it ready for review · <code>m m</code> merge it now, with the first method the repo allows (squash, then merge commit, then rebase), saying if it isn't approved or CI isn't green · <code>m w</code> merge when ready (below), or turn it off. Each runs at once; <code>confirmMenuActions</code> makes them ask first</td>
 </tr>
 <tr>
 <td><code>m w</code></td>
-<td><strong>merge when ready</strong>: GitHub merges it once it's approved and green, or adds it to the merge queue where the base branch has one. With a queue, no method is passed, since the queue sets its own. Without one, it uses the method <code>!</code> would. It asks first, <code>w</code> again turns it off, and a PR already in the queue is left to GitHub. The decision column reads <code>auto</code> or <code>queued</code> while it's on. The same key does the same in <a href="../reviews/">:reviews</a></td>
+<td><strong>merge when ready</strong>: GitHub merges it once it's approved and green, or adds it to the merge queue where the base branch has one. With a queue, no method is passed, since the queue sets its own. Without one, it uses the method <code>!</code> would. <code>w</code> again turns it off, and a PR already in the queue is left to GitHub. The decision column reads <code>auto</code> or <code>queued</code> while it's on. The same key does the same in <a href="../reviews/">:reviews</a></td>
 </tr>
 <tr>
 <td><code>enter</code></td>
@@ -1620,7 +1620,7 @@ conversation.</p>
 </tr>
 <tr>
 <td><code>r</code></td>
-<td>the review menu (<a href="../../#key-menus">key menus</a>): <code>r l</code> review it locally, then send the findings to the agent that wrote it (asks first) · <code>r r</code> pre-review it in <a href="../reviews/">:reviews</a>, to edit and post on GitHub · <code>r h</code> what went to its author and what came back (<a href="../reviews/#what-went-to-its-author">the history</a>)</td>
+<td>the review menu (<a href="../../#key-menus">key menus</a>): <code>r l</code> review it locally, then send the findings to the agent that wrote it (it asks first only when that session was active in the last ten minutes, or with <code>confirmMenuActions</code>) · <code>r r</code> pre-review it in <a href="../reviews/">:reviews</a>, to edit and post on GitHub · <code>r h</code> what went to its author and what came back (<a href="../reviews/#what-went-to-its-author">the history</a>)</td>
 </tr>
 <tr>
 <td><code>e</code></td>
