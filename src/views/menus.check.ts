@@ -123,6 +123,29 @@ const base = { activity: [], chat: [], costUsd: 0, tokens: { input: 0, output: 0
   store.deleteReview('o/r#2');
 }
 
+// :pulls — M on a PR with no colinear task: a conversation with the session behind it
+{
+  calls.length = 0;
+  const session = { runtime: 'claude' as const, id: '1a2b3c4d-0000-4000-8000-000000000000', cwd: '/w', title: 'built it', updatedAt: 0, interactive: true, via: 'named' as const, path: '/p', bytes: 0 };
+  const pr: MyPr = { id: 'o/app#20', repository: 'o/app', number: 20, url: 'u20', title: 'SOLO', isDraft: true, updatedAt: now, headRefName: 'f', baseRefName: 'main', verdicts: [], threads: [], sessions: [session] };
+  let push: (st: unknown) => void = () => {};
+  const state = { prs: [pr], at: Date.now(), loading: false, exchanges: { 'o/app#20': [{ at: 1, to: 'claude 1a2b3c4d', session: { runtime: 'claude', id: session.id }, sent: 'EARLIER-QUESTION', reply: 'EARLIER-ANSWER in full', state: 'answered' }] } };
+  const h = harness(() => createElement(PrsView, {}), { myPrs: async () => state, onMyPrs: (fn: (st: unknown) => void) => ((push = fn), () => {}) });
+  await wait(800);
+  h.stdin.write('M');
+  await wait();
+  check('M opens a conversation with the session, showing what was said and answered', /talk to the agent behind o\/app#20/.test(h.plain()) && /EARLIER-QUESTION/.test(h.plain()) && /EARLIER-ANSWER in full/.test(h.plain()), h.plain().slice(0, 900));
+  h.stdin.write('NEW-MESSAGE');
+  await wait();
+  h.stdin.write('\x04');
+  await wait();
+  check('ctrl+d sends it to that session', calls.some((c) => c.startsWith('prAction') && c.includes('"kind":"message"') && c.includes('NEW-MESSAGE') && c.includes(session.id)), calls.join(' | '));
+  push({ ...state, exchanges: { 'o/app#20': [...state.exchanges['o/app#20'], { at: 2, to: 'claude 1a2b3c4d', session: { runtime: 'claude', id: session.id }, sent: 'NEW-MESSAGE', state: 'sending' }] } });
+  await wait();
+  check('a spinner shows while it answers', /is working on it/.test(h.plain()));
+  h.app.unmount();
+}
+
 // :pulls — m
 {
   const pr: MyPr = { id: 'o/app#12', repository: 'o/app', number: 12, url: 'u12', title: 'SHIP-ME', isDraft: false, updatedAt: now, headRefName: 'f', baseRefName: 'main', reviewDecision: 'APPROVED', ci: 'SUCCESS', verdicts: [], threads: [] };

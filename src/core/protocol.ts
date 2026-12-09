@@ -27,6 +27,8 @@ export type PrAction =
    */
   /** colinear's pre-review of the PR, to post on GitHub — onto :reviews' list if it is not there */
   | { kind: 'review'; repository: string; number: number }
+  /** `M` in :pulls on a PR no colinear task opened: a message to the agent session behind it, resumed headless */
+  | { kind: 'message'; repository: string; number: number; session: { runtime: 'claude' | 'codex'; id: string }; text: string }
   | { kind: 'reviewToAgent'; repository: string; number: number; session?: { runtime: 'claude' | 'codex'; id: string } };
 
 /**

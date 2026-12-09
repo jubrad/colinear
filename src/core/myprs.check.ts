@@ -106,6 +106,24 @@ esac
   rmSync(dir, { recursive: true, force: true });
 }
 
+// an action shows on its row at once, and a conversation with a PR's session is kept
+{
+  const dir2 = mkdtempSync(join(tmpdir(), 'coli-myprs2-'));
+  const file2 = join(dir2, 'myprs.json');
+  const row = { id: 'o/app#5', repository: 'o/app', number: 5, title: 't', url: '', isDraft: true, updatedAt: '2026-01-01', headRefName: 'h', baseRefName: 'main', verdicts: [], threads: [] } as MyPr;
+  writeFileSync(file2, JSON.stringify({ prs: [row], at: 1 }));
+  const m = new MyPrs(file2);
+  m.patch('o/app#5', { isDraft: false });
+  check('marked ready shows at once', m.get().prs[0].isDraft === false);
+  m.exchange('o/app#5', { at: 1, to: 'claude x', session: { runtime: 'claude', id: 'x' }, sent: 'hi', state: 'sending' });
+  m.exchange('o/app#5', { at: 1, to: 'claude x', session: { runtime: 'claude', id: 'x' }, sent: 'hi', state: 'answered', reply: 'hello' });
+  check('an exchange is updated in place, not added twice', m.get().exchanges?.['o/app#5']?.length === 1 && m.get().exchanges?.['o/app#5']?.[0].reply === 'hello');
+  check('and kept across a restart', new MyPrs(file2).get().exchanges?.['o/app#5']?.[0].reply === 'hello');
+  m.patch('o/app#5', null);
+  check('merged drops it from the list at once', m.get().prs.length === 0);
+  rmSync(dir2, { recursive: true, force: true });
+}
+
 if (failures.length) {
   console.error(`my prs: ${failures.length} failed\n  ${failures.join('\n  ')}`);
   process.exit(1);

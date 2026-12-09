@@ -19,6 +19,7 @@ import { attachTo } from '../core/attach.js';
 import { stackLines, toggled, type StackLine } from '../ui/stacks.js';
 import { stackOrder } from '../core/reviews.js';
 import { Popup } from '../ui/Popup.js';
+import { SessionChat } from '../ui/SessionChat.js';
 import { TextArea } from '../ui/TextArea.js';
 import { useTaskActions } from './taskActions.js';
 import { authorSession, authorSessions, handoffPlan, sessionTag } from '../core/prhandoff.js';
@@ -102,7 +103,9 @@ export function PrsView(props: { param?: string }) {
   /** the `r` menu, and the hand-off history it opens, over the list */
   const [menu, setMenu] = useState<KeyMenuDef>();
   const [history, setHistory] = useState<string>();
-  useEffect(() => ctx.setCapture(filtering || Boolean(replying) || Boolean(menu) || Boolean(history)), [filtering, replying, menu, history]);
+  /** `M` on a PR no colinear task opened: the conversation with the session behind it, by PR id */
+  const [chatting, setChatting] = useState<string>();
+  useEffect(() => ctx.setCapture(filtering || Boolean(replying) || Boolean(menu) || Boolean(history) || Boolean(chatting)), [filtering, replying, menu, history, chatting]);
   useEffect(() => () => ctx.setCapture(false), []);
 
   const quietMs = ctx.cfg.hideStaleDays.reviews * 86_400_000;
@@ -303,9 +306,15 @@ export function PrsView(props: { param?: string }) {
       if (input === 't' && task) return ctx.navigate('task', task.issue.identifier);
       // the task's keys — message (M), its session menu (s) — on the task that opened it
       if (task && ['M', 's'].includes(input)) return actions.handleKey(input, key, task);
-      if (!task && ['M', 's'].includes(input)) ctx.toast(`no colinear task opened ${selected.id}`, 'info');
+      // no colinear task: M talks to the agent session behind it instead — any
+      // Claude Code or Codex session on this machine, colinear's or not
+      if (!task && input === 'M') {
+        if (agent) return setChatting(selected.id);
+        return ctx.toast(selected.sessions === undefined ? `still looking for the sessions behind ${selected.id}` : `no colinear task or agent session behind ${selected.id} to message`, 'info');
+      }
+      if (!task && input === 's') ctx.toast(`no colinear task opened ${selected.id}`, 'info');
     },
-    { isActive: !filtering && !replying && !menu && !history && !actions.busy && !ctx.cmdOpen },
+    { isActive: !filtering && !replying && !menu && !history && !chatting && !actions.busy && !ctx.cmdOpen },
   );
 
   const wide = pane.width >= SPLIT_MIN;
@@ -395,6 +404,7 @@ export function PrsView(props: { param?: string }) {
             local={localOf(selected)}
             agent={agent}
             agents={agents.length}
+            talking={Boolean(state.exchanges?.[selected.id]?.some((x) => x.state === 'sending'))}
             threads={threads}
             threadIdx={Math.min(threadIdx, Math.max(0, threads.length - 1))}
             focused={focus === 'threads'}
@@ -462,6 +472,33 @@ export function PrsView(props: { param?: string }) {
             />
           );
         })()}
+      {chatting &&
+        (() => {
+          const pr = state.prs.find((p) => p.id === chatting);
+          const sessions = authorSessions(pr?.sessions);
+          const to = (pr && (sessions.find((x) => x.id === picked[pr.id]) ?? sessions[0])) || undefined;
+          if (!pr || !to) return null;
+          const w = Math.min(120, pane.width - 4);
+          const h = Math.max(14, pane.height - 2);
+          return (
+            <Popup width={w} height={h} top={1} left={Math.max(0, Math.floor((pane.width - w) / 2))}>
+              <SessionChat
+                title={`talk to the agent behind ${pr.id}`}
+                to={sessionTag(to)}
+                exchanges={state.exchanges?.[pr.id] ?? []}
+                width={w - 4}
+                height={h - 2}
+                now={Date.now()}
+                onClose={() => setChatting(undefined)}
+                onSend={(text) =>
+                  void ctx.dispatcher
+                    .prAction({ kind: 'message', repository: pr.repository, number: pr.number, session: { runtime: to.runtime, id: to.id }, text })
+                    .then((r) => !r.ok && ctx.toast(r.text, 'err'))
+                }
+              />
+            </Popup>
+          );
+        })()}
       {/* last: absolute boxes paint in tree order */}
       {actions.modals}
       {menu && <KeyMenu menu={menu} onClose={() => setMenu(undefined)} />}
@@ -485,6 +522,8 @@ function PrPreview(props: {
   local?: Review;
   agent?: PrSession;
   agents: number;
+  /** a message sent with M is still being answered */
+  talking?: boolean;
   threads: PrThread[];
   threadIdx: number;
   focused: boolean;
@@ -522,7 +561,8 @@ function PrPreview(props: {
           {props.agent ? (
             <>
               agent <Text color={theme.accent}>{sessionTag(props.agent)}</Text> · {props.agent.via} · {ago(props.agent.updatedAt, props.now)}
-              {props.agents > 1 ? ` · e: 1 of ${props.agents}` : ''} · r l reviews and sends it the findings · {props.agent.title}
+              {props.agents > 1 ? ` · e: 1 of ${props.agents}` : ''}
+              {props.talking ? <Text color={theme.warn}> · it is answering your message (M)</Text> : ' · M talks to it · r l sends it a review'} · {props.agent.title}
             </>
           ) : pr.sessions === undefined ? (
             'looking for the agent session behind it…'
@@ -629,7 +669,8 @@ export function localState(r: Review | undefined, now: number): { text: string; 
 export const prsKeys: Array<[string, string]> = [
   ['i/k ↑↓', 'PR · in the threads, a thread'],
   ['l j / → ←', 'into and out of the threads'],
-  ['M s', "message the task's agent · its session menu (s attach · h shell · d diff)"],
+  ['M', "message its author: the colinear task's agent, or else the Claude Code / Codex session behind it, whose answer shows in full"],
+  ['s', "the task's session menu (s attach · h shell · d diff)"],
   ['a', "hand the open feedback to the task's agent"],
   ['r', 'review menu: l local (review, send to the agent that wrote it) · r remote (pre-review to post) · h history'],
   ['e', 'which agent session gets them, when there are several'],
