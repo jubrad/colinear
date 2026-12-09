@@ -2587,7 +2587,7 @@ the network) still just fails and says so, because re-anchoring cannot help with
 </tr>
 <tr>
 <td><code>p</code></td>
-<td>the <strong>post menu</strong>: <code>p p</code> post the comments · <code>p a</code> approve · <code>p x</code> request changes · <code>p n</code> the note that rides along. Each asks first</td>
+<td>the <strong>post menu</strong>: <code>p p</code> post the comments · <code>p a</code> approve · <code>p x</code> request changes · <code>p n</code> the note that rides along. A pick runs at once; <a href="../../configuration/"><code>confirmMenuActions</code></a> makes each ask first</td>
 </tr>
 <tr>
 <td><code>s</code></td>
@@ -2595,11 +2595,11 @@ the network) still just fails and says so, because re-anchoring cannot help with
 </tr>
 <tr>
 <td><code>r l</code></td>
-<td><strong>send the findings to the agent that wrote the PR</strong>: the colinear task that opened it, or else the Claude Code or Codex session behind it, found the way <a href="../pulls/">:pulls</a> finds it. The same rule as <code>r</code> in :pulls: a finished review of the PR's current head that hasn't been sent goes as it is. One already sent at this head isn't sent twice. Anything else (never reviewed, failed, or pushed since) is reviewed first, and the findings sent when that's done. It asks first. Nothing reaches GitHub: the agent fixes and pushes, or says why not, and its answer lands in the review's activity</td>
+<td><strong>send the findings to the agent that wrote the PR</strong>: the colinear task that opened it, or else the Claude Code or Codex session behind it, found the way <a href="../pulls/">:pulls</a> finds it. The same rule as <code>r</code> in :pulls: a finished review of the PR's current head that hasn't been sent goes as it is. One already sent at this head isn't sent twice. Anything else (never reviewed, failed, or pushed since) is reviewed first, and the findings sent when that's done. Nothing reaches GitHub: the agent fixes and pushes, or says why not, and its answer lands in the review's activity</td>
 </tr>
 <tr>
 <td><code>m</code></td>
-<td>the <strong>merge menu</strong>: <code>m m</code> merge it now · <code>m w</code> <strong>merge when ready</strong>: GitHub merges the PR once its requirements are met, or adds it to the merge queue where the base branch has one, and <code>m w</code> again turns it off. A PR already in the queue is left to GitHub (<code>o</code> opens it). The list shows <code>auto</code> or <code>queued</code> where the draft/open column was. Each asks first; never <code>--admin</code></td>
+<td>the <strong>merge menu</strong>: <code>m m</code> merge it now · <code>m w</code> <strong>merge when ready</strong>: GitHub merges the PR once its requirements are met, or adds it to the merge queue where the base branch has one, and <code>m w</code> again turns it off. A PR already in the queue is left to GitHub (<code>o</code> opens it). The list shows <code>auto</code> or <code>queued</code> where the draft/open column was. It runs at once (<code>confirmMenuActions</code> makes it ask first); never <code>--admin</code></td>
 </tr>
 <tr>
 <td><code>,</code></td>
