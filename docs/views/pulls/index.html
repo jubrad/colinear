@@ -955,6 +955,24 @@
         
       
       
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    :pulls
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
       <a href="./" class="md-nav__link md-nav__link--active">
         
   
@@ -971,6 +989,36 @@
   
 
       </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#talking-to-the-session-behind-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Talking to the session behind it
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
       
     </li>
   
@@ -1455,6 +1503,25 @@
     
   
   
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#talking-to-the-session-behind-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Talking to the session behind it
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
 </nav>
                   </div>
                 </div>
@@ -1517,7 +1584,7 @@ GitHub's own record:</p>
 <p>The preview shows the PR's branch, review verdicts, every thread with its state, and the selected
 thread's whole conversation.</p>
 <p><strong>From here, on the task that opened the PR:</strong>
-- <code>M</code> messages its agent, and <code>s</code> opens its session menu (<code>s s</code> attach, <code>s h</code> a shell, <code>s d</code> its diff), as on
+- <code>M</code> messages its agent (for a PR with no colinear task, see <em>Talking to the session behind it</em> below), and <code>s</code> opens its session menu (<code>s s</code> attach, <code>s h</code> a shell, <code>s d</code> its diff), as on
   the board.
 - <code>a</code> hands every open and outdated thread to that agent. It works through them, pushes to the same
   branch, and says which it changed and which it disagrees with. It doesn't reply on GitHub; you do.</p>
@@ -1650,6 +1717,18 @@ far it has got. A whole read is a search of several pages, a few seconds each. S
 with <strong>the PRs on your screen</strong>: one direct query, a second or two, which also drops any that merged
 or closed since. The search then fills in the rest page by page, and each step reaches the view as
 it lands. Anything still shown from the old read stays until the search confirms or replaces it.</p>
+<h2 id="talking-to-the-session-behind-it">Talking to the session behind it<a class="headerlink" href="#talking-to-the-session-behind-it" title="Permanent link">&para;</a></h2>
+<p>A PR no colinear task opened can still have an agent behind it: the Claude Code or Codex session
+found the way <code>r l</code> finds it (the preview names it, and <code>e</code> picks another). <code>M</code> opens a
+conversation with that session. Type a message and <code>ctrl+d</code> sends it. The session is resumed
+headless in the directory it ran in, a spinner shows while it works, and its answer appears in
+full beneath your message. Earlier messages stay in the conversation, kept with the PR across
+restarts, and <code>pgup</code>/<code>pgdn</code> scroll back. Turns take their place in line: a message sent while the
+session is answering another (or working through a review from <code>r l</code>) goes next, never alongside.
+Nothing reaches GitHub. Whatever the session does, it does with its own permissions, as when you
+resume it yourself.</p>
+<p><strong><code>m r</code>, <code>m m</code> and <code>m w</code> show at once.</strong> The row changes the moment GitHub confirms, and that PR is
+read again first, so you don't wait on the whole list.</p>
 
 
 
