@@ -143,6 +143,17 @@ const base = { activity: [], chat: [], costUsd: 0, tokens: { input: 0, output: 0
   push({ ...state, exchanges: { 'o/app#20': [...state.exchanges['o/app#20'], { at: 2, to: 'claude 1a2b3c4d', session: { runtime: 'claude', id: session.id }, sent: 'NEW-MESSAGE', state: 'sending' }] } });
   await wait();
   check('a spinner shows while it answers', /is working on it/.test(h.plain()));
+  // a conversation longer than the pane: ↑ (what a touchpad scroll arrives as) goes back through it
+  const long = Array.from({ length: 30 }, (_, i) => `LINE-${i}`).join('\n');
+  push({ ...state, exchanges: { 'o/app#20': [{ at: 1, to: 'claude 1a2b3c4d', session: { runtime: 'claude', id: session.id }, sent: 'FIRST-ASK', reply: long, state: 'answered' }] } });
+  await wait();
+  check('a long conversation opens at its end', /LINE-29/.test(h.plain()) && !/FIRST-ASK/.test(h.plain()), h.plain().slice(0, 400));
+  for (let i = 0; i < 40; i++) {
+    h.stdin.write('\x1b[A');
+    await wait(10);
+  }
+  await wait();
+  check('and ↑ scrolls back to its start', /FIRST-ASK/.test(h.plain()) && !/LINE-29/.test(h.plain()), h.plain().slice(0, 400));
   h.app.unmount();
 }
 

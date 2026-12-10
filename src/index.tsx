@@ -59,14 +59,17 @@ const logErrWrite = ((chunk: string | Uint8Array) => {
 }) as typeof process.stderr.write;
 
 const enterAltScreen = () => {
-  realWrite('\x1b[?1049h\x1b[H');
+  // 1007, alternate scroll: a wheel or touchpad scroll arrives as ↑/↓, so the
+  // pane under the keyboard scrolls instead of nothing. Most terminals do this
+  // in the alternate screen already; asking makes it so in the rest
+  realWrite('\x1b[?1049h\x1b[?1007h\x1b[H');
   process.stdout.write = syncWrite;
   process.stderr.write = logErrWrite;
 };
 const leaveAltScreen = () => {
   process.stdout.write = realWrite;
   process.stderr.write = realErrWrite;
-  realWrite('\x1b[?1049l');
+  realWrite('\x1b[?1007l\x1b[?1049l');
 };
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

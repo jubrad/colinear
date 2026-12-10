@@ -104,7 +104,7 @@ found the way `r l` finds it (the preview names it, and `e` picks another). `M` 
 conversation with that session. Type a message and `ctrl+d` sends it. The session is resumed
 headless in the directory it ran in, a spinner shows while it works, and its answer appears in
 full beneath your message. Earlier messages stay in the conversation, kept with the PR across
-restarts, and `pgup`/`pgdn` scroll back. Turns take their place in line: a message sent while the
+restarts. `↑`/`↓`, or scrolling with a wheel or touchpad, move back through it while your message is one line; `pgup`/`pgdn` move a page. Turns take their place in line: a message sent while the
 session is answering another (or working through a review from `r l`) goes next, never alongside.
 Nothing reaches GitHub. Whatever the session does, it does with its own permissions, as when you
 resume it yourself.
