@@ -51,10 +51,17 @@ export function SessionChat(props: {
   const [back, setBack] = useState(0);
   const maxBack = Math.max(0, lines.length - rows);
   const top = Math.max(0, maxBack - Math.min(back, maxBack));
+  // ↑/↓ scroll the conversation while the message is one line — which is also
+  // what a touchpad or wheel does, since the terminal turns scrolling into
+  // arrow keys in a full-screen app. A message of several lines keeps them to
+  // move between its lines; pgup/pgdn scroll either way.
+  const arrows = !draft.includes('\n');
   useInput((_input, key) => {
     if (key.escape) return onClose();
     if (key.pageUp) setBack((b) => Math.min(maxBack, b + rows - 1));
     if (key.pageDown) setBack((b) => Math.max(0, b - rows + 1));
+    if (arrows && key.upArrow) setBack((b) => Math.min(maxBack, b + 1));
+    if (arrows && key.downArrow) setBack((b) => Math.max(0, b - 1));
   });
 
   return (
@@ -87,7 +94,7 @@ export function SessionChat(props: {
         }}
       />
       <Text dimColor wrap="truncate">
-        ctrl+d sends · pgup/pgdn scroll · esc closes{lines.length > rows ? ` · ${top + 1}-${Math.min(lines.length, top + rows)} of ${lines.length}` : ''}
+        ctrl+d sends · ↑↓ or scrolling, pgup/pgdn a page · esc closes{lines.length > rows ? ` · ${top + 1}-${Math.min(lines.length, top + rows)} of ${lines.length}` : ''}
       </Text>
     </Box>
   );
