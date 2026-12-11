@@ -1,15 +1,21 @@
-# `:reviews` — PRs awaiting your review
+# `:reviews` — one PR's review workspace
 
-Aliases: `rev`, `pr`. PRs where your review is requested, across every repo your `gh` auth can see,
-refreshed every minute ([`reviewPollSeconds`](../configuration.md)). `u` refreshes now.
+Aliases: `rev`, `pr`. Opened on a PR: `enter` on any row of [`:pulls`](pulls.md), `w` on someone
+else's PR there, or `:reviews owner/repo#123`. **There is no list here any more**: [`:pulls`](pulls.md)
+is the one list of every PR, the reviews asked of you and your team at the top, and a bare `:reviews`
+opens it. This is where a PR is read and reviewed: its annotated diff, the review document, colinear's
+pre-review, posting, merging, and the conversation with the reviewing agent.
 
-![The review queue: two PRs, the selected one pre-reviewed with four findings graded lead, blocking, consider and nit](../images/reviews.png)
+`enter` from :pulls opens straight into the diff; `esc` there lands here, on the PR with its preview
+and every key below, and `esc` again goes back to :pulls. Review requests are refreshed every minute
+([`reviewPollSeconds`](../configuration.md)); `u` refreshes now.
+
+![The review workspace: a PR pre-reviewed with four findings graded lead, blocking, consider and nit](../images/reviews.png)
 
 ## Side by side
 
-On a terminal 140 columns or wider the list and the selected review sit **side by side**: the
-list on the left keeps what picks a row out — whether it wants you, its state, the PR, the title —
-and the preview on the right carries the rest.
+On a terminal 140 columns or wider the PR's row and its review sit **side by side**: the row on the
+left, and the preview on the right with the rest.
 
 ```
       PR                TITLE                    ┌───────────────────────────────────────────────┐
@@ -33,57 +39,41 @@ and a bar to its scale. The file list comes from the review's checkout, read onc
 settles on a row; a PR not checked out yet shows only its totals until `r` checks it out.
 
 `l` (or `→`) moves into the preview, where `i`/`k` walk the findings and **`enter` opens the
-annotated diff on the one you are on**, not at the top. `j`, `←` or `esc` go back to the list. Every
-other key — `r`, `p`, `m`, `s`, `o` — acts on the selected PR from either side.
+annotated diff on the one you are on**, not at the top. `j`, `←` or `esc` step back out of it. Every
+other key — `r`, `p`, `m`, `s`, `o` — acts on the PR from either side.
 
-Narrower than that, the detail pane stacks under the list as before.
+Narrower than that, the detail pane stacks under the row.
 
 ## What wants you
 
-Two facts decide whether a row needs you, and neither is the review's status:
+:pulls decides that now, with its sections: **Needs your review** (asked of you by name, or added by
+you), **Needs your team's review** (it reached you through a team, so anyone on it can take it), and
+**You reviewed, waiting on the author** once you have posted. GitHub's `review-requested:<you>`
+search returns both kinds of request, and the PR lists its requested reviewers: if you are there by
+name it was asked of you, and if not, yet the PR came back from a search for *your* requests, it
+reached you through a team.
 
-| | |
-|---|---|
-| **`●`** | **you** were asked, by name |
-| **`○`** | a **team you are on** was asked — anyone on it can take it |
-| **`↻`** | the author has **pushed since you reviewed** — what you said may no longer apply |
-
-GitHub's `review-requested:<you>` search returns both kinds, and the PR lists its requested
-reviewers: if you are there by name it was asked of you, and if you are not — yet the PR came back
-from a search for *your* requests — it reached you through a team. Naming the team would need an org
-scope colinear doesn't ask for, and the distinction doesn't. A team request sorts below work
-addressed to you, because it may already be someone else's.
-
-`●`/`○` disappear the moment you post, because submitting a review fulfils the request: the PR
-leaves the search while the row stays here. That is the difference between "waiting on you" and "you
-have had your say".
-
-`↻` compares the PR's current head against the commit your review was posted about (or, before
-posting, the one the document was written against). It outranks `●` — a review that no longer
-applies is more urgent than one not yet started — and sorts to the top under `needs me`. Pressing
-`r` on it starts [round two](#round-two) rather than a fresh review.
-
-The push is also written to the review's activity, once, on the poll that finds it.
+**When the author has pushed since you reviewed** (`↻` on the row), what you said may no longer
+apply. The push is written to the review's activity, once, on the poll that finds it, and pressing
+`r` starts [round two](#round-two) rather than a fresh review.
 
 ## Adding a pull request yourself
 
-The list is filled by one search — pull requests asking for **your** review — which by construction
-never contains your own: you cannot request a review from yourself. That is the right default, since
-the list is a queue of what other people are waiting on.
-
-When you do want to read your own work with the same tools, name it:
+The review requests come from one search, pull requests asking for **your** review, which never
+contains your own: you cannot request a review from yourself. To read any other PR with these tools,
+name it:
 
 ```
 :reviews jubrad/colinear#104
 :reviews https://github.com/jubrad/colinear/pull/104
 ```
 
-Anything that names a pull request works — `owner/repo#123`, `owner/repo/pull/123`, or the URL you
+Anything that names a pull request works: `owner/repo#123`, `owner/repo/pull/123`, or the URL you
 copied out of the browser. **The owner is not optional**: `13317` and `cloud#13317` name no
-repository, and colinear says so rather than doing nothing. An unknown one is fetched and joins the list; a known one is just
-selected, as before. Adopted rows carry a `+` in the flag column and **stay** until the PR merges or
-closes: they were never in the search, so its silence about them means nothing, and the reconcile
-that stales a request nobody is waiting on leaves them alone.
+repository, and colinear says so rather than doing nothing. An unknown one is fetched and its
+workspace opens. Someone else's PR added this way waits in :pulls' **Needs your review** until you
+post on it, and stays until it merges or closes: it was never in the search, so the search's silence
+about it means nothing. Your own PRs are already in :pulls.
 
 Everything else is the same — `r` pre-reviews it, `enter` reads it against the diff, findings and
 annotations behave identically. The one difference is at the end: **GitHub will not let you approve
@@ -278,7 +268,7 @@ acts on the line under the cursor, or on the marked block when there is one.
 
 | key | what |
 |---|---|
-| `i`/`k` ↑↓ | move a line · `space`/`pagedown` a page down, `pageup` up · `g`/`G` top and bottom — the same `ijkl` as the list |
+| `i`/`k` ↑↓ | move a line · `space`/`pagedown` a page down, `pageup` up · `g`/`G` top and bottom — the same `ijkl` as everywhere |
 | `j`/`l` ←→ | move along the line a word at a time, to aim `*` at one · `esc` lets go of the word |
 | `n` `N` | the next and previous finding: each one on a line in turn, then the next line |
 | `]` `[` | hop to the next / previous changed file |
@@ -294,7 +284,7 @@ acts on the line under the cursor, or on the marked block when there is one.
 | `c` | ask about the marked lines your own way — pick a model, write the request |
 | `d` | drop the selected finding, block and all |
 | `ctrl+d` | save what you are writing · an empty comment removes it |
-| `p` | post the comments, asking first, as `p p` does from the list. Approving and requesting changes are `p a` and `p x` there |
+| `p` | post the comments, asking first, as `p p` does from the workspace. Approving and requesting changes are `p a` and `p x` there |
 | `tab` | talk to the reviewing agent · in compose, switch level ⇄ comment · `esc` back to the diff, then out |
 | `f` | full screen on/off (the header) |
 
@@ -366,7 +356,7 @@ the row says **`no explanation came back — see :logs`** instead of spinning fo
 
 ### Asking with a model and a request
 
-**`c` is `a` with a popup first**, the same one `c` opens from the list. Pick a model, then write
+**`c` is `a` with a popup first**, the same one `c` opens from the workspace. Pick a model, then write
 what you want to know: *is this safe under cancellation?*, *why not a map here?*, *review this for
 races*. The session reads the marked lines and what is around them, then answers that request
 rather than giving a general explanation. The row holds a spinner (`asking about these lines…`)
@@ -378,9 +368,9 @@ agent finds a real problem, the answer comes back as an ordinary finding (`block
 says so.
 
 The choice applies to **this ask only**. The model starts on the review's own (the one set with
-`c` from the list, if any), and `default` means that one. Nothing is kept for the next ask.
+`c` from the workspace, if any), and `default` means that one. Nothing is kept for the next ask.
 
-`d` from the list opens the **document** itself instead — the agent's prose write-up with the same
+`d` from the workspace (or on a row in :pulls) opens the **document** itself instead — the agent's prose write-up with the same
 chat beside it (`tab` switches, `i/k` scrolls the document and `↑`/`↓` or the page keys scroll the chat, `e` edits it in `$EDITOR`). Your turn resumes the
 reviewing session, so the PR is still in context; when the agent needs a decision it asks in the
 same pane.
@@ -451,11 +441,11 @@ exactly as before.
 
 ## Adopting a pull request
 
-`:reviews owner/repo#123` (or the URL) puts a pull request on the list that nobody asked you to
-review. It stays there until the PR settles, rather than being dropped by the next sweep the way an
+`:reviews owner/repo#123` (or the URL) opens a pull request nobody asked you to review, and puts it
+in :pulls' Needs your review. It stays there until the PR settles, rather than being dropped by the next sweep the way an
 unasked-for one would be.
 
-Adopting one that is **already on the list and settled brings it back**. The sweep marks a review
+Adopting one that is **already held and settled brings it back**. The sweep marks a review
 `stale` when the PR stops asking for you, and adopting is you saying otherwise — so the status
 comes back to `pending`, or to `ready` when a review had already been written for it. Every other
 status is yours and is left exactly as it is: a posted verdict stays posted, a session in flight
@@ -535,69 +525,34 @@ the network) still just fails and says so, because re-anchoring cannot help with
 
 | key | what |
 |---|---|
-| `r` | the **review menu** ([key menus](../README.md#key-menus)): `r r` pre-review to post on GitHub, or **re-review** once posted · `r l` local: send the findings to the agent that wrote the PR (below) · `r c` remote on a [model and with instructions](#a-different-model-your-own-instructions) you pick, kept on the review (`c` alone too) · `r h` the [hand-off history](#what-went-to-its-author). On a PR in a repo you have not configured, a review clones it and adds it to your repos first ([details](../configuration.md#repos)). `x` cancels one, `u` refreshes the list |
+| `r` | the **review menu** ([key menus](../README.md#key-menus)): `r r` pre-review to post on GitHub, or **re-review** once posted · `r l` local: send the findings to the agent that wrote the PR (below) · `r c` remote on a [model and with instructions](#a-different-model-your-own-instructions) you pick, kept on the review (`c` alone too) · `r h` the [hand-off history](#what-went-to-its-author). On a PR in a repo you have not configured, a review clones it and adds it to your repos first ([details](../configuration.md#repos)). `x` cancels one, `u` refreshes |
 | `enter` | the annotated diff · `d` the review document |
 | `l` `j` / → ← | into and out of the [preview](#side-by-side), on a wide terminal — `enter` there opens the diff at that finding |
+| `esc` | back to [:pulls](pulls.md) |
 | `p` | the **post menu**: `p p` post the comments · `p a` approve · `p x` request changes · `p n` the note that rides along. A pick runs at once; [`confirmMenuActions`](../configuration.md) makes each ask first |
 | `s` | hand the terminal to that review's claude session |
 | `r l` | **send the findings to the agent that wrote the PR**: the colinear task that opened it, or else the Claude Code or Codex session behind it, found the way [:pulls](pulls.md) finds it. The same rule as `r` in :pulls: a finished review of the PR's current head that hasn't been sent goes as it is. One already sent at this head isn't sent twice. Anything else (never reviewed, failed, or pushed since) is reviewed first, and the findings sent when that's done. Nothing reaches GitHub: the agent fixes and pushes, or says why not, and its answer lands in the review's activity |
-| `m` | the **merge menu**: `m m` merge it now · `m w` **merge when ready**: GitHub merges the PR once its requirements are met, or adds it to the merge queue where the base branch has one, and `m w` again turns it off. A PR already in the queue is left to GitHub (`o` opens it). The list shows `auto` or `queued` where the draft/open column was. It runs at once (`confirmMenuActions` makes it ask first); never `--admin` |
-| `,` | sort: needs-me / reviewed / updated / size / repo / author / cost — the [sort bar](../README.md#sorting) (`S` too). Remembered |
-| `v` | the **view menu**, for what the list shows: `v t` cycles reviews asked of you → the PRs your colinear tasks opened → both together · `v m` only yours, or every review · `v o` leave out the PRs you opened, which [:pulls](pulls.md) lists, or bring them back (not in the tasks list, which is all yours) · `v h` everything (settled, quiet and hidden), and back. Remembered. It works on an empty list too, so a list you switched to can be switched back |
-| `z` | fold or open the PR stack the cursor is in; `enter` on a stack's header does the same |
+| `m` | the **merge menu**: `m m` merge it now · `m w` **merge when ready**: GitHub merges the PR once its requirements are met, or adds it to the merge queue where the base branch has one, and `m w` again turns it off. A PR already in the queue is left to GitHub (`o` opens it). The row shows `auto` or `queued` where the draft/open column was. It runs at once (`confirmMenuActions` makes it ask first); never `--admin` |
 | `o` | open the PR |
 | `H` | hide this PR until it has new activity, or put a hidden one back now |
 
-**Every live review follows its PR**, on the same five-minute poll as the list: draft or ready,
-title, size, head, last update. The search for review requests refreshes the reviews it returns.
-Everything else still live is read back from GitHub in batches: PRs you added yourself, ones you
-have already reviewed, ones a session is busy with. Marking a PR ready (or back to draft) outside
-colinear shows up within one poll, with a line in the review's activity. `u` polls now.
+**Every live review follows its PR**, on the same five-minute poll: draft or ready, title, size,
+head, last update. The search for review requests refreshes the reviews it returns. Everything else
+still live is read back from GitHub in batches: PRs you added yourself, ones you have already
+reviewed, ones a session is busy with. Marking a PR ready (or back to draft) outside colinear shows
+up within one poll, with a line in the review's activity. `u` polls now.
 
-A posted review stays on the list while its PR is open — submitting a review *fulfils* the review
-request on GitHub's side, so the list can't rely on the request alone, and checks the PR itself
-before letting go. When the PR merges or closes, the review settles to stale and its worktree is
-reclaimed — not when it's posted, since the author may push again.
+A posted review stays (in :pulls' **You reviewed** section) while its PR is open: submitting a review
+*fulfils* the review request on GitHub's side, so colinear checks the PR itself before letting go.
+When the PR merges or closes, the review settles to stale and its worktree is reclaimed — not when
+it's posted, since the author may push again. A PR with no activity on GitHub and no colinear review
+in [`hideStaleDays`](../configuration.md) (21 days by default) goes quiet, and :pulls holds it back
+until `h`; the next push or comment brings it back on its own.
 
-**Settled reviews are hidden, not gone.** Retention keeps them for `retentionDays`, so there are
-usually far more of them than live ones, and a list of everything would bury the work. The header
-always says how many are being held back, so a short list tells you what it is not showing, and
-`h` shows them. Filtering with `/` still narrows whichever set you are looking at.
-
-**So are quiet ones.** A PR with no activity on GitHub and no colinear review in
-[`hideStaleDays`](../configuration.md) (21 days by default) is held back the same way, and counted as
-`quiet 21d+`. The next push or comment brings it back on its own, because that moves its update
-time.
-
-**`m` narrows the list to yours.** That's a PR whose review was asked of you personally, one you
-added with `:reviews owner/repo#123`, one you've posted on or left a note on, or one colinear has
-reviewed or is reviewing. What drops out is the long tail: team requests anyone on the team can take,
-and PRs that stopped asking you, that you never touched. A team request becomes yours the moment you
-press `r` on it. The header says which scope you're in, and it's remembered, like the sort.
-
-**Two ages on every row.** `REV` is when colinear last reviewed the PR, and `UPD` is when the PR last
-moved on GitHub (a push, a comment, a review). The `reviewed` and `updated` sorts order by these, so
-the column you sort by is the one you can read down.
-
-**The arrows mean what they say.** `↓` is newest first for the two dates, and biggest first for
-`size` and `cost`; `↑` is the reverse. Picking one of those four in the sort bar starts it on `↓`.
-Under `reviewed`, a review running now counts as the newest of all, and PRs colinear has never
-reviewed count as the oldest. A stack (see below) keeps its PRs together under its bottom PR, so
-inside a stack the order follows the stack, not the dates.
-
-`REV` is bold and coloured until you've looked at that review, which means resting the cursor on its
-row for a moment. The header counts the reviews you haven't looked at yet ("3 new reviews"), so a
-review that finished while you were elsewhere doesn't get lost under PRs that merely updated.
-
-**`t` shows the PRs colinear opened for you.** Every open PR one of your tasks opened becomes a
-review here too, added by the review poll (every minute). They are kept out of the normal list,
-which is for what others asked of you, and out of `:todo`'s review queue, since nobody asked you to
-review your own work. `t` cycles three views: the reviews asked of you, your tasks' PRs, and **both
-together**. The header counts each side (`requests 12 + tasks 3`). A task's PR carries its task's
-identifier in front of the title, in every view, and `/` finds it by that identifier too. `m` narrows
-only the requests, since your tasks' PRs are yours by definition. `r` has an agent pre-review what
-the task's agent wrote, and `enter` reads it against the code, as with any review. A task PR stays
-until it merges or closes, like a PR you added by name.
+**Your tasks' PRs** are reviews too, added by the review poll (every minute). They are kept out of
+the requests and out of `:todo`'s review queue, since nobody asked you to review your own work; in
+:pulls they are your own PRs, with colinear's review of each in the `LOCAL` column. `r` has an agent
+pre-review what the task's agent wrote, and `enter` reads it against the code, as with any review.
 
 ### Your tasks, reviewed before they push
 
@@ -639,41 +594,24 @@ sit on the task, on its *local draft* in `:pulls` (`r h` reads them). When the P
 here inherits them, and the after-push rounds and any `r l` add theirs, so `r h` on the PR reads
 the whole conversation, oldest first.
 
-**Where to read that review.** It lives with the task, not on the PR's row here. In the `t` view, a
-task's PR whose only review was the local one shows it in the preview: how many rounds ran and the
+**Where to read that review.** It lives with the task, not on the PR's row here. In a task's PR
+workspace, a PR whose only review was the local one shows it in the preview: how many rounds ran and the
 findings left. `enter` (or `d`) opens the task's own annotated diff in [`:diff`](diff.md), with the
 findings beside the code. `r` still runs a fresh pre-review of the PR itself if you want one.
 
 **After the push instead.** With `"taskReviews": { "beforePush": false }` the cycle runs on the PR.
-When a task's PR appears in the `t` view, colinear pre-reviews it
+When a task's PR appears (the review poll adds it), colinear pre-reviews it
 and hands the findings to the task's agent. When the agent pushes, it reviews the PR again, up to
 `maxRounds`. Each step waits for the task to be idle on its open PR. The same findings are never
 handed twice, and a round that fails is retried only by `r`.
 
 PRs that aren't colinear tasks are reviewed on their PR, as always, whatever this setting says.
 
-**PR stacks are drawn together.** A PR whose base branch is another listed PR's branch, in the same
-repo, is built on it. Such PRs are listed under a header line that names the stack after its bottom
-PR's branch:
+**PR stacks** are drawn in [:pulls](pulls.md): a PR whose base branch is another listed PR's
+branch, in the same repo, sits under it, bottom first.
 
-```
-- stack · app · feature/auth-tokens · 3 PRs
-○  1h   └ app#120       Add the token store
-○  —      └ app#121     Issue tokens on login
-○  —        └ app#124   Expire tokens after an hour
-```
-
-The PRs run bottom first, each joined to the one it's built on, its number indented a level deeper.
-The columns around it stay put. The
-stack sits where the sort puts its bottom PR, and PRs in no stack are unaffected. `z` on any PR in a
-stack, or `enter` on its header, folds it to the header line and back. A folded header still says
-how many of its PRs are pre-reviewed or being reviewed, so a closed stack doesn't hide finished
-work. Only listed PRs are linked: if a stack's bottom is filtered out or settled, the stack starts
-at the lowest PR still shown.
-
-**`H` hides a PR until something new happens on it.** It goes the way a settled one does: off the
-list, out of `:todo`, and counted in the header ("2 hidden by you"). `h` shows it again, dimmed and
-marked `-`, and `H` on it puts it back straight away. Otherwise it comes back by itself the next time
+**`H` hides a PR until something new happens on it** (here, or on its row in :pulls). It leaves
+:pulls and `:todo`; `h` in :pulls shows hidden ones again, and `H` on one puts it back straight away. Otherwise it comes back by itself the next time
 the PR has new activity: a push, a comment, a review, a re-request, or anything else that moves
 GitHub's last-updated time past what it was when you hid it. Its activity log says so. Bot
 comments count too, since GitHub doesn't tell them apart there. Naming it with

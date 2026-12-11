@@ -489,7 +489,7 @@ export function isLocalDraft(t: Pick<Task, 'prs' | 'worktree' | 'status' | 'hold
  * first — a review by name, then through a team — then your tasks' work not
  * pushed yet, and then your own PRs by whose move it is.
  */
-export type PullsSection = 'review-you' | 'review-team' | 'local' | 'drafts' | 'waiting' | 'action' | 'ready';
+export type PullsSection = 'review-you' | 'review-team' | 'local' | 'drafts' | 'waiting' | 'action' | 'ready' | 'reviewed';
 export const PULLS_SECTIONS: Array<{ key: PullsSection; title: string }> = [
   { key: 'review-you', title: 'Needs your review' },
   { key: 'review-team', title: "Needs your team's review" },
@@ -498,7 +498,11 @@ export const PULLS_SECTIONS: Array<{ key: PullsSection; title: string }> = [
   { key: 'waiting', title: 'Waiting for review or checks' },
   { key: 'action', title: 'Needs action' },
   { key: 'ready', title: 'Ready to merge' },
+  { key: 'reviewed', title: 'You reviewed, waiting on the author' },
 ];
+
+/** folded until you open them: what you have already done is there to find, not to read every visit */
+export const PULLS_FOLDED_BY_DEFAULT: PullsSection[] = ['reviewed'];
 
 /**
  * Why one of your PRs is waiting on you, or nothing when it isn't: red CI,
@@ -520,7 +524,7 @@ export function needsAction(pr: Pick<MyPr, 'ci' | 'reviewDecision' | 'mergeable'
  * have to act on; then approved and green (or already queued) is ready; the
  * rest is waiting on reviewers or on CI.
  */
-export function prSection(pr: Pick<MyPr, 'isDraft' | 'ci' | 'reviewDecision' | 'mergeable' | 'threads' | 'queued'>): Exclude<PullsSection, 'review-you' | 'review-team' | 'local'> {
+export function prSection(pr: Pick<MyPr, 'isDraft' | 'ci' | 'reviewDecision' | 'mergeable' | 'threads' | 'queued'>): Exclude<PullsSection, 'review-you' | 'review-team' | 'local' | 'reviewed'> {
   if (pr.isDraft) return 'drafts';
   if (needsAction(pr)) return 'action';
   if (pr.queued) return 'ready';
@@ -528,7 +532,19 @@ export function prSection(pr: Pick<MyPr, 'isDraft' | 'ci' | 'reviewDecision' | '
   return 'waiting';
 }
 
-/** A review request still asking for you: open, not hidden, not your own PR or your task's. */
-export function isOpenRequest(r: Pick<Review, 'requested' | 'hidden' | 'status' | 'mine' | 'task'>): boolean {
-  return Boolean(r.requested && !r.hidden && r.status !== 'stale' && !r.mine && !r.task);
+/**
+ * Someone else's PR that wants your review: requested of you (or your team),
+ * or one you added yourself (`:reviews owner/repo#123`) and have not posted
+ * on. Not settled, not your own PR or your task's. Hidden ones (`H`) only
+ * when asked for.
+ */
+export function isOpenRequest(r: Pick<Review, 'requested' | 'adopted' | 'posted' | 'hidden' | 'status' | 'mine' | 'task'>, withHidden = false): boolean {
+  if (r.status === 'stale' || r.mine || r.task || (r.hidden && !withHidden)) return false;
+  return Boolean(r.requested || (r.adopted && !r.posted));
+}
+
+/** Someone else's PR you have posted a review on, and that is no longer asking for you. */
+export function isReviewedByYou(r: Pick<Review, 'requested' | 'adopted' | 'posted' | 'hidden' | 'status' | 'mine' | 'task'>, withHidden = false): boolean {
+  if (r.status === 'stale' || r.mine || r.task || (r.hidden && !withHidden)) return false;
+  return Boolean(r.posted) && !isOpenRequest(r, withHidden);
 }

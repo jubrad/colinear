@@ -450,8 +450,8 @@ fix and commit, for up to `maxRounds` rounds or until a round finds nothing. The
 publishes: the push and the draft PR, or a push onto the PR it already had. A CI-tier task is
 reviewed locally too, so CI runs on what was reviewed, unless `ciPushesFirst` sends it down the
 after-push path. **After the push** (`beforePush: false`): `taskreview.sweepTaskReviews` runs on
-the review poll. A task's PR appears as a review record (`adoptTaskPrs`, the `t` view in
-:reviews); its findings go to an idle agent once; the PR is reviewed again after the next push, up
+the review poll. A task's PR appears as a review record (`adoptTaskPrs`; in :pulls, one of
+your own PRs); its findings go to an idle agent once; the PR is reviewed again after the next push, up
 to the cap. Both paths tell each reviewer it is round `n` of `max` (`reviewrounds.ts`) so it paces
 itself. Neither posts anything: findings go to the agent, never to GitHub.
 Every hand-off, on either path and from :pulls' `r l`, writes its trail through
@@ -471,7 +471,11 @@ drafts, and your own PRs placed by `prSection` — a draft is a draft; then red 
 requested, a conflict or an unanswered thread is `needsAction`; approved and green (or queued) is
 ready; the rest waits. Section headers are rows the cursor can sit on; folds persist in
 `UiState.pullsFolded`. Stacks are computed per section, so one split across states shows in each.
-Its own PRs are the other direction from :reviews: every open PR you authored, in any repo `gh` can see. `MyPrs` is a
+It is also the only PR list: :reviews was a second one and is now one PR's workspace
+(`ReviewsView` narrowed to `focusId` from its param — `diff:`/`doc:` open straight into reading).
+`navigate('reviews')` with no PR lands on :pulls, so every old path to the list still arrives
+somewhere. Esc from the diff drops into the workspace (the PR's row, preview and every review key),
+and esc again goes back. Its own PRs are every open PR you authored, in any repo `gh` can see. `MyPrs` is a
 daemon-side read that runs only while the view is open, because with ninety open PRs the search
 costs dozens of GitHub points, too much to spend every minute for a closed view. That read is about
 fifteen seconds of sequential search pages, so the last one is cached on disk (`myprs.json`) and

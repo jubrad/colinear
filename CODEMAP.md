@@ -242,7 +242,7 @@ src/ui/              presentation primitives: Table (generic sortable), CommandB
                      height), TextArea, AnnotatedDiff.tsx (the review/task diff with its margin,
                      file overviews and comment counts), held.ts (useHeldIndex/useHeldPos: a
                      cursor that stays on its item as a list re-sorts), stacks.ts (PR stacks as
-                     header + member lines, shared by :reviews and :pulls), KeyMenu.tsx (a prefix key's
+                     header + member lines, used by :pulls), KeyMenu.tsx (a prefix key's
                      menu of keys, Helix-style: space, r, p, m, v, s, /), FindPicker.tsx (`space space`:
                      everything colinear holds, narrowed as you type), PromptInput.tsx, HandoffHistory.tsx (every round a
                      review went to a PR's author, and the answer), SortBar, AskPopup (`@`),

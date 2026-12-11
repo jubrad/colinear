@@ -1,26 +1,40 @@
 # `:pulls` — the PR inbox
 
-Aliases: `prs` (its old name), `mine`, `my`. An argument opens it on that PR (`:pulls owner/repo#123`).
+Aliases: `prs` (its old name), `mine`, `my`; a bare `:reviews` opens it too. An argument opens it on that PR
+(`:pulls owner/repo#123`).
 
-Everything with a pull request in it that is waiting on someone, in foldable sections, each with a count:
+The one list of pull requests: the reviews others want from you and every PR of yours, in foldable sections,
+each with a count. Opening one — `enter` reads its diff — takes you to its [workspace in `:reviews`](reviews.md),
+where it is read, reviewed, posted on and merged; `esc` comes back here.
 
 | section | holds |
 |---|---|
-| **Needs your review** | review requests naming you, oldest request first |
+| **Needs your review** | review requests naming you, and PRs you added with `:reviews owner/repo#123`, oldest request first |
 | **Needs your team's review** | review requests that reached you through a team; the row says when others have reviewed it |
 | **Local drafts, reviewed before they push** | your tasks' work, committed but not pushed yet ([below](#local-drafts)) |
 | **Your drafts** | your draft PRs, whatever else is true of them |
 | **Waiting for review or checks** | ready for review, waiting on reviewers or on CI |
 | **Needs action** | your move: red CI, changes requested, a conflict with the base, or a review thread nobody has answered (the preview says which) |
 | **Ready to merge** | approved and green, or already in the merge queue |
+| **You reviewed, waiting on the author** | others' PRs you have posted on; folded until you open it |
 
 `enter` on a section's header folds it or opens it, and `z` on any row folds the section it's in (or the PR stack, inside
-one). What's folded is remembered. The list opens on its first PR. Within a section, a PR built on another of yours stacks
+one). What's folded is remembered. The list opens on its first PR. `h` brings back quiet PRs (no activity in
+[`hideStaleDays`](../configuration.md)) and the ones you hid with `H`. Within a section, a PR built on another of yours stacks
 under it; a stack whose PRs are in different states shows in each section it touches.
 
-**A review request** is the same PR [`:reviews`](reviews.md) holds, and reading and reviewing it is done there: `enter`
-opens its annotated diff in :reviews, `r r` has colinear pre-review it, `r o` opens its review, `o` opens it on GitHub. Its
-row shows who asked, how long ago, how many others have already reviewed, and colinear's own review of it (`LOCAL`).
+**Someone else's PR.** Its row shows who wrote it, how long ago you were asked, how many others have
+already reviewed, and colinear's own review of it (`LOCAL`). On it:
+
+| key | does |
+|---|---|
+| `enter` | its annotated diff; `esc` lands in its workspace, `esc` again back here |
+| `w` (or `p`, `m`) | its [workspace](reviews.md): the post menu (`p`), the merge menu (`m`), chat, every review key |
+| `d` | the review document |
+| `r` | `r r` have colinear pre-review it · `r c` with a model and instructions · `r h` the hand-off history |
+| `x` | cancel a review that is running |
+| `H` | hide it until it has new activity (`h` shows hidden ones) |
+| `o` | open it on GitHub |
 
 **Your own PRs** are every PR you have open, in any repo your `gh` auth can see. Each row shows:
 
@@ -110,7 +124,7 @@ colinear's own review sessions are never picked. A review session is one a revie
 | `c` | reply to the selected thread, as you: write it, `ctrl-d` posts it under the thread |
 | `m` | the **ship menu**: `m r` mark it ready for review · `m m` merge it now, with the first method the repo allows (squash, then merge commit, then rebase), saying if it isn't approved or CI isn't green · `m w` merge when ready (below), or turn it off. Each runs at once; `confirmMenuActions` makes them ask first |
 | `m w` | **merge when ready**: GitHub merges it once it's approved and green, or adds it to the merge queue where the base branch has one. With a queue, no method is passed, since the queue sets its own. Without one, it uses the method `!` would. `w` again turns it off, and a PR already in the queue is left to GitHub. The decision column reads `auto` or `queued` while it's on. The same key does the same in [:reviews](reviews.md) |
-| `enter` | **read its code**: opens the PR in [:reviews](reviews.md)' annotated diff, adding it to the list if it isn't there. If nothing has checked it out yet, colinear checks it out to read; no agent runs. From there every reading key works (`/`, `*`, comments), and `esc` comes back |
+| `enter` | **read its code**: opens the PR's annotated diff in its [workspace](reviews.md). If nothing has checked it out yet, colinear checks it out to read; no agent runs. From there every reading key works (`/`, `*`, comments); `esc` lands in the workspace, and `esc` again comes back |
 | `o` | open it on GitHub · `t` the task |
 | `z` | fold or open the PR stack the cursor is in; `enter` on a stack's header does the same. A PR whose base branch is another of your open PRs, in the same repo, is drawn under it as a [stack](reviews.md), bottom first, each PR's number stepped in a level deeper behind a `└` while the other columns stay put, at the bottom PR's place in the list. Folded, the header says how many have open feedback, failing CI or approval |
 
@@ -121,7 +135,7 @@ colinear's own review sessions are never picked. A review session is one a revie
 | `r` | the review menu ([key menus](../README.md#key-menus)): `r l` review it locally, then send the findings to the agent that wrote it (it asks first only when that session was active in the last ten minutes, or with `confirmMenuActions`) · `r r` pre-review it in [:reviews](reviews.md), to edit and post on GitHub · `r h` what went to its author and what came back ([the history](reviews.md#what-went-to-its-author)) |
 | `e` | which agent session gets them, when there are several |
 | `/` | filter by repo, number, title, branch or task |
-| `h` | show PRs quiet past [`hideStaleDays`](../configuration.md) (the `reviews` value) |
+| `h` | show PRs quiet past [`hideStaleDays`](../configuration.md) (the `reviews` value), and others' PRs you hid with `H` |
 | `u` | read your PRs again, the ones on screen first |
 
 The list is read from GitHub only while `:pulls` is open: when it opens, every two minutes while it

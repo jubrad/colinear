@@ -48,6 +48,8 @@ const review = (n: number, extra: Partial<Review>): Review =>
 store.upsertReview(review(1, { requestedVia: 'you' }));
 store.upsertReview(review(2, { requestedVia: 'team' }));
 store.upsertReview(review(3, { requestedVia: 'you', requested: false })); // already answered: not asking any more
+store.upsertReview(review(5, { requested: false, adopted: true, createdAt: new Date(Date.now() - 86_400_000).toISOString() })); // added by you
+store.upsertReview(review(6, { requested: false, posted: { sha: 's', at: now } } as never)); // you posted on it
 store.upsert({
   issue: { id: 'T1', identifier: 'APP-1', title: 'LOCAL-ONE', url: 'u' }, status: 'working', worktree: '/w', holdPush: true,
   activity: [], subtasks: [], prs: [], tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, repo: { name: 'app', path: '/r', defaultBranch: 'main', worktreeRoot: '/w' },
@@ -83,22 +85,27 @@ const plain = () => frame.replace(/\x1b\[[\d;]*m/g, '');
 await wait(800);
 {
   const f = plain();
-  const order = ['Needs your review 1', "Needs your team's review 1", 'Local drafts, reviewed before they push 1', 'Your drafts 1', 'Waiting for review or checks 1', 'Needs action 1', 'Ready to merge 1'];
+  const order = ['Needs your review 2', "Needs your team's review 1", 'Local drafts, reviewed before they push 1', 'Your drafts 1', 'Waiting for review or checks 1', 'Needs action 1', 'Ready to merge 1', 'You reviewed, waiting on the author 1'];
   const where = order.map((t) => f.indexOf(t));
   check('every section, in order, with its count', where.every((i, n) => i !== -1 && (n === 0 || i > where[n - 1])), `${where.join(',')}\n${f.slice(0, 2500)}`);
   check('each row under its own section', f.indexOf('REQ-1') < f.indexOf("Needs your team's") && f.indexOf('REQ-2') > f.indexOf("Needs your team's") && f.indexOf('PR-12') > f.indexOf('Needs action') && f.indexOf('PR-13') > f.indexOf('Ready to merge'));
   check('a request already answered is not asking any more', !/REQ-3/.test(f));
   check('the cursor opens on the first PR, not a header', /asked of you/.test(f), f.slice(0, 2500));
+  check('a PR you added yourself wants your review too', f.indexOf('REQ-5') !== -1 && f.indexOf('REQ-5') < f.indexOf("Needs your team's"));
+  check('what you already reviewed is folded until opened', /▸ You reviewed, waiting on the author 1/.test(f) && !/REQ-6/.test(f));
 }
 stdin.write('\r');
 await wait();
-check('enter on a request reads it in :reviews', calls.includes('navigate ["reviews","diff:x/lib#1"]'), calls.join(' | '));
+check('enter on a request reads its diff (oldest request first)', calls.includes('navigate ["reviews","diff:x/lib#5"]'), calls.join(' | '));
+stdin.write('w');
+await wait();
+check('w opens its workspace, to post and merge', calls.includes('navigate ["reviews","x/lib#5"]'), calls.join(' | '));
 stdin.write('z');
 await wait();
-check('z folds the section it is in, to its header', /▸ Needs your review 1/.test(plain()) && !/REQ-1/.test(plain()), plain().slice(0, 1500));
+check('z folds the section it is in, to its header', /▸ Needs your review 2/.test(plain()) && !/REQ-1/.test(plain()), plain().slice(0, 1500));
 stdin.write('\r');
 await wait();
-check('enter on the header opens it again', /▾ Needs your review 1/.test(plain()) && /REQ-1/.test(plain()));
+check('enter on the header opens it again', /▾ Needs your review 2/.test(plain()) && /REQ-1/.test(plain()));
 app.unmount();
 
 if (failures.length) {

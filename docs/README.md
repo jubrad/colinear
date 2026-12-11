@@ -25,7 +25,7 @@
 | [`:projects`](views/projects.md) | `pj` `proj` | projects in the tracker |
 | [`:project`](views/projects.md) | `p` | project kanban (:project NAME) |
 | [`:plan`](views/plan.md) | `chat` | project planning chat (:plan PROJECT) |
-| [`:reviews`](views/reviews.md) | `rev` `pr` | PRs awaiting my review + assisted pre-review |
+| [`:reviews`](views/reviews.md) | `rev` `pr` | one PR's review workspace: diff, document, pre-review, post, merge (bare :reviews opens :pulls) |
 | [`:todo`](views/todo.md) | `next` `agenda` `recs` | what to do next: reviews, waiting agents, deadlines, ranked |
 | [`:jobs`](views/jobs.md) | `job` `j` `cron` | work asked of colinear directly, by hand or on a schedule, and what each run reported |
 | [`:costs`](views/costs.md) | `cost` `$` | spend per ticket |
@@ -77,9 +77,9 @@ lists each menu with what it holds.
 |---|---|---|
 | `space` | everywhere | finding things: `space` anything, `i` an issue, `p` a PR, `s` sessions, `v` views, `a` ask |
 | `r` | [:reviews](views/reviews.md), [:pulls](views/pulls.md) | reviewing: `r` remote (to post), `l` local (to the agent that wrote it), `c` custom, `h` the hand-off history |
-| `p` | :reviews | posting: `p` comments, `a` approve, `x` request changes, `n` the note |
+| `p` | :reviews (a PR's workspace) | posting: `p` comments, `a` approve, `x` request changes, `n` the note |
 | `m` | :reviews, :pulls | shipping: `m` merge now, `w` merge when ready, and in :pulls `r` ready for review |
-| `v` | :reviews | what the list shows: `t` which list, `m` mine or all, `o` your own PRs in or out, `h` settled and hidden |
+| `v` | the board, :tasks, :agents, :family | where else a task shows: `p` its PR in :pulls, `r` in :reviews, `d` its diff |
 | `s` | [the board](views/board.md), :tasks, :agents, :family, :pulls | getting into a task: `s` attach claude, `h` a shell, `d` the diff |
 | `/` | the [annotated diff](views/diff.md) | reading around the change: `/` text, `*` call sites, `s` a symbol, `x` the whole file |
 
@@ -121,7 +121,7 @@ the same session, so "and the next one" means what you'd expect.
 
 ## Sorting
 
-Every sortable view (the agents table, the board, `:issues`, `:projects`, `:reviews`, `:costs`)
+Every sortable view (the agents table, the board, `:issues`, `:projects`, `:costs`)
 sorts the same way. `,` opens the sort bar, which lists the columns in a row:
 
 - **Pick a column:** `tab` or `←` `→` walks the columns, and typing jumps to one (`tok` lands on
@@ -135,4 +135,4 @@ sorts the same way. `,` opens the sort bar, which lists the columns in a row:
 - **Leave:** `esc` closes the bar without changing anything.
 
 The sorted column's header carries ↑ or ↓. The old keys (`s` in `:issues`, `:projects` and
-`:costs`, `S` in `:reviews`) open the same bar.
+`:costs`) open the same bar.
