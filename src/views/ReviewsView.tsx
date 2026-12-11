@@ -573,6 +573,7 @@ export function ReviewsView(props: { param?: string }) {
   );
   // rows that fit: in the split, the split less its column header and the
   // scroll line; stacked, the total less the detail pane, header and chrome
+  const handoffLine = handoffNote(selected, ctx.now);
   const visible = wide ? Math.max(3, splitHeight - 2) : Math.max(3, ctx.size.rows - 16);
   const start = Math.max(0, Math.min(at - Math.floor(visible / 2), rows.length - visible));
   const window = rows.slice(start, start + visible);
@@ -631,6 +632,7 @@ export function ReviewsView(props: { param?: string }) {
           ctx.toast(`posting ${selected.repository}#${selected.number}…`, 'info');
         }}
         toAuthor={toAuthor(selected)}
+        note={handoffNote(selected, ctx.now)}
         onClose={() => setReading(false)}
       />
     );
@@ -677,6 +679,7 @@ export function ReviewsView(props: { param?: string }) {
           {selected ? `${selected.repository}#${selected.number}` : focusId}
           {selected?.task ? ` · ${selected.task}'s PR` : ''} · enter reads the diff · esc back to :pulls
         </Text>
+        {handoffLine && <Text color={handoffLine.color}> · {handoffLine.text}</Text>}
       </Box>
 
       {wide ? (
@@ -1376,4 +1379,24 @@ function ReviewedCell(props: { review: Review; now: number; fresh: boolean; plai
       {cell(text, W.reviewed)}
     </Text>
   );
+}
+
+/**
+ * Where a hand-off to the PR's author stands (`r l`, `L` in the diff), for the
+ * workspace and diff headers: a spinner while it is reviewed and while the
+ * author works on the findings, then how it ended, for an hour. The toast
+ * alone fades while the agent is still at it, which read as nothing happening.
+ */
+export function handoffNote(r: Review | undefined, now: number): { text: string; color: string } | undefined {
+  const h = r?.handoff;
+  if (!h) return undefined;
+  const spin = spinner(now);
+  const comments = h.count ? `${h.count} comment${h.count === 1 ? '' : 's'}` : 'the findings';
+  if (h.state === 'reviewing') return { text: `${spin} reviewing, then to ${h.to}`, color: theme.info };
+  if (h.state === 'sending') return { text: `${spin} ${comments} with ${h.to}, working on them · r h`, color: theme.accent };
+  if (now - h.at > 3_600_000) return undefined;
+  if (h.state === 'sent') return { text: `✓ ${comments} went to ${h.to} · r h`, color: theme.ok };
+  if (h.state === 'nothing') return { text: `◆ reviewed: nothing for ${h.to} to change`, color: theme.ok };
+  if (h.state === 'failed') return { text: `✖ hand-off to ${h.to} failed · r h`, color: theme.err };
+  return undefined;
 }

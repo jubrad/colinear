@@ -84,8 +84,12 @@ const base = { activity: [], chat: [], costUsd: 0, tokens: { input: 0, output: 0
   d.stdin.write('L');
   await wait();
   check('L reviews it locally and sends the findings to its author, at once', calls.some((c) => c.startsWith('prAction') && c.includes('"kind":"reviewToAgent"') && c.includes('"number":4')) && d.toasts.some((t) => /on its way to its author/.test(t)), calls.join(' | '));
+  store.updateReview('o/r#4', { handoff: { to: "APP-1's agent", state: 'sending', at: Date.now(), count: 2 } } as never);
+  await wait();
+  check('while the author works on the findings, the diff header says so', /2 comments with APP-1's agent, working on them/.test(d.plain()), d.plain().slice(0, 300));
   d.stdin.write('\x1b');
   await wait();
+  check('so does the workspace', /2 comments with APP-1's agent/.test(d.plain()), d.plain().slice(0, 400));
   check('esc from the diff lands in its workspace, not a list', /review o\/r#4 · enter reads the diff · esc back to :pulls/.test(d.plain()) && /MINE pr/.test(d.plain()), d.plain().slice(0, 600));
   d.app.unmount();
   // confirmMenuActions on: the diff asks itself, since the workspace's confirm is under it

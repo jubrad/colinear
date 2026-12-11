@@ -11,6 +11,7 @@ import type { Config, Review, ReviewHandoffRound, Task } from '../core/types.js'
 import type { AppCtx } from '../ui/context.js';
 import { AppContext } from '../ui/context.js';
 import { PrsView } from './PrsView.js';
+import { HandoffHistory } from '../ui/HandoffHistory.js';
 import { useTaskActions } from './taskActions.js';
 
 /**
@@ -174,6 +175,26 @@ function harness(view: () => ReturnType<typeof createElement>, dispatcher: objec
   h.stdin.write('r');
   await wait();
   check('and opens it in :pulls', calls.some((c) => c === 'navigate ["pulls","draft:APP-5"]'), calls.join(' | '));
+  h.app.unmount();
+}
+
+// the history: a task's round shows its answer, and the open one what the agent is doing now
+{
+  store.upsert(task('APP-6', { activity: ['revising on your review', '⚒ Bash pulumi up --stack review'] } as never));
+  const round = (extra: Partial<ReviewHandoffRound>): ReviewHandoffRound =>
+    ({ at: Date.now() - 60_000, to: "APP-6's agent", task: 'APP-6', count: 2, sent: 'two comments', state: 'sent', ...extra }) as ReviewHandoffRound;
+  const h = harness(
+    () =>
+      createElement(HandoffHistory, {
+        review: { repository: 'o/app', number: 6, handoffs: [round({ reply: 'PUSHED-THE-FIX' }), round({ state: 'sending' })] },
+        onClose() {}, onAttach() {}, onTask() {},
+      }),
+    {},
+  );
+  await wait();
+  const f = h.plain();
+  check("a task's round shows the agent's answer", /APP-6's agent answered/.test(f) && /PUSHED-THE-FIX/.test(f), f.slice(0, 1500));
+  check('the open round shows what the task is doing now', /working on it/.test(f) && /pulumi up --stack review/.test(f), f.slice(0, 1500));
   h.app.unmount();
 }
 

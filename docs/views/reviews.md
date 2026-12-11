@@ -628,6 +628,9 @@ conversation, oldest first. Each round shows the head it reviewed, how many comm
 they went to, then what colinear sent and what the agent answered. You can follow review, reply,
 push and review again without opening the author's transcript, where those turns are mixed in with
 everything else the session did. `s` resumes that session to pick it up yourself. When a colinear
-task opened the PR, its agent answers in the task's own activity, and `enter` opens the task. The
+task opened the PR, the revision's last message is the answer, and while it is still working the open
+round shows the task's latest activity, so a long revision visibly does something. `enter` opens the
+task. While a hand-off is under way, the workspace and diff headers say so too (`2 comments with
+APP-1's agent, working on them`), and how it ended stays there for an hour. The
 last twenty rounds are kept on the review, each answer up to 8,000 characters. Hand-offs to one session take turns, so three PRs by the same author don't resume it three times at once. One that was under way when colinear restarted comes back as failed, since the agent's answer was lost with the daemon, and `r l` can send it again. The same history
 opens from [:pulls](pulls.md) with `r h`.
