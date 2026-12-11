@@ -2307,7 +2307,13 @@ message it. Messages for a task with no live session are stored on <code>task.in
 the next session's opening prompt — and, unless the operator said otherwise, <code>Dispatcher.wake()</code>
 queues the task so that session happens now. Waking deliberately skips <code>blocked</code> (a message is
 not a reason to jump a dependency), <code>tracking</code> and already-queued tasks, and it pushes onto the
-queue like <code>resume()</code> rather than going through <code>enqueue()</code>, so no Linear state moves.</p>
+queue like <code>resume()</code> rather than going through <code>enqueue()</code>, so no Linear state moves.
+<code>M</code> on a task with a non-empty inbox opens the queue: <code>editQueued(id, index, was, text|null)</code>
+changes or drops one message only if <code>inbox[index]</code> is still <code>was</code> (a session opening empties
+the list under the operator, and an index alone would then edit a message they never saw), and
+<code>sendQueued()</code> pushes the lot into a live <code>SessionInbox</code> or starts a session — splicing a task
+out of the wait queue and running it past <code>concurrency</code>, because "now" is the operator
+overriding the limit. It still won't jump <code>blocked</code> or a pending question.</p>
 <p><strong>Which model runs a session is a property of what kind of session it is.</strong> <code>AgentKind</code> already
 tags all eleven — triage, work, maintenance, coordinator, review, plan, draft-issue, draft-project, todo, job, ask —
 and every session announces one to <code>:agents</code>, so that tag is the routing key and no call site needed

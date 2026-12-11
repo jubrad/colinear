@@ -624,6 +624,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Talking to a running agent">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#queued-messages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Queued messages
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1595,6 +1612,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Talking to a running agent">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#queued-messages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Queued messages
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1719,6 +1753,43 @@ is a newline; <code>ctrl+d</code> sends (and wakes a parked agent), <code>ctrl+q
 </tr>
 </tbody>
 </table>
+<h3 id="queued-messages">Queued messages<a class="headerlink" href="#queued-messages" title="Permanent link">&para;</a></h3>
+<p>A task with messages waiting for its next session says so on its card ("2 messages waiting for its next session") and in the detail pane. <code>M</code> on it opens <strong>that list first</strong> instead of a fresh box, so a queued instruction can be fixed before it is read:</p>
+<table>
+<thead>
+<tr>
+<th>key</th>
+<th>does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>↑</code> <code>↓</code></td>
+<td>pick a message; the one under the cursor shows in full</td>
+</tr>
+<tr>
+<td><code>e</code> / <code>enter</code></td>
+<td>edit it — <code>ctrl+d</code> saves, and saving it empty deletes it</td>
+</tr>
+<tr>
+<td><code>d</code></td>
+<td>delete it</td>
+</tr>
+<tr>
+<td><code>s</code></td>
+<td><strong>send them all now</strong>: into the live session if there is one, else by starting a session — ahead of the queue and past the <code>concurrency</code> limit, since "now" overrides both. A blocked task or one waiting on its question is not jumped: <code>f</code> and <code>a</code> are the keys for that, and the messages go with them</td>
+</tr>
+<tr>
+<td><code>n</code></td>
+<td>write a new message (the usual box)</td>
+</tr>
+<tr>
+<td><code>esc</code></td>
+<td>close</td>
+</tr>
+</tbody>
+</table>
+<p>An edit lands only on the message you were looking at: if a session took it in the meantime, colinear says the list moved and changes nothing. Edits and deletes go in the activity log like the messages themselves.</p>
 <p>Messages land in the activity log either way, so the transcript shows what you told it and when. Waking doesn't touch the tracker — it queues the task the same way <code>r</code> does, so no state moves and nothing is posted.</p>
 <p>If a session dies between accepting a message and acting on it (an abort, a crash), the message goes back on the task rather than vanishing. That can occasionally repeat one the agent had already read: a duplicate paragraph is a cheaper mistake than a silently dropped instruction.</p>
 <h2 id="sessions-attach-chat-background">Sessions: attach, chat, background<a class="headerlink" href="#sessions-attach-chat-background" title="Permanent link">&para;</a></h2>
