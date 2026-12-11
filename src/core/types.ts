@@ -256,6 +256,14 @@ export interface Task {
    * reviews the worktree first (taskReviews.beforePush), then publishes.
    */
   holdPush?: boolean;
+  /**
+   * The review rounds before the push, in the shape a review's hand-offs
+   * take: what colinear's local review handed the agent, and its answer.
+   * :pulls shows them on the task's local draft (`r h`), and its PR's
+   * :reviews entry inherits them when the PR opens, so the trail runs
+   * from the first round to the last.
+   */
+  handoffs?: ReviewHandoffRound[];
   /** local review rounds run on this task before it was published */
   autoReviewRounds?: number;
   /** the reviewed commit whose findings went back to the agent */

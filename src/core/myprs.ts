@@ -472,3 +472,14 @@ export class MyPrs {
     this.onChange?.(this.state);
   }
 }
+
+/**
+ * A task with work on its branch and no PR yet, under (or through) colinear's
+ * review before the push. Leaves the list once the PR is up, which then has
+ * the rounds.
+ */
+export function isLocalDraft(t: Pick<Task, 'prs' | 'worktree' | 'status' | 'holdPush' | 'handoffs'>): boolean {
+  if (t.prs.length || !t.worktree || ['done', 'cancelled'].includes(t.status)) return false;
+  return Boolean(t.holdPush || t.handoffs?.length);
+}
+

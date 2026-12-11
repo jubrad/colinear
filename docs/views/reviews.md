@@ -633,6 +633,12 @@ instead:
 Nothing reaches GitHub until the publish step, and the review's findings never do unless you post
 them.
 
+**The trail.** Every round is kept the way [`:pulls`' `r l`](pulls.md) keeps a hand-off: the findings
+exactly as the agent was handed them, and its answer once it finishes. Before the push the rounds
+sit on the task, on its *local draft* in `:pulls` (`r h` reads them). When the PR opens, its entry
+here inherits them, and the after-push rounds and any `r l` add theirs, so `r h` on the PR reads
+the whole conversation, oldest first.
+
 **Where to read that review.** It lives with the task, not on the PR's row here. In the `t` view, a
 task's PR whose only review was the local one shows it in the preview: how many rounds ran and the
 findings left. `enter` (or `d`) opens the task's own annotated diff in [`:diff`](diff.md), with the

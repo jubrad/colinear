@@ -24,7 +24,8 @@ import { guidanceFor } from './guidance.js';
 import { repoForSlug } from './reviews.js';
 import { autoSplitDecision, childIssues, fileSplit, trackingFields, type SplitChild } from './split.js';
 import { store } from './store.js';
-import { questionSummary, type Config, type Issue, type PrInfo, type PlannedSubtask, type RepoConfig, type ReviewFinding, type Subtask, type Task, type TaskEdits, type TaskStatus, type TriageVerdict, type Verification } from './types.js';
+import { withRound } from './prhandoff.js';
+import { questionSummary, type Config, type Issue, type PrInfo, type PlannedSubtask, type RepoConfig, type ReviewFinding, type ReviewHandoffRound, type Subtask, type Task, type TaskEdits, type TaskStatus, type TriageVerdict, type Verification } from './types.js';
 
 const exec = promisify(execFile);
 
@@ -125,6 +126,8 @@ export class Dispatcher {
   private aborts = new Map<string, AbortController>();
   private suspended = new Set<string>();
   private modes = new Map<string, 'fixci' | 'rebase' | 'coordinate' | 'revise'>();
+  /** who wants to hear how a revision ended — a hand-off round waiting on the agent's answer */
+  private replies = new Map<string, (r: { ok: boolean; text: string }) => void>();
   /** mailboxes of the sessions running right now, keyed by task id */
   private inboxes = new Map<string, SessionInbox>();
   private viewer?: { id: string; displayName: string };
@@ -553,15 +556,24 @@ export class Dispatcher {
    * back into development. It is not — the PR stays where it is, the card
    * blinks, and the agent works through comments on code it already wrote.
    */
-  revise(id: string, instructions: string): boolean {
+  revise(id: string, instructions: string, onReply?: (r: { ok: boolean; text: string }) => void): boolean {
     const task = store.get(id);
     if (!task || task.status !== 'pr_open' || this.aborts.has(id) || this.queue.includes(id)) return false;
     this.modes.set(id, 'revise');
+    if (onReply) this.replies.set(id, onReply);
     store.update(id, { maintenance: 'revise', inbox: [...(task.inbox ?? []), instructions], error: undefined });
     store.addActivity(id, 'revising on your review');
     this.queue.push(id);
     this.pump();
     return true;
+  }
+
+  /** Tell whoever is waiting on a revision how it ended, once. */
+  private answer(id: string, r: { ok: boolean; text: string }) {
+    const cb = this.replies.get(id);
+    if (!cb) return;
+    this.replies.delete(id);
+    cb(r);
   }
 
   /**
@@ -1186,17 +1198,35 @@ export class Dispatcher {
         break;
       }
       store.addActivity(id, `local review round ${round}: ${findings.length} comment${findings.length === 1 ? '' : 's'} handed back`);
+      const sent = localRevisePrompt(findings, round, max);
+      // the trail :pulls keeps for a hand-off, kept on the task until there is a PR to carry it
+      const entry: ReviewHandoffRound = {
+        at: Date.now(),
+        to: `${issue.identifier}'s agent`,
+        task: issue.identifier,
+        sha: reviewed.reviewedSha,
+        count: findings.length,
+        sent,
+        state: 'sending',
+      };
+      const record = (patch: Partial<ReviewHandoffRound> = {}) => store.update(id, { handoffs: withRound(store.get(id)?.handoffs, entry, patch) });
+      record();
       const revised = await this.session({
         agent: { kind: 'work', label: issue.identifier, origin: `colinear's local review, round ${round}` },
-        prompt: localRevisePrompt(findings, round, max),
+        prompt: sent,
         cwd: worktree,
         callbacks: this.callbacks(id),
         ...modelsFor(this.cfg, 'work', store.get(id)?.model),
         resume: store.get(id)?.sessionId,
         abortController: controller,
         permissions: this.permissions(),
+      }).catch((err: unknown) => {
+        // stopped mid-round: the round says so rather than waiting on an answer that is not coming
+        record({ state: 'failed', reply: controller.signal.aborted ? 'stopped before the agent answered' : String(err).slice(0, 400) });
+        throw err;
       });
       if (revised.spend) store.addSpend(id, revised.spend);
+      record(revised.isError ? { state: 'failed', reply: revised.errors.join('; ') } : { state: 'sent', reply: revised.text });
       store.update(id, { handedSha: reviewed.reviewedSha });
       if (revised.isError) {
         store.addActivity(id, `revising on round ${round} failed: ${revised.errors.join('; ').slice(0, 120)}`);
@@ -1447,6 +1477,8 @@ export class Dispatcher {
       inbox.close();
       this.requeueUndelivered(id, inbox);
       if (work.spend) store.addSpend(id, work.spend);
+      // a revision's answer is the hand-off's reply: what the agent changed, and what it would not
+      if (mode === 'revise') this.answer(id, { ok: !work.isError, text: work.isError ? work.errors.join('; ') : work.text });
       // PR polling is off in demo mode, so the PR a real agent would have
       // opened has to come from somewhere
       if (isDemo(this.cfg) && !work.isError && !store.get(id)?.prs.length) {
@@ -1581,6 +1613,8 @@ export class Dispatcher {
         notify(this.cfg, issue.identifier, `error: ${String(err).slice(0, 80)}`);
       }
     } finally {
+      // stopped or failed before it answered: the round says so instead of waiting forever
+      this.answer(id, { ok: false, text: 'the revision did not finish — see the task\'s activity' });
       this.aborts.delete(id);
       // a session that threw still has a registered mailbox; leaving it there
       // would swallow every later message into a stream nobody is reading

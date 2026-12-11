@@ -80,7 +80,9 @@ export function loadState(cfg: Config): void {
         t.tokens.cacheRead === undefined
           ? { input: 0, output: t.tokens.output, cacheRead: t.tokens.input, cacheWrite: 0 }
           : t.tokens;
-      store.upsert({ ...t, status, tokens, question: undefined });
+      // a round before the push still with the agent died with the daemon, as a review's does
+      const rounds = t.handoffs ? interruptedHandoff({ handoffs: t.handoffs }).handoffs : undefined;
+      store.upsert({ ...t, status, tokens, question: undefined, ...(rounds ? { handoffs: rounds } : {}) });
       if (status === 'interrupted') {
         store.addActivity(t.issue.id, 'colinear restarted — press r to resume');
       }

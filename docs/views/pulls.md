@@ -15,6 +15,22 @@ see, newest activity first. Each row shows:
   when there was nothing to act on, `✖ failed`, or `↑` once posted. The header counts the reviews
   still running, and the preview shows the latest step and who the findings are for.
 
+**Local drafts.** A colinear task under its [review before the push](reviews.md#your-tasks-reviewed-before-they-push)
+has no PR yet, but it is listed here anyway, first, as a local draft: `local → main` in the PR column (the base its PR
+will open on), `unpushed` for its review, and in `LOCAL` where the cycle stands (`writing`, `reviewing r2`, `fixing
+r1`, `publishing`). The header counts them. Its preview shows each round colinear's local review handed back and the
+agent's answer. On a draft:
+
+| key | does |
+|---|---|
+| `enter` | its diff in [`:diff`](diff.md), against its base, with the local review's findings beside it |
+| `r h` | its hand-offs, round by round: exactly what the agent was handed and what it answered (the same history a PR's `r h` shows) |
+| `M` · `s` · `x` | message its agent, its session menu, cancel it, as on the board |
+| `t` | the task |
+
+When the task opens its PR the draft leaves the list, and the PR's [`:reviews`](reviews.md) entry inherits its rounds,
+so `r h` on the PR reads from the first round before the push to the last one after it.
+
 **Where each piece of feedback stands.** Every review thread is in one of four states, read from
 GitHub's own record:
 

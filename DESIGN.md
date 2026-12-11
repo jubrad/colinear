@@ -454,6 +454,14 @@ the review poll. A task's PR appears as a review record (`adoptTaskPrs`, the `t`
 :reviews); its findings go to an idle agent once; the PR is reviewed again after the next push, up
 to the cap. Both paths tell each reviewer it is round `n` of `max` (`reviewrounds.ts`) so it paces
 itself. Neither posts anything: findings go to the agent, never to GitHub.
+Every hand-off, on either path and from :pulls' `r l`, writes its trail through
+`prhandoff.withRound`: a `ReviewHandoffRound` with the text as sent and, once the agent is done,
+its answer. Before the push the rounds live on `task.handoffs` (the PR does not exist yet) and
+:pulls lists the task as a *local draft* (`isLocalDraft`: no PR, a worktree, held or with rounds);
+`adoptTaskPrs` merges them into the PR's review record when it appears (`inherited`, matched by
+send time). After the push, a task's answer is the revision session's result:
+`Dispatcher.revise(id, text, onReply)` calls back once, when the revision ends or fails, which is
+what fills the round's reply instead of leaving it in the task's activity.
 
 ### Your PRs
 
