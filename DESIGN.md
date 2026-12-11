@@ -465,7 +465,13 @@ what fills the round's reply instead of leaving it in the task's activity.
 
 ### Your PRs
 
-`:pulls` is the other direction: every open PR you authored, in any repo `gh` can see. `MyPrs` is a
+`:pulls` is the PR inbox. It draws foldable sections (`PULLS_SECTIONS` in `myprs.ts`): the
+review requests :reviews already holds (`isOpenRequest`, split by `requestedVia`), the tasks' local
+drafts, and your own PRs placed by `prSection` — a draft is a draft; then red CI, changes
+requested, a conflict or an unanswered thread is `needsAction`; approved and green (or queued) is
+ready; the rest waits. Section headers are rows the cursor can sit on; folds persist in
+`UiState.pullsFolded`. Stacks are computed per section, so one split across states shows in each.
+Its own PRs are the other direction from :reviews: every open PR you authored, in any repo `gh` can see. `MyPrs` is a
 daemon-side read that runs only while the view is open, because with ninety open PRs the search
 costs dozens of GitHub points, too much to spend every minute for a closed view. That read is about
 fifteen seconds of sequential search pages, so the last one is cached on disk (`myprs.json`) and

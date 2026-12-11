@@ -1,0 +1,109 @@
+import { PassThrough } from 'node:stream';
+import { Box, render } from 'ink';
+import { createElement, useState } from 'react';
+import { needsAction, prSection, type MyPr } from '../core/myprs.js';
+import { store } from '../core/store.js';
+import type { Review, Task } from '../core/types.js';
+import type { AppCtx } from '../ui/context.js';
+import { AppContext } from '../ui/context.js';
+import { PrsView } from './PrsView.js';
+
+/**
+ * :pulls is the inbox: foldable sections for the reviews asked of you (by
+ * name, then through a team), your tasks' local drafts, and your own PRs by
+ * whose move it is. Pinned: which section a PR is in, the order and counts,
+ * the cursor opening on the first PR rather than a header, enter on a
+ * request reading it in :reviews, and folding.
+ */
+
+const failures: string[] = [];
+const check = (name: string, ok: boolean, detail = '') => {
+  if (!ok) failures.push(`${name}${detail ? ` — ${detail}` : ''}`);
+};
+const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));
+
+const now = new Date().toISOString();
+const pr = (n: number, extra: Partial<MyPr> = {}): MyPr => ({
+  id: `o/app#${n}`, repository: 'o/app', number: n, url: `u${n}`, title: `PR-${n}`, isDraft: false, updatedAt: now,
+  headRefName: `b${n}`, baseRefName: 'main', verdicts: [], threads: [], ...extra,
+});
+
+// which section
+check('a draft is a draft, even with red CI', prSection(pr(1, { isDraft: true, ci: 'FAILURE' })) === 'drafts');
+check('red CI needs action', prSection(pr(1, { ci: 'FAILURE' })) === 'action' && needsAction(pr(1, { ci: 'FAILURE' })) === 'CI is failing');
+check('so do requested changes', prSection(pr(1, { reviewDecision: 'CHANGES_REQUESTED' })) === 'action');
+check('and a conflict', prSection(pr(1, { mergeable: 'CONFLICTING', reviewDecision: 'APPROVED', ci: 'SUCCESS' })) === 'action');
+check('and an unanswered thread', needsAction(pr(1, { threads: [{ state: 'open' }, { state: 'open' }] as never })) === '2 open threads');
+check('approved and green is ready', prSection(pr(1, { reviewDecision: 'APPROVED', ci: 'SUCCESS' })) === 'ready');
+check('approved with CI still running waits', prSection(pr(1, { reviewDecision: 'APPROVED', ci: 'PENDING' })) === 'waiting');
+check('queued is ready', prSection(pr(1, { queued: true })) === 'ready');
+check('the rest waits on reviewers', prSection(pr(1, { reviewDecision: 'REVIEW_REQUIRED', ci: 'SUCCESS' })) === 'waiting');
+
+// rendered
+const review = (n: number, extra: Partial<Review>): Review =>
+  ({
+    id: `x/lib#${n}`, number: n, repository: 'x/lib', title: `REQ-${n}`, url: `r${n}`, author: 'alice', headRefName: 'f', baseRefName: 'main',
+    isDraft: false, additions: 1, deletions: 1, changedFiles: 1, updatedAt: now, createdAt: now, activity: [], status: 'pending', requested: true, ...extra,
+  }) as Review;
+store.upsertReview(review(1, { requestedVia: 'you' }));
+store.upsertReview(review(2, { requestedVia: 'team' }));
+store.upsertReview(review(3, { requestedVia: 'you', requested: false })); // already answered: not asking any more
+store.upsert({
+  issue: { id: 'T1', identifier: 'APP-1', title: 'LOCAL-ONE', url: 'u' }, status: 'working', worktree: '/w', holdPush: true,
+  activity: [], subtasks: [], prs: [], tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, repo: { name: 'app', path: '/r', defaultBranch: 'main', worktreeRoot: '/w' },
+} as unknown as Task);
+const prs = [pr(10, { isDraft: true }), pr(11, { reviewDecision: 'REVIEW_REQUIRED', ci: 'PENDING' }), pr(12, { ci: 'FAILURE' }), pr(13, { reviewDecision: 'APPROVED', ci: 'SUCCESS' })];
+
+const calls: string[] = [];
+const out = Object.assign(new PassThrough(), { columns: 170, rows: 44, isTTY: true });
+let frame = '';
+out.on('data', (b: Buffer) => {
+  const t = b.toString();
+  if (t.length > 40) frame = t;
+});
+const stdin = Object.assign(new PassThrough(), { isTTY: true, setRawMode: () => {}, ref: () => {}, unref: () => {} });
+const state = { prs, at: Date.now(), loading: false };
+function Host() {
+  const [ui, setUi] = useState<Record<string, unknown>>({});
+  const ctx = {
+    cfg: { repos: [], hideStaleDays: { board: 21, tasks: 21, reviews: 21 } },
+    teams: [], size: { columns: 170, rows: 44 }, now: Date.now(), cmdOpen: false, fullScreen: false, setFullScreen() {},
+    ui, setUi: (p: Record<string, unknown>) => setUi((u) => ({ ...u, ...p })),
+    setCapture() {}, setEscHandler() {}, toast() {}, back() {}, quit() {},
+    navigate: (...a: unknown[]) => calls.push(`navigate ${JSON.stringify(a)}`),
+    dispatcher: new Proxy(
+      { myPrs: async () => state, onMyPrs: () => () => {} } as Record<string, unknown>,
+      { get: (t, k: string) => t[k] ?? ((...args: unknown[]) => calls.push(`${k} ${JSON.stringify(args)}`)) },
+    ),
+  } as unknown as AppCtx;
+  return createElement(AppContext.Provider, { value: ctx }, createElement(Box, { height: 43, width: 170, flexDirection: 'column' }, createElement(PrsView, {})));
+}
+const app = render(createElement(Host), { stdout: out as never, stdin: stdin as never, debug: true, patchConsole: false, exitOnCtrlC: false });
+const plain = () => frame.replace(/\x1b\[[\d;]*m/g, '');
+await wait(800);
+{
+  const f = plain();
+  const order = ['Needs your review 1', "Needs your team's review 1", 'Local drafts, reviewed before they push 1', 'Your drafts 1', 'Waiting for review or checks 1', 'Needs action 1', 'Ready to merge 1'];
+  const where = order.map((t) => f.indexOf(t));
+  check('every section, in order, with its count', where.every((i, n) => i !== -1 && (n === 0 || i > where[n - 1])), `${where.join(',')}\n${f.slice(0, 2500)}`);
+  check('each row under its own section', f.indexOf('REQ-1') < f.indexOf("Needs your team's") && f.indexOf('REQ-2') > f.indexOf("Needs your team's") && f.indexOf('PR-12') > f.indexOf('Needs action') && f.indexOf('PR-13') > f.indexOf('Ready to merge'));
+  check('a request already answered is not asking any more', !/REQ-3/.test(f));
+  check('the cursor opens on the first PR, not a header', /asked of you/.test(f), f.slice(0, 2500));
+}
+stdin.write('\r');
+await wait();
+check('enter on a request reads it in :reviews', calls.includes('navigate ["reviews","diff:x/lib#1"]'), calls.join(' | '));
+stdin.write('z');
+await wait();
+check('z folds the section it is in, to its header', /▸ Needs your review 1/.test(plain()) && !/REQ-1/.test(plain()), plain().slice(0, 1500));
+stdin.write('\r');
+await wait();
+check('enter on the header opens it again', /▾ Needs your review 1/.test(plain()) && /REQ-1/.test(plain()));
+app.unmount();
+
+if (failures.length) {
+  console.error(`:pulls sections: ${failures.length} failed\n  ${failures.join('\n  ')}`);
+  process.exit(1);
+}
+console.log(':pulls sections: requests by you and your team, local drafts, your PRs by state, folding — ok');
+process.exit(0);

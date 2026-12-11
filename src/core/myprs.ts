@@ -6,7 +6,7 @@ import { log, STATE_DIR } from './log.js';
 import { sessionIdsInBody, type PrSession } from './prsessions.js';
 import { viewerLogin } from './reviews.js';
 import { store } from './store.js';
-import type { Task } from './types.js';
+import type { Review, Task } from './types.js';
 
 const exec = promisify(execFile);
 
@@ -483,3 +483,52 @@ export function isLocalDraft(t: Pick<Task, 'prs' | 'worktree' | 'status' | 'hold
   return Boolean(t.holdPush || t.handoffs?.length);
 }
 
+
+/**
+ * The sections :pulls groups everything into, in order: what is asked of you
+ * first — a review by name, then through a team — then your tasks' work not
+ * pushed yet, and then your own PRs by whose move it is.
+ */
+export type PullsSection = 'review-you' | 'review-team' | 'local' | 'drafts' | 'waiting' | 'action' | 'ready';
+export const PULLS_SECTIONS: Array<{ key: PullsSection; title: string }> = [
+  { key: 'review-you', title: 'Needs your review' },
+  { key: 'review-team', title: "Needs your team's review" },
+  { key: 'local', title: 'Local drafts, reviewed before they push' },
+  { key: 'drafts', title: 'Your drafts' },
+  { key: 'waiting', title: 'Waiting for review or checks' },
+  { key: 'action', title: 'Needs action' },
+  { key: 'ready', title: 'Ready to merge' },
+];
+
+/**
+ * Why one of your PRs is waiting on you, or nothing when it isn't: red CI,
+ * changes requested, a conflict with its base, a review thread nobody has
+ * answered. The first that applies, since that is the one to do first.
+ */
+export function needsAction(pr: Pick<MyPr, 'ci' | 'reviewDecision' | 'mergeable' | 'threads'>): string | undefined {
+  if (pr.ci === 'FAILURE' || pr.ci === 'ERROR') return 'CI is failing';
+  if (pr.reviewDecision === 'CHANGES_REQUESTED') return 'changes requested';
+  if (pr.mergeable === 'CONFLICTING') return 'conflicts with its base';
+  const open = pr.threads.filter((t) => t.state === 'open').length;
+  if (open) return `${open} open thread${open === 1 ? '' : 's'}`;
+  return undefined;
+}
+
+/**
+ * Which section one of your PRs belongs in. A draft is a draft whatever else
+ * is true of it — it is not asking anyone for anything yet. Then anything you
+ * have to act on; then approved and green (or already queued) is ready; the
+ * rest is waiting on reviewers or on CI.
+ */
+export function prSection(pr: Pick<MyPr, 'isDraft' | 'ci' | 'reviewDecision' | 'mergeable' | 'threads' | 'queued'>): Exclude<PullsSection, 'review-you' | 'review-team' | 'local'> {
+  if (pr.isDraft) return 'drafts';
+  if (needsAction(pr)) return 'action';
+  if (pr.queued) return 'ready';
+  if (pr.reviewDecision === 'APPROVED' && (!pr.ci || pr.ci === 'SUCCESS')) return 'ready';
+  return 'waiting';
+}
+
+/** A review request still asking for you: open, not hidden, not your own PR or your task's. */
+export function isOpenRequest(r: Pick<Review, 'requested' | 'hidden' | 'status' | 'mine' | 'task'>): boolean {
+  return Boolean(r.requested && !r.hidden && r.status !== 'stale' && !r.mine && !r.task);
+}

@@ -164,7 +164,7 @@ const builtinViews: ViewDef[] = [
   {
     name: 'pulls',
     aliases: ['prs', 'mine', 'my'],
-    describe: 'your open PRs: status, review feedback and where it stands, the task that opened each',
+    describe: 'the PR inbox: reviews asked of you and your team, local drafts, your PRs by whose move it is',
     Component: PrsView,
     keys: prsKeys,
   },
