@@ -15,7 +15,7 @@ import { providerFor } from './core/provider.js';
 import type { Project, RepoConfig, ReviewHandoff, ReviewHandoffRound, Severity } from './core/types.js';
 import { importRepo } from './core/repoimport.js';
 import { actionable, sweepTaskReviews } from './core/taskreview.js';
-import { authorSessions, findingsText, handoffPlan, sendToSession, sessionTag } from './core/prhandoff.js';
+import { authorSessions, findingsText, handoffPlan, sendToSession, sessionTag, withRound } from './core/prhandoff.js';
 import { adoptReview, notConfigured, pollReviewRequests, startReviewPolling } from './core/reviews.js';
 import {
   createDecoder,
@@ -68,8 +68,6 @@ function readLogTail(bytes: number): string {
 export const PID_PATH = join(STATE_DIR, 'coli.pid');
 
 /** Rounds kept on a review, and how much of an agent's answer each keeps: a conversation, not a transcript. */
-const HANDOFF_ROUNDS = 20;
-const HANDOFF_REPLY = 8000;
 
 /**
  * The backend half: owns the dispatcher, the store, persistence, PR polling
@@ -144,7 +142,7 @@ export async function runDaemon(): Promise<void> {
           // reviews it and hands the findings back to its agent rides on it
           sweepTaskReviews(cfg, {
             startReview: (id, round) => void reviewer.start(id, undefined, round),
-            revise: (taskId, text) => dispatcher.revise(taskId, text),
+            revise: (taskId, text, onReply) => dispatcher.revise(taskId, text, onReply),
           });
         },
         cfg.reviewPollSeconds * 1000,
@@ -801,15 +799,20 @@ export async function runDaemon(): Promise<void> {
         sent: text,
         state: task ? 'sent' : 'sending',
       };
-      const record = (patch: Partial<ReviewHandoffRound>) => {
-        const rounds = store.getReview(review.id)?.handoffs ?? [];
-        const at = rounds.findIndex((r) => r.at === round.at);
-        const next = at === -1 ? [...rounds, { ...round, ...patch }] : rounds.map((r, i) => (i === at ? { ...r, ...patch } : r));
-        store.updateReview(review.id, { handoffs: next.slice(-HANDOFF_ROUNDS) });
-      };
+      const record = (patch: Partial<ReviewHandoffRound>) =>
+        store.updateReview(review.id, { handoffs: withRound(store.getReview(review.id)?.handoffs, round, patch) });
       record({});
       if (task) {
-        if (!dispatcher.revise(task.issue.id, text)) dispatcher.message(task.issue.id, text, { wake: true });
+        // a revision answers when it ends, and that answer is the round's reply;
+        // a task mid-run takes it as a message and answers in its own activity
+        const revising = dispatcher.revise(task.issue.id, text, (r) => {
+          record({ state: r.ok ? 'sent' : 'failed', reply: r.text });
+          store.addReviewActivity(review.id, r.ok ? `${to} answered: ${r.text.replace(/\s+/g, ' ').slice(0, 300)}` : `${to} failed: ${r.text.slice(0, 200)}`);
+        });
+        if (!revising) {
+          dispatcher.message(task.issue.id, text, { wake: true });
+          record({ state: 'sent' });
+        } else record({ state: 'sending' });
         handoff('sent', findings.length);
         store.addReviewActivity(review.id, `${what} handed to ${to}`);
         return toast(`${label}: ${what} handed to ${to}`, 'ok');
@@ -825,7 +828,7 @@ export async function runDaemon(): Promise<void> {
       if (waited) store.addReviewActivity(review.id, `waiting for ${to} to finish another turn first`);
       const r = await turn;
       handoff(r.ok ? 'sent' : 'failed', findings.length);
-      record({ state: r.ok ? 'sent' : 'failed', reply: r.text.slice(0, HANDOFF_REPLY) });
+      record({ state: r.ok ? 'sent' : 'failed', reply: r.text });
       store.addReviewActivity(review.id, r.ok ? `${to} answered: ${r.text.replace(/\s+/g, ' ').slice(0, 300)}` : `${to} failed: ${r.text}`);
       toast(r.ok ? `${label}: ${to} is done with the review — :reviews has its answer` : `${label}: ${r.text}`, r.ok ? 'ok' : 'err');
       void myPrs.refresh();

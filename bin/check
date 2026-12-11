@@ -182,4 +182,9 @@ echo '── queued messages'
 npm run check:queued
 
 echo
+echo '── task hand-offs'
+# a task's review rounds keep the :pulls trail before and after the push; the local draft in :pulls; v to its PR
+npm run check:handoffs
+
+echo
 echo 'ok'

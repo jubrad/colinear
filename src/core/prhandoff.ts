@@ -1,7 +1,24 @@
 import { existsSync } from 'node:fs';
 import { agentNamed } from './agent.js';
 import type { PrSession } from './prsessions.js';
-import type { Config, Review, ReviewFinding } from './types.js';
+import type { Config, Review, ReviewFinding, ReviewHandoffRound } from './types.js';
+
+/** how many hand-off rounds a review (or a task, before it pushes) keeps, and how much of each answer */
+export const HANDOFF_ROUNDS = 20;
+export const HANDOFF_REPLY = 8000;
+
+/**
+ * A hand-off history with one round added or brought up to date — matched by
+ * when it was sent, which is what stays fixed while it waits for an answer.
+ * Every hand-off writes its trail through this: :pulls' `r l`, a task's
+ * rounds before it pushes, and the automatic rounds on its PR after.
+ */
+export function withRound(rounds: ReviewHandoffRound[] | undefined, round: ReviewHandoffRound, patch: Partial<ReviewHandoffRound> = {}): ReviewHandoffRound[] {
+  const list = rounds ?? [];
+  const at = list.findIndex((r) => r.at === round.at);
+  const next = at === -1 ? [...list, { ...round, ...patch }] : list.map((r, i) => (i === at ? { ...r, ...patch } : r));
+  return next.map((r) => (r.reply && r.reply.length > HANDOFF_REPLY ? { ...r, reply: r.reply.slice(0, HANDOFF_REPLY) } : r)).slice(-HANDOFF_ROUNDS);
+}
 
 /**
  * `r` in :pulls: review one of your PRs locally, then hand what the review

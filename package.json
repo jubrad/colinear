@@ -45,7 +45,8 @@
     "check:options": "tsx src/ui/optionwindow.check.ts",
     "check:menu": "tsx src/views/reviewmenu.check.ts",
     "check:menus": "tsx src/views/menus.check.ts",
-    "check:queued": "tsx src/views/queued.check.ts"
+    "check:queued": "tsx src/views/queued.check.ts",
+    "check:handoffs": "tsx src/views/handoffs.check.ts"
   },
   "engines": {
     "node": "^22.23.4 || ^24.22.1 || >=26.12.1"

@@ -2,6 +2,8 @@ import { pickableModels } from '../core/agent.js';
 import { modelFor } from '../core/models.js';
 import { Box, Text, useInput, type Key } from 'ink';
 import { providerFor } from '../core/provider.js';
+import { isLocalDraft } from '../core/myprs.js';
+import { parsePrSpec, reviewId } from '../core/reviews.js';
 import { TextArea } from '../ui/TextArea.js';
 import { execFile } from 'node:child_process';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -103,6 +105,40 @@ export function useTaskActions(): TaskActions {
             label: 'read the diff: live while it writes, with comments once the draft PR is open',
             disabled: readable ? undefined : 'nothing to read yet — the diff opens while an agent is writing, and once the draft PR is open',
             run: () => ctx.navigate('diff', selected.issue.identifier),
+          },
+        ],
+      });
+      return;
+    }
+    // where else this task's work shows: its PR in :pulls and in :reviews, or
+    // — before it pushes — its local draft in :pulls
+    if (input === 'v') {
+      const ident = selected.issue.identifier;
+      const pr = selected.prs.find((p) => p.state === 'OPEN') ?? selected.prs[0];
+      const spec = pr ? parsePrSpec(pr.url) : undefined;
+      const draft = isLocalDraft(selected);
+      const none = draft ? `${ident} has no PR yet — v p shows its local draft` : `${ident} has no PR`;
+      setMenu({
+        key: 'v',
+        title: `view ${ident}${spec ? ` · ${spec.repository}#${spec.number}` : ''}`,
+        items: [
+          {
+            key: 'p',
+            label: draft ? 'in :pulls — its local draft, under review before it pushes' : 'in :pulls — CI, reviews, feedback, the ship menu',
+            disabled: spec || draft ? undefined : none,
+            run: () => ctx.navigate('pulls', spec ? `${spec.repository}#${spec.number}` : `draft:${ident}`),
+          },
+          {
+            key: 'r',
+            label: "in :reviews — its diff, with colinear's review and the hand-offs (r h)",
+            disabled: spec ? undefined : none,
+            run: () => ctx.navigate('reviews', `diff:${reviewId(spec!.repository, spec!.number)}`),
+          },
+          {
+            key: 'd',
+            label: 'in :diff — the branch as it stands, live while it writes',
+            disabled: readable ? undefined : 'nothing to read yet — the diff opens while an agent is writing, and once the draft PR is open',
+            run: () => ctx.navigate('diff', ident),
           },
         ],
       });
@@ -497,6 +533,7 @@ export const TASK_ACTION_KEYS: Array<[string, string]> = [
   ['a', 'answer form'],
   ['x', 'cancel'],
   ['s', 'session menu: s attach claude · h shell · d read the diff'],
+  ['v', 'view it in: p :pulls · r :reviews · d :diff'],
   ['r', 'resume'],
   ['f', 'force start'],
   ['F', 'family view'],

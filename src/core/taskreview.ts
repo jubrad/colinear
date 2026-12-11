@@ -1,6 +1,7 @@
 import { log } from './log.js';
 import { store } from './store.js';
-import type { Config, Review, ReviewFinding, Task } from './types.js';
+import { withRound } from './prhandoff.js';
+import type { Config, Review, ReviewFinding, ReviewHandoffRound, Task } from './types.js';
 
 /**
  * The review loop for a task's own PR: colinear reviews what its agent
@@ -22,8 +23,8 @@ import type { Config, Review, ReviewFinding, Task } from './types.js';
 export interface TaskReviewDeps {
   /** with which automatic round this is, so the reviewer can pace itself */
   startReview: (id: string, round: { n: number; max: number }) => void;
-  /** a revision turn for an idle task on an open PR; false when it is not idle */
-  revise: (taskId: string, text: string) => boolean;
+  /** a revision turn for an idle task on an open PR; false when it is not idle. onReply hears how it ended */
+  revise: (taskId: string, text: string, onReply?: (r: { ok: boolean; text: string }) => void) => boolean;
 }
 
 const ACTIVE: Review['status'][] = ['reviewing', 'queued', 'posting'];
@@ -95,8 +96,25 @@ export function sweepTaskReviews(cfg: Config, deps: TaskReviewDeps): void {
         store.addActivity(task.issue.id, `colinear reviewed its PR (round ${rounds}): nothing to change`);
         continue;
       }
-      if (deps.revise(task.issue.id, handBackText(review, findings, rounds, max))) {
-        store.updateReview(review.id, { handedSha: review.reviewedSha });
+      const text = handBackText(review, findings, rounds, max);
+      // the same trail :pulls' `r l` leaves: what went, and once the agent is done, its answer
+      const round: ReviewHandoffRound = {
+        at: Date.now(),
+        to: `${task.issue.identifier}'s agent`,
+        task: task.issue.identifier,
+        sha: review.reviewedSha,
+        count: findings.length,
+        sent: text,
+        state: 'sending',
+      };
+      const record = (patch: Partial<ReviewHandoffRound>) =>
+        store.updateReview(review.id, { handoffs: withRound(store.getReview(review.id)?.handoffs, round, patch) });
+      if (deps.revise(task.issue.id, text, (r) => record({ state: r.ok ? 'sent' : 'failed', reply: r.text }))) {
+        record({});
+        store.updateReview(review.id, {
+          handedSha: review.reviewedSha,
+          handoff: { to: round.to, state: 'sent', at: round.at, count: findings.length, sha: review.reviewedSha },
+        });
         store.addReviewActivity(review.id, `round ${rounds}: ${findings.length} comment${findings.length === 1 ? '' : 's'} handed to ${task.issue.identifier}`);
         log(`task review: ${review.id} round ${rounds} handed to ${task.issue.identifier} (${findings.length})`);
       }

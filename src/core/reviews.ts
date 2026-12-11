@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { log } from './log.js';
 import { store } from './store.js';
-import type { Config, OtherComment, RepoConfig, Review, ReviewFinding } from './types.js';
+import type { Config, OtherComment, RepoConfig, Review, ReviewFinding, ReviewHandoffRound, Task } from './types.js';
+import { HANDOFF_ROUNDS } from './prhandoff.js';
 
 const exec = promisify(execFile);
 
@@ -621,6 +622,18 @@ export function revivedStatus(existing: Review, prState: string): Review['status
  * One already on the list is only tagged; adopting it again would revive
  * what you settled or hid.
  */
+/**
+ * A task's PR review takes over the rounds its local review had before the
+ * push, first, so `r h` on the PR reads from the first round to the last.
+ * Undefined when there is nothing it lacks. Matched by when each was sent.
+ */
+export function inherited(review: Pick<Review, 'handoffs'> | undefined, task: Pick<Task, 'handoffs'>): ReviewHandoffRound[] | undefined {
+  const have = new Set((review?.handoffs ?? []).map((r) => r.at));
+  const missing = (task.handoffs ?? []).filter((r) => !have.has(r.at));
+  if (!missing.length) return undefined;
+  return [...missing, ...(review?.handoffs ?? [])].sort((a, b) => a.at - b.at).slice(-HANDOFF_ROUNDS);
+}
+
 export async function adoptTaskPrs(cfg: Config): Promise<void> {
   for (const task of store.list()) {
     for (const pr of task.prs) {
@@ -631,11 +644,14 @@ export async function adoptTaskPrs(cfg: Config): Promise<void> {
       const existing = store.getReview(id);
       if (existing) {
         if (existing.task !== task.issue.identifier) store.updateReview(id, { task: task.issue.identifier });
+        const rounds = inherited(existing, task);
+        if (rounds) store.updateReview(id, { handoffs: rounds });
         continue;
       }
       try {
         await adoptReview(cfg, pr.url);
-        store.updateReview(id, { task: task.issue.identifier, requested: false });
+        const rounds = inherited(store.getReview(id), task);
+        store.updateReview(id, { task: task.issue.identifier, requested: false, ...(rounds ? { handoffs: rounds } : {}) });
         store.addReviewActivity(id, `opened by colinear for ${task.issue.identifier} — r has an agent review it`);
       } catch (err) {
         log(`review: could not add ${task.issue.identifier}'s PR ${pr.url}: ${String(err).slice(0, 160)}`);

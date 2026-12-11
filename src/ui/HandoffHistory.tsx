@@ -17,7 +17,10 @@ import { useColinear } from './context.js';
  * agent, whose answer is in the task's own activity, `enter` opens the task.
  */
 export function HandoffHistory(props: {
-  review: Review;
+  /** a PR's review, or a task's local draft before it has one */
+  review: Pick<Review, 'handoffs'> & Partial<Pick<Review, 'repository' | 'number'>>;
+  /** what the title names; a PR's id by default */
+  subject?: string;
   onClose: () => void;
   /** resume the session a round went to */
   onAttach: (round: ReviewHandoffRound) => void;
@@ -75,7 +78,7 @@ export function HandoffHistory(props: {
   return (
     <Popup {...place}>
       <Text bold color={theme.key} wrap="truncate">
-        hand-offs · {review.repository}#{review.number} <Text dimColor>· {rounds.length} round{rounds.length === 1 ? '' : 's'}</Text>
+        hand-offs · {props.subject ?? `${review.repository}#${review.number}`} <Text dimColor>· {rounds.length} round{rounds.length === 1 ? '' : 's'}</Text>
       </Text>
       {lines.slice(top, top + rows).map((l, i) => (
         <Text key={`${top + i}`} wrap="truncate" color={l.color} bold={l.bold} dimColor={l.dim}>
