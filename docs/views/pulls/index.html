@@ -1560,8 +1560,11 @@
 
 
 <h1 id="pulls-the-pr-inbox"><code>:pulls</code> — the PR inbox<a class="headerlink" href="#pulls-the-pr-inbox" title="Permanent link">&para;</a></h1>
-<p>Aliases: <code>prs</code> (its old name), <code>mine</code>, <code>my</code>. An argument opens it on that PR (<code>:pulls owner/repo#123</code>).</p>
-<p>Everything with a pull request in it that is waiting on someone, in foldable sections, each with a count:</p>
+<p>Aliases: <code>prs</code> (its old name), <code>mine</code>, <code>my</code>; a bare <code>:reviews</code> opens it too. An argument opens it on that PR
+(<code>:pulls owner/repo#123</code>).</p>
+<p>The one list of pull requests: the reviews others want from you and every PR of yours, in foldable sections,
+each with a count. Opening one — <code>enter</code> reads its diff — takes you to its <a href="../reviews/">workspace in <code>:reviews</code></a>,
+where it is read, reviewed, posted on and merged; <code>esc</code> comes back here.</p>
 <table>
 <thead>
 <tr>
@@ -1572,7 +1575,7 @@
 <tbody>
 <tr>
 <td><strong>Needs your review</strong></td>
-<td>review requests naming you, oldest request first</td>
+<td>review requests naming you, and PRs you added with <code>:reviews owner/repo#123</code>, oldest request first</td>
 </tr>
 <tr>
 <td><strong>Needs your team's review</strong></td>
@@ -1598,14 +1601,67 @@
 <td><strong>Ready to merge</strong></td>
 <td>approved and green, or already in the merge queue</td>
 </tr>
+<tr>
+<td><strong>You reviewed, waiting on the author</strong></td>
+<td>others' PRs you have posted on; folded until you open it</td>
+</tr>
 </tbody>
 </table>
 <p><code>enter</code> on a section's header folds it or opens it, and <code>z</code> on any row folds the section it's in (or the PR stack, inside
-one). What's folded is remembered. The list opens on its first PR. Within a section, a PR built on another of yours stacks
+one). What's folded is remembered. The list opens on its first PR. <code>h</code> brings back quiet PRs (no activity in
+<a href="../../configuration/"><code>hideStaleDays</code></a>) and the ones you hid with <code>H</code>.</p>
+<p><strong>Two layouts.</strong> <code>v</code> switches how your own PRs are grouped. <strong>By state</strong> (the default) is the four sections above;
+a stack whose PRs are in different states shows in each section it touches, so its bottom can be in Needs action while
+its top is in Ready to merge. <strong>Stacks</strong> puts every PR of yours in one <strong>Your pull requests</strong> section, each stack drawn
+whole, bottom first; each row's CI, review and feedback columns, and the preview, still say where it stands. Review
+requests, local drafts and what you reviewed keep their sections either way, and the sort and <code>/</code> filter apply in both.
+Remembered, and the header says which is on.</p>
+<p><strong>Sorting.</strong> <code>,</code> (or <code>S</code>) opens the <a href="../../#sorting">sort bar</a>, which orders the rows <em>within</em> each section; the
+sections themselves stay in place. <code>updated</code> is the PR's latest activity on GitHub (newest first when picked), <code>repo</code>
+the repository then the number, and <strong>each section its own</strong> (the default) is requests by how long they've waited,
+oldest first, and everything else by latest activity. A stack keeps its PRs together at its bottom PR's place.
+Remembered, and the header says which is on. Within a section, a PR built on another of yours stacks
 under it; a stack whose PRs are in different states shows in each section it touches.</p>
-<p><strong>A review request</strong> is the same PR <a href="../reviews/"><code>:reviews</code></a> holds, and reading and reviewing it is done there: <code>enter</code>
-opens its annotated diff in :reviews, <code>r r</code> has colinear pre-review it, <code>r o</code> opens its review, <code>o</code> opens it on GitHub. Its
-row shows who asked, how long ago, how many others have already reviewed, and colinear's own review of it (<code>LOCAL</code>).</p>
+<p><strong>Someone else's PR.</strong> Its row shows who wrote it, how long ago you were asked, how many others have
+already reviewed, and colinear's own review of it (<code>LOCAL</code>). On it:</p>
+<table>
+<thead>
+<tr>
+<th>key</th>
+<th>does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>enter</code></td>
+<td>its annotated diff; <code>esc</code> lands in its workspace, <code>esc</code> again back here</td>
+</tr>
+<tr>
+<td><code>w</code> (or <code>p</code>, <code>m</code>)</td>
+<td>its <a href="../reviews/">workspace</a>: the post menu (<code>p</code>), the merge menu (<code>m</code>), chat, every review key</td>
+</tr>
+<tr>
+<td><code>d</code></td>
+<td>the review document</td>
+</tr>
+<tr>
+<td><code>r</code></td>
+<td><code>r r</code> have colinear pre-review it · <code>r c</code> with a model and instructions · <code>r h</code> the hand-off history</td>
+</tr>
+<tr>
+<td><code>x</code></td>
+<td>cancel a review that is running</td>
+</tr>
+<tr>
+<td><code>H</code></td>
+<td>hide it until it has new activity (<code>h</code> shows hidden ones)</td>
+</tr>
+<tr>
+<td><code>o</code></td>
+<td>open it on GitHub</td>
+</tr>
+</tbody>
+</table>
 <p><strong>Your own PRs</strong> are every PR you have open, in any repo your <code>gh</code> auth can see. Each row shows:</p>
 <ul>
 <li>the PR;</li>
@@ -1758,7 +1814,7 @@ conversation.</p>
 </tr>
 <tr>
 <td><code>enter</code></td>
-<td><strong>read its code</strong>: opens the PR in <a href="../reviews/">:reviews</a>' annotated diff, adding it to the list if it isn't there. If nothing has checked it out yet, colinear checks it out to read; no agent runs. From there every reading key works (<code>/</code>, <code>*</code>, comments), and <code>esc</code> comes back</td>
+<td><strong>read its code</strong>: opens the PR's annotated diff in its <a href="../reviews/">workspace</a>. If nothing has checked it out yet, colinear checks it out to read; no agent runs. From there every reading key works (<code>/</code>, <code>*</code>, comments); <code>esc</code> lands in the workspace, and <code>esc</code> again comes back</td>
 </tr>
 <tr>
 <td><code>o</code></td>
@@ -1800,7 +1856,7 @@ conversation.</p>
 </tr>
 <tr>
 <td><code>h</code></td>
-<td>show PRs quiet past <a href="../../configuration/"><code>hideStaleDays</code></a> (the <code>reviews</code> value)</td>
+<td>show PRs quiet past <a href="../../configuration/"><code>hideStaleDays</code></a> (the <code>reviews</code> value), and others' PRs you hid with <code>H</code></td>
 </tr>
 <tr>
 <td><code>u</code></td>
