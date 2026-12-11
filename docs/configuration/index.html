@@ -1972,6 +1972,11 @@
 <td>days without an update before <code>:board</code>, <a href="../views/tasks/"><code>:tasks</code></a> (and the table in <code>:agents</code>, the same list) and <code>:reviews</code> hide an item; <code>h</code> in each shows them. One number for all three, or per view: <code>{ "board": 14, "tasks": 30, "reviews": 21 }</code> (an unnamed view keeps 21). <code>0</code> never hides. A task's update is a session starting or ending, or its work changing; a running agent is never hidden. A review's update is GitHub's last activity on the PR, or colinear reviewing it</td>
 </tr>
 <tr>
+<td><code>excludeRepos</code></td>
+<td><code>[]</code></td>
+<td>repositories this config leaves out of <a href="../views/pulls/"><code>:pulls</code></a>, the review requests it polls, and <a href="../views/todo/"><code>:todo</code></a>: <code>"owner/repo"</code>, <code>"owner/*"</code> for everything an owner has, or a bare <code>"repo"</code> for that name under any owner. Case is ignored. Set it in a <a href="#contexts">context</a> to split PRs between contexts, e.g. <code>["MyOrg/*"]</code> in a personal context. :pulls' header counts what it leaves out. Reviews you already have of an excluded repo are kept, just not listed</td>
+</tr>
+<tr>
 <td><code>team</code></td>
 <td>your assigned issues</td>
 <td>Linear team key (<code>"CLOUD"</code>) to browse, or <code>"all"</code> for every team. <code>--team CLOUD</code> / <code>--team all</code> override it for one run, and the last team picked with <code>t</code> is remembered</td>
@@ -2471,6 +2476,7 @@ coli<span class="w"> </span>contexts<span class="w">               </span><span 
 <span class="p">}</span>
 </code></pre></div>
 <p>A context <strong>layers over the default config</strong>: keys it doesn't set are inherited, so shared settings (key, guidance, signoff) get written once. Top-level keys replace wholesale rather than merging — a context that sets <code>repos</code> gets exactly those repos.</p>
+<p><code>gh</code> sees every repository your account can, whatever the context, so :pulls and the review requests would be the same in each. <a href="#config-reference"><code>excludeRepos</code></a> is what tells them apart: <code>"excludeRepos": ["MyOrg/*"]</code> in a personal context keeps work PRs out of it, and the default config can leave out your own repos the same way.</p>
 <p>Everything downstream follows the context: the daemon it starts or attaches to, <code>state.json</code>, the debug log, <code>coli gc</code>, and <code>:config</code>'s <code>e</code>. The board's header shows <code>(ctx oss)</code> next to the repo whenever you aren't in the default one, and <code>coli daemon status</code> names it — "no daemon running" is otherwise confusing when the real reason is that you're pointed at a different context. Naming a context with no config file is an error, not a quiet fallback to the default: dispatching into the wrong workspace is not a recoverable mistake.</p>
 <h2 id="where-the-config-lives">Where the config lives<a class="headerlink" href="#where-the-config-lives" title="Permanent link">&para;</a></h2>
 <p><code>~/.config/colinear/config.json</code>, or <code>~/.colinear.json</code>. A <a href="#contexts">context</a> reads
