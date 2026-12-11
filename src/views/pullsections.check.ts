@@ -54,7 +54,8 @@ store.upsert({
   issue: { id: 'T1', identifier: 'APP-1', title: 'LOCAL-ONE', url: 'u' }, status: 'working', worktree: '/w', holdPush: true,
   activity: [], subtasks: [], prs: [], tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, repo: { name: 'app', path: '/r', defaultBranch: 'main', worktreeRoot: '/w' },
 } as unknown as Task);
-const prs = [pr(10, { isDraft: true }), pr(11, { reviewDecision: 'REVIEW_REQUIRED', ci: 'PENDING' }), pr(12, { ci: 'FAILURE' }), pr(13, { reviewDecision: 'APPROVED', ci: 'SUCCESS' })];
+const older = new Date(Date.now() - 5 * 86_400_000).toISOString();
+const prs = [pr(10, { isDraft: true }), pr(11, { reviewDecision: 'REVIEW_REQUIRED', ci: 'PENDING', updatedAt: older }), pr(14, { reviewDecision: 'REVIEW_REQUIRED', ci: 'SUCCESS' }), pr(12, { ci: 'FAILURE' }), pr(13, { reviewDecision: 'APPROVED', ci: 'SUCCESS' })];
 
 const calls: string[] = [];
 const out = Object.assign(new PassThrough(), { columns: 170, rows: 44, isTTY: true });
@@ -85,7 +86,7 @@ const plain = () => frame.replace(/\x1b\[[\d;]*m/g, '');
 await wait(800);
 {
   const f = plain();
-  const order = ['Needs your review 2', "Needs your team's review 1", 'Local drafts, reviewed before they push 1', 'Your drafts 1', 'Waiting for review or checks 1', 'Needs action 1', 'Ready to merge 1', 'You reviewed, waiting on the author 1'];
+  const order = ['Needs your review 2', "Needs your team's review 1", 'Local drafts, reviewed before they push 1', 'Your drafts 1', 'Waiting for review or checks 2', 'Needs action 1', 'Ready to merge 1', 'You reviewed, waiting on the author 1'];
   const where = order.map((t) => f.indexOf(t));
   check('every section, in order, with its count', where.every((i, n) => i !== -1 && (n === 0 || i > where[n - 1])), `${where.join(',')}\n${f.slice(0, 2500)}`);
   check('each row under its own section', f.indexOf('REQ-1') < f.indexOf("Needs your team's") && f.indexOf('REQ-2') > f.indexOf("Needs your team's") && f.indexOf('PR-12') > f.indexOf('Needs action') && f.indexOf('PR-13') > f.indexOf('Ready to merge'));
@@ -106,6 +107,15 @@ check('z folds the section it is in, to its header', /▸ Needs your review 2/.t
 stdin.write('\r');
 await wait();
 check('enter on the header opens it again', /▾ Needs your review 2/.test(plain()) && /REQ-1/.test(plain()));
+check('by default a section keeps its own order', plain().indexOf('PR-11') < plain().indexOf('PR-14'));
+stdin.write(',');
+await wait();
+check(', opens the sort bar', /each section its own/.test(plain()) && /updated/.test(plain()), plain().slice(0, 600));
+stdin.write('\x1b[C');
+await wait();
+stdin.write('\r');
+await wait();
+check('sorted by updated, newest first, within each section', plain().indexOf('PR-14') < plain().indexOf('PR-11') && /sort: updated ↓/.test(plain()), plain().slice(0, 1500));
 app.unmount();
 
 if (failures.length) {

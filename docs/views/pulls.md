@@ -20,7 +20,13 @@ where it is read, reviewed, posted on and merged; `esc` comes back here.
 
 `enter` on a section's header folds it or opens it, and `z` on any row folds the section it's in (or the PR stack, inside
 one). What's folded is remembered. The list opens on its first PR. `h` brings back quiet PRs (no activity in
-[`hideStaleDays`](../configuration.md)) and the ones you hid with `H`. Within a section, a PR built on another of yours stacks
+[`hideStaleDays`](../configuration.md)) and the ones you hid with `H`.
+
+**Sorting.** `,` (or `S`) opens the [sort bar](../README.md#sorting), which orders the rows *within* each section; the
+sections themselves stay in place. `updated` is the PR's latest activity on GitHub (newest first when picked), `repo`
+the repository then the number, and **each section its own** (the default) is requests by how long they've waited,
+oldest first, and everything else by latest activity. A stack keeps its PRs together at its bottom PR's place.
+Remembered, and the header says which is on. Within a section, a PR built on another of yours stacks
 under it; a stack whose PRs are in different states shows in each section it touches.
 
 **Someone else's PR.** Its row shows who wrote it, how long ago you were asked, how many others have

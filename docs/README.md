@@ -121,7 +121,7 @@ the same session, so "and the next one" means what you'd expect.
 
 ## Sorting
 
-Every sortable view (the agents table, the board, `:issues`, `:projects`, `:costs`)
+Every sortable view (the agents table, the board, `:issues`, `:projects`, `:pulls`, `:costs`)
 sorts the same way. `,` opens the sort bar, which lists the columns in a row:
 
 - **Pick a column:** `tab` or `←` `→` walks the columns, and typing jumps to one (`tok` lands on
