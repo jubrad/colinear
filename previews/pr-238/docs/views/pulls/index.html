@@ -1610,6 +1610,12 @@ where it is read, reviewed, posted on and merged; <code>esc</code> comes back he
 <p><code>enter</code> on a section's header folds it or opens it, and <code>z</code> on any row folds the section it's in (or the PR stack, inside
 one). What's folded is remembered. The list opens on its first PR. <code>h</code> brings back quiet PRs (no activity in
 <a href="../../configuration/"><code>hideStaleDays</code></a>) and the ones you hid with <code>H</code>.</p>
+<p><strong>Two layouts.</strong> <code>v</code> switches how your own PRs are grouped. <strong>By state</strong> (the default) is the four sections above;
+a stack whose PRs are in different states shows in each section it touches, so its bottom can be in Needs action while
+its top is in Ready to merge. <strong>Stacks</strong> puts every PR of yours in one <strong>Your pull requests</strong> section, each stack drawn
+whole, bottom first; each row's CI, review and feedback columns, and the preview, still say where it stands. Review
+requests, local drafts and what you reviewed keep their sections either way, and the sort and <code>/</code> filter apply in both.
+Remembered, and the header says which is on.</p>
 <p><strong>Sorting.</strong> <code>,</code> (or <code>S</code>) opens the <a href="../../#sorting">sort bar</a>, which orders the rows <em>within</em> each section; the
 sections themselves stay in place. <code>updated</code> is the PR's latest activity on GitHub (newest first when picked), <code>repo</code>
 the repository then the number, and <strong>each section its own</strong> (the default) is requests by how long they've waited,
