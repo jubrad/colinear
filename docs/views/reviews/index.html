@@ -2327,6 +2327,10 @@ acts on the line under the cursor, or on the marked block when there is one.</p>
 <td>post the comments, asking first, as <code>p p</code> does from the workspace. Approving and requesting changes are <code>p a</code> and <code>p x</code> there</td>
 </tr>
 <tr>
+<td><code>L</code></td>
+<td><strong>review it locally and send the findings to the agent that wrote it</strong>, the same as <a href="#keys"><code>r l</code></a> from the workspace: a finished review of this head that hasn't gone yet is sent as it is, and anything else is reviewed first. It runs at once, or asks <code>y</code> in the diff with <a href="../../configuration/"><code>confirmMenuActions</code></a>; the agent's answer lands in <a href="#what-went-to-its-author">the history</a> (<code>r h</code>)</td>
+</tr>
+<tr>
 <td><code>tab</code></td>
 <td>talk to the reviewing agent · in compose, switch level ⇄ comment · <code>esc</code> back to the diff, then out</td>
 </tr>
