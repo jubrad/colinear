@@ -139,6 +139,8 @@ export function AnnotatedDiff(props: {
    * with `y` first (confirmMenuActions); without one it runs at once.
    */
   toAuthor?: { ask?: string; run: () => void };
+  /** a line of status beside the PR in the header: where a hand-off to its author stands */
+  note?: { text: string; color: string };
   /**
    * Why nothing can be written here, when nothing can: a diff still being
    * written under you, whose lines would move before a comment on them landed.
@@ -155,7 +157,7 @@ export function AnnotatedDiff(props: {
   emptyText?: string;
   onClose: () => void;
 }) {
-  const { review, diff, width, height, busy, onSend, onEditFinding, onExplain, onPost, onReview, onClose, signing, onExpand, onSearch, toAuthor } = props;
+  const { review, diff, width, height, busy, onSend, onEditFinding, onExplain, onPost, onReview, onClose, signing, onExpand, onSearch, toAuthor, note } = props;
   /** `L` waiting on its `y` */
   const [askingAuthor, setAskingAuthor] = useState<string | null>(null);
   const { readOnly, compare } = props;
@@ -839,6 +841,7 @@ export function AnnotatedDiff(props: {
         <Text bold color={theme.accent}>
           {review.repository}#{review.number}
         </Text>
+        {note && <Text color={note.color}> {note.text}</Text>}
         {markRow !== null && selection && (
           <Text color={theme.selection} bold>
             {' '}
