@@ -12,6 +12,13 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 
+# Every check runs against a throwaway state dir: its own log, socket and
+# state. Without it, the checks that start a store or a dispatcher logged into
+# (and could write beside) the operator's real daemon. The backup round trip
+# makes and unsets its own.
+COLINEAR_STATE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/colinear-check.XXXXXX")"
+export COLINEAR_STATE_DIR
+
 bin/lint
 
 echo
@@ -21,7 +28,7 @@ npm run build
 echo
 echo '── CDC replay'
 # never touch a real state dir
-COLINEAR_STATE_DIR="$(mktemp -d)" npm run check
+npm run check
 
 echo
 echo '── backup round trip'
