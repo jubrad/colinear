@@ -2513,7 +2513,15 @@ after-push path. <strong>After the push</strong> (<code>beforePush: false</code>
 the review poll. A task's PR appears as a review record (<code>adoptTaskPrs</code>, the <code>t</code> view in
 :reviews); its findings go to an idle agent once; the PR is reviewed again after the next push, up
 to the cap. Both paths tell each reviewer it is round <code>n</code> of <code>max</code> (<code>reviewrounds.ts</code>) so it paces
-itself. Neither posts anything: findings go to the agent, never to GitHub.</p>
+itself. Neither posts anything: findings go to the agent, never to GitHub.
+Every hand-off, on either path and from :pulls' <code>r l</code>, writes its trail through
+<code>prhandoff.withRound</code>: a <code>ReviewHandoffRound</code> with the text as sent and, once the agent is done,
+its answer. Before the push the rounds live on <code>task.handoffs</code> (the PR does not exist yet) and
+:pulls lists the task as a <em>local draft</em> (<code>isLocalDraft</code>: no PR, a worktree, held or with rounds);
+<code>adoptTaskPrs</code> merges them into the PR's review record when it appears (<code>inherited</code>, matched by
+send time). After the push, a task's answer is the revision session's result:
+<code>Dispatcher.revise(id, text, onReply)</code> calls back once, when the revision ends or fails, which is
+what fills the round's reply instead of leaving it in the task's activity.</p>
 <h3 id="your-prs">Your PRs<a class="headerlink" href="#your-prs" title="Permanent link">&para;</a></h3>
 <p><code>:pulls</code> is the other direction: every open PR you authored, in any repo <code>gh</code> can see. <code>MyPrs</code> is a
 daemon-side read that runs only while the view is open, because with ninety open PRs the search

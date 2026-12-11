@@ -1553,6 +1553,39 @@ see, newest activity first. Each row shows:</p>
   when there was nothing to act on, <code>✖ failed</code>, or <code>↑</code> once posted. The header counts the reviews
   still running, and the preview shows the latest step and who the findings are for.</li>
 </ul>
+<p><strong>Local drafts.</strong> A colinear task under its <a href="../reviews/#your-tasks-reviewed-before-they-push">review before the push</a>
+has no PR yet, but it is listed here anyway, first, as a local draft: <code>local → main</code> in the PR column (the base its PR
+will open on), <code>unpushed</code> for its review, and in <code>LOCAL</code> where the cycle stands (<code>writing</code>, <code>reviewing r2</code>, <code>fixing
+r1</code>, <code>publishing</code>). The header counts them. Its preview shows each round colinear's local review handed back and the
+agent's answer. On a draft:</p>
+<table>
+<thead>
+<tr>
+<th>key</th>
+<th>does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>enter</code></td>
+<td>its diff in <a href="../diff/"><code>:diff</code></a>, against its base, with the local review's findings beside it</td>
+</tr>
+<tr>
+<td><code>r h</code></td>
+<td>its hand-offs, round by round: exactly what the agent was handed and what it answered (the same history a PR's <code>r h</code> shows)</td>
+</tr>
+<tr>
+<td><code>M</code> · <code>s</code> · <code>x</code></td>
+<td>message its agent, its session menu, cancel it, as on the board</td>
+</tr>
+<tr>
+<td><code>t</code></td>
+<td>the task</td>
+</tr>
+</tbody>
+</table>
+<p>When the task opens its PR the draft leaves the list, and the PR's <a href="../reviews/"><code>:reviews</code></a> entry inherits its rounds,
+so <code>r h</code> on the PR reads from the first round before the push to the last one after it.</p>
 <p><strong>Where each piece of feedback stands.</strong> Every review thread is in one of four states, read from
 GitHub's own record:</p>
 <table>

@@ -2696,6 +2696,11 @@ instead:</p>
 </ul>
 <p>Nothing reaches GitHub until the publish step, and the review's findings never do unless you post
 them.</p>
+<p><strong>The trail.</strong> Every round is kept the way <a href="../pulls/"><code>:pulls</code>' <code>r l</code></a> keeps a hand-off: the findings
+exactly as the agent was handed them, and its answer once it finishes. Before the push the rounds
+sit on the task, on its <em>local draft</em> in <code>:pulls</code> (<code>r h</code> reads them). When the PR opens, its entry
+here inherits them, and the after-push rounds and any <code>r l</code> add theirs, so <code>r h</code> on the PR reads
+the whole conversation, oldest first.</p>
 <p><strong>Where to read that review.</strong> It lives with the task, not on the PR's row here. In the <code>t</code> view, a
 task's PR whose only review was the local one shows it in the preview: how many rounds ran and the
 findings left. <code>enter</code> (or <code>d</code>) opens the task's own annotated diff in <a href="../diff/"><code>:diff</code></a>, with the
