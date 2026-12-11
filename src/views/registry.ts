@@ -80,7 +80,7 @@ const builtinViews: ViewDef[] = [
   {
     name: 'reviews',
     aliases: ['rev', 'pr'],
-    describe: 'PRs awaiting my review + assisted pre-review',
+    describe: "one PR's review workspace: diff, document, pre-review, post, merge (bare :reviews opens :pulls)",
     Component: ReviewsView,
     keys: reviewsKeys,
   },

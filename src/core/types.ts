@@ -95,12 +95,11 @@ export interface UiState {
   team?: string;
   /** how :board arranges its statuses */
   boardLayout?: BoardLayout;
-  /** :reviews: the sort (`S`), its direction, and whether the list is narrowed to yours (`m`) */
-  reviewsSort?: string;
-  reviewsSortDesc?: boolean;
-  reviewsScope?: 'all' | 'mine';
-  /** :reviews leaves out the PRs you opened (`v o`) — they have :pulls */
-  reviewsHideOwn?: boolean;
+  /**
+   * Retired with the :reviews list, which :pulls replaced: reviewsSort,
+   * reviewsSortDesc, reviewsScope, reviewsHideOwn, reviewsView, reviewsTasks.
+   * A saved ui.json may still carry them; nothing reads them.
+   */
   /** :pulls sections folded to their header */
   pullsFolded?: string[];
   /** :reviews: requests (unset), the PRs your colinear tasks opened, or both — `t` cycles */

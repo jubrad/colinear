@@ -130,7 +130,7 @@ export function App(props: {
   const [stack, setStack] = useState<StackEntry[]>(() => {
     // coming back from an editor or an attached session: pick up where we left
     const resume = consumeResumeView();
-    if (resume) return [{ name: resume.name, param: resume.param, key: 0 }];
+    if (resume) return [{ name: resume.name === 'reviews' && !resume.param ? 'pulls' : resume.name, param: resume.param, key: 0 }];
     return [{ name: store.list().length ? 'board' : 'issues', key: 0 }];
   });
   const [cmdOpen, setCmdOpen] = useState(false);
@@ -244,7 +244,9 @@ export function App(props: {
     return () => clearTimeout(t);
   }, [toast]);
 
-  const navigate = useCallback((name: string, param?: string) => {
+  const navigate = useCallback((to: string, param?: string) => {
+    // :reviews is one PR's workspace; with no PR named it is the inbox, :pulls
+    const name = to === 'reviews' && !param ? 'pulls' : to;
     setStack((s) => {
       // replace if navigating to the same view type to avoid stack spam
       const next = s.filter((e) => e.name !== name || e.param !== param);

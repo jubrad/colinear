@@ -10,18 +10,15 @@ import { Box, Text, useInput } from 'ink';
 import TextInput from 'ink-text-input';
 import { execFile } from 'node:child_process';
 import { useHeldIndex } from '../ui/held.js';
-import { reviewIsStale } from '../core/staleness.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { attachTo, rememberView, reviewAttachable, sessionRuntime, setPendingAction } from '../core/attach.js';
 import { useReviews } from '../core/hooks.js';
 import { age, markSeen } from '../core/fleet.js';
-import { involvesMe, lastReviewed, stackOrder, parsePrSpec } from '../core/reviews.js';
+import { lastReviewed, stackOrder, parsePrSpec } from '../core/reviews.js';
 import { store } from '../core/store.js';
 import { fileStats, parseDiff, type DiffAgainst, type FileStat } from '../core/diff.js';
 import type { Review, ReviewFinding } from '../core/types.js';
 import { isFileNote } from '../core/types.js';
-import { CommandBar } from '../ui/CommandBar.js';
-import { SortBar } from '../ui/SortBar.js';
 import { AnnotatedDiff, wrapText } from '../ui/AnnotatedDiff.js';
 import { ReviewDocModal } from '../ui/ReviewDocModal.js';
 import { ReviewOptionsModal } from '../ui/ReviewOptionsModal.js';
@@ -66,11 +63,6 @@ export function freshness(r: Review): { glyph: string; color: string; why: strin
   return undefined;
 }
 
-/** Sort fields, cycled with S; picking the same one again flips direction. */
-const SORTS = ['needs me', 'reviewed', 'updated', 'size', 'repo', 'author', 'cost'] as const;
-/** the sorts that start descending when picked: newest or biggest first */
-const DESC_FIRST = new Set<string>(['reviewed', 'updated', 'size', 'cost']);
-type SortKey = (typeof SORTS)[number];
 
 /**
  * Shorter than the internal names, so the column doesn't hog the row — and
@@ -108,13 +100,7 @@ export function ReviewsView(props: { param?: string }) {
   const ctx = useColinear();
   const pane = useViewSize();
   const reviews = useReviews();
-  // settled rows are hidden rather than gone: the count is always shown, so a
-  // list that looks short says how much it is not showing
-  const [showHidden, setShowHidden] = useState(false);
   const [cursor, setCursor] = useState(0);
-  const [query, setQuery] = useState('');
-  const [filtering, setFiltering] = useState(false);
-  const [sorting, setSorting] = useState(false);
   const [noting, setNoting] = useState(false);
   const [note, setNote] = useState('');
   /** the `r` menu, open over the list (KeyMenu) */
@@ -166,88 +152,15 @@ export function ReviewsView(props: { param?: string }) {
   const [findIdx, setFindIdx] = useState(0);
   /** where enter put the diff — a finding picked in the preview, or the top */
   const [startAt, setStartAt] = useState<{ file: string; line: number }>();
-  // remembered like the board's layout: the order you read reviews in is a habit
-  const sort: SortKey = (SORTS as readonly string[]).includes(ctx.ui.reviewsSort ?? '') ? (ctx.ui.reviewsSort as SortKey) : 'needs me';
-  const desc = Boolean(ctx.ui.reviewsSortDesc);
-  const mine = ctx.ui.reviewsScope === 'mine';
-  /** `t`: the PRs your colinear tasks opened, in place of what others asked of you */
-  // `reviewsTasks` was the first spelling of this, kept so a saved choice holds
-  const view: 'requests' | 'tasks' | 'all' = ctx.ui.reviewsView ?? (ctx.ui.reviewsTasks ? 'tasks' : 'requests');
-  const tasksView = view === 'tasks';
-  /** `v o`: the PRs you opened are left out — :pulls has them. Not in the tasks list, which is all yours by definition */
-  const hideOwn = Boolean(ctx.ui.reviewsHideOwn) && !tasksView;
-  /** the reviews this view is about: requests, or your tasks' PRs — never both */
-  const inView = useMemo(() => (view === 'all' ? reviews : reviews.filter((r) => Boolean(r.task) === tasksView)), [reviews, view, tasksView]);
-  /** a column header with the sort arrow, when this column is the sort */
-  const sortHead = (label: string, key: SortKey) => (sort === key ? `${label}${desc ? '↓' : '↑'}` : label);
-
-  // quiet is measured in days: an hourly clock keeps the list from rebuilding every tick
-  const staleNow = Math.floor(ctx.now / 3_600_000) * 3_600_000;
-  const stacks = useMemo(() => {
-    const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
-    const matched = inView.filter((r) => {
-      // Settled reviews pile up — a month of them, since retention keeps them
-      // that long — so the list is what is still live and `h` reveals the rest.
-      // It used to be the filter text containing the word "stale", which found
-      // them by accident as often as on purpose and told nobody they existed.
-      // Hidden with `H` is the same deal by your hand rather than GitHub's.
-      if ((r.status === 'stale' || r.hidden) && !showHidden) return false;
-      // gone quiet: no update on GitHub or from colinear in hideStaleDays.reviews
-      if (!showHidden && reviewIsStale(r, ctx.cfg.hideStaleDays.reviews, staleNow)) return false;
-      // your own work involves you by definition; `m` narrows requests
-      if (mine && !r.task && !involvesMe(r)) return false;
-      if (hideOwn && r.mine) return false;
-      if (!terms.length) return true;
-      const hay = `${r.repository} ${r.number} ${r.title} ${r.author} ${r.status} ${r.task ?? ''}`.toLowerCase();
-      return terms.every((t) => hay.includes(t));
-    });
-    // needs-me-first: a review whose PR moved under it comes before everything,
-    // because it is the one where what you already did no longer applies
-    const rank = (r: Review) => {
-      // only listed at all because `h` is on: below everything that is live
-      if (r.hidden) return 5;
-      const reviewed = r.posted?.sha ?? r.reviewedSha;
-      if (reviewed && r.headSha && r.headSha !== reviewed) return -1;
-      // a team request is not addressed to you in particular, so it sits below
-      // work that is
-      if (r.requestedVia === 'team' && r.status === 'pending') return 3.5;
-      return r.status === 'ready'
-        ? 0
-        : ACTIVE.includes(r.status)
-          ? 1
-          : r.status === 'error'
-            ? 2
-            : r.status === 'pending'
-              ? 3
-              : 4;
-    };
-    const size = (r: Review) => r.additions + r.deletions;
-    const compare = (a: Review, b: Review) => {
-      switch (sort) {
-        // The arrows mean what they say: ↑ ascending (oldest, smallest
-        // first), ↓ descending (newest, biggest first). These four used to
-        // run newest-first under ↑, so a "descending" list read oldest first.
-        case 'reviewed':
-          // by when colinear last reviewed it; never reviewed counts as oldest
-          return (lastReviewed(a) ?? -1) - (lastReviewed(b) ?? -1) || a.updatedAt.localeCompare(b.updatedAt);
-        case 'updated':
-          return a.updatedAt.localeCompare(b.updatedAt);
-        case 'size':
-          return size(a) - size(b);
-        case 'repo':
-          return a.repository.localeCompare(b.repository) || a.number - b.number;
-        case 'author':
-          return a.author.localeCompare(b.author) || b.updatedAt.localeCompare(a.updatedAt);
-        case 'cost':
-          return a.costUsd - b.costUsd;
-        default:
-          return rank(a) - rank(b) || b.updatedAt.localeCompare(a.updatedAt);
-      }
-    };
-    const sorted = [...matched].sort(compare);
-    // a PR stack is drawn together, bottom first, under its bottom PR's place
-    return stackOrder(desc ? sorted.reverse() : sorted);
-  }, [inView, query, sort, desc, showHidden, mine, hideOwn, staleNow, ctx.cfg.hideStaleDays.reviews]);
+  /**
+   * The one PR this workspace is open on. :pulls is the list — every review
+   * asked of you, your tasks' PRs and your own — and opens a PR here (`enter`,
+   * `:reviews owner/repo#123`), to read its diff and document and to review,
+   * post and merge it. `diff:` and `doc:` open straight into reading it.
+   */
+  const focusId = (props.param ?? '').replace(/^(diff|doc):/, '').toLowerCase();
+  const inView = useMemo(() => reviews.filter((r) => r.id.toLowerCase() === focusId), [reviews, focusId]);
+  const stacks = useMemo(() => stackOrder(inView), [inView]);
   /** the PRs shown, in drawing order — what the counts count */
   const prs = stacks.order;
   /** stacks folded to their header line (`z`, or enter on the header) */
@@ -350,15 +263,15 @@ export function ReviewsView(props: { param?: string }) {
 
   useEffect(() => {
     // the modal's chat input owns the keyboard too
-    ctx.setCapture(filtering || sorting || noting || reading || customizing || Boolean(menu) || Boolean(history));
-  }, [filtering, sorting, noting, reading, customizing, menu, history]);
+    ctx.setCapture(noting || reading || customizing || Boolean(menu) || Boolean(history));
+  }, [noting, reading, customizing, menu, history]);
   useEffect(() => () => ctx.setCapture(false), []);
   useEffect(() => {
     // esc steps back out of the preview before it clears a filter
     const inPreview = wide && focus === 'preview';
-    ctx.setEscHandler(inPreview ? () => (setFocus('list'), true) : query ? () => (setQuery(''), true) : null);
+    ctx.setEscHandler(inPreview ? () => (setFocus('list'), true) : null);
     return () => ctx.setEscHandler(null);
-  }, [query, focus, wide]);
+  }, [focus, wide]);
 
   // one poll on entry so the list isn't stale from the 5-minute cadence
   useEffect(() => {
@@ -488,66 +401,6 @@ export function ReviewsView(props: { param?: string }) {
       } else {
         if (key.upArrow || input === 'i') setCursor((c) => Math.max(0, c - 1));
         if (key.downArrow || input === 'k') setCursor((c) => Math.min(rows.length - 1, c + 1));
-      }
-      if (input === '/') setFiltering(true);
-      // what the list shows is one menu, `v` — before the PR guard, so an
-      // empty list can still be switched back to one that is not
-      if (input === 'v') {
-        setMenu({
-          key: 'v',
-          title: 'what the list shows',
-          items: [
-            {
-              key: 't',
-              label: view === 'requests' ? "list: your tasks' PRs (now: reviews asked of you)" : view === 'tasks' ? "list: both (now: your tasks' PRs)" : 'list: reviews asked of you (now: both)',
-              run: () => {
-                // requests → your tasks' PRs → both → requests
-                const next = view === 'requests' ? 'tasks' : view === 'tasks' ? 'all' : undefined;
-                ctx.setUi({ reviewsView: next, reviewsTasks: undefined });
-                setCursor(0);
-                ctx.toast(
-                  next === 'tasks'
-                    ? "PRs your colinear tasks opened — r has an agent review one"
-                    : next === 'all'
-                      ? "everything: requests and your tasks' PRs, tagged with their task"
-                      : 'reviews asked of you',
-                  'info',
-                );
-              },
-            },
-            {
-              key: 'm',
-              label: mine ? 'every review (now: only yours)' : 'only yours (now: every review)',
-              run: () => {
-                ctx.setUi({ reviewsScope: mine ? undefined : 'mine' });
-                setCursor(0);
-                ctx.toast(
-                  mine ? 'every review' : "yours: asked of you directly, added, posted, noted or reviewed by colinear — team requests you haven't touched are out",
-                  'info',
-                );
-              },
-            },
-            {
-              key: 'o',
-              label: ctx.ui.reviewsHideOwn ? 'your own PRs: show them again' : 'your own PRs: leave them out (:pulls has them)',
-              disabled: tasksView ? "the tasks list is your own PRs — v t switches list" : undefined,
-              run: () => {
-                ctx.setUi({ reviewsHideOwn: ctx.ui.reviewsHideOwn ? undefined : true });
-                setCursor(0);
-                ctx.toast(ctx.ui.reviewsHideOwn ? 'your own PRs are back on the list' : 'your own PRs are left out — :pulls has them', 'info');
-              },
-            },
-            {
-              key: 'h',
-              label: showHidden ? 'back to the live list' : 'show everything: settled, quiet and hidden',
-              run: () => {
-                setShowHidden((v) => !v);
-                setCursor(0);
-              },
-            },
-          ],
-        });
-        return;
       }
       // a stack folds to its header and back: enter on the header, z anywhere in it
       if (!inPreview && (input === 'z' || (key.return && atLine?.kind === 'stack'))) {
@@ -686,31 +539,12 @@ export function ReviewsView(props: { param?: string }) {
         // until the PR moves again: the mark is GitHub's own updatedAt
         store.updateReview(selected.id, { hidden: hide || undefined, hiddenSince: hide ? selected.updatedAt : undefined });
         const pr = `${selected.repository}#${selected.number}`;
-        ctx.toast(hide ? `hid ${pr} until there is new activity on it${showHidden ? '' : ' — v h shows hidden ones'}` : `${pr} is back on the list`, 'info');
+        ctx.toast(hide ? `hid ${pr} until there is new activity on it — it leaves :pulls until then` : `${pr} is back on :pulls`, 'info');
       }
-      if (input === 'S' || input === ',') setSorting(true);
     },
-    { isActive: !filtering && !sorting && !noting && !reading && !customizing && !menu && !history && !ctx.cmdOpen },
+    { isActive: !noting && !reading && !customizing && !menu && !history && !ctx.cmdOpen },
   );
 
-  const ready = inView.filter((r) => r.status === 'ready' && !r.hidden).length;
-  const settled = inView.filter((r) => r.status === 'stale').length;
-  // a hidden review that has since settled counts once, as settled
-  const dismissed = inView.filter((r) => r.hidden && r.status !== 'stale').length;
-  // quiet ones that are not already counted as settled or hidden
-  const quiet = inView.filter((r) => !r.hidden && r.status !== 'stale' && reviewIsStale(r, ctx.cfg.hideStaleDays.reviews, staleNow)).length;
-  /** the other view's live count, so the key that reaches it says what is there */
-  // what each list would show: not settled, not hidden by you, not quiet
-  const live = (r: Review) => r.status !== 'stale' && !r.hidden && !reviewIsStale(r, ctx.cfg.hideStaleDays.reviews, staleNow);
-  const taskCount = reviews.filter((r) => r.task && live(r)).length;
-  const requestCount = reviews.filter((r) => !r.task && live(r)).length;
-  const held = [
-    settled ? `${settled} settled` : '',
-    quiet ? `${quiet} quiet ${ctx.cfg.hideStaleDays.reviews}d+` : '',
-    dismissed ? `${dismissed} hidden by you` : '',
-  ]
-    .filter(Boolean)
-    .join(', ');
   const cols = layout(ctx.size.columns);
   // Side by side, the list keeps the columns that pick a row out — whether it
   // wants you, what state it is in, which PR — and the preview carries the
@@ -719,7 +553,7 @@ export function ReviewsView(props: { param?: string }) {
   const listWidth = Math.min(84, Math.max(56, Math.floor(pane.width * 0.42)));
   const splitHeight = Math.max(
     8,
-    pane.height - 2 - (filtering || sorting ? 1 : 0) - (noting ? 1 : 0) - (confirm ? 3 : 0),
+    pane.height - 2 - (noting ? 1 : 0) - (confirm ? 3 : 0),
   );
   // rows that fit: in the split, the split less its column header and the
   // scroll line; stacked, the total less the detail pane, header and chrome
@@ -820,63 +654,13 @@ export function ReviewsView(props: { param?: string }) {
     <Box flexDirection="column" flexGrow={1}>
       <Box>
         <Text bold color={theme.header}>
-          reviews{' '}
+          review{' '}
         </Text>
         <Text dimColor>
-          {prs.length} {tasksView ? 'from your tasks' : view === 'all' ? 'in all' : showHidden ? 'shown' : mine ? 'yours' : 'awaiting me'}{' '}
+          {selected ? `${selected.repository}#${selected.number}` : focusId}
+          {selected?.task ? ` · ${selected.task}'s PR` : ''} · enter reads the diff · esc back to :pulls
         </Text>
-        {ready > 0 && <Text color={REVIEW_COLORS.ready}>· {ready} pre-reviewed </Text>}
-        {held && (
-          <Text color={showHidden ? theme.accent : REVIEW_COLORS.stale}>
-            · {held} {showHidden ? 'shown (v h hides)' : 'not shown (v h shows)'}{' '}
-          </Text>
-        )}
-        {(() => {
-          const n = prs.filter(fresh).length;
-          return n ? <Text color={theme.accent} bold>· {n} new review{n === 1 ? '' : 's'} </Text> : null;
-        })()}
-        {!tasksView && <Text color={mine ? theme.accent : theme.dim}>· {mine ? 'yours (v m: all)' : 'all (v m: yours)'} </Text>}
-        {hideOwn && <Text color={theme.accent}>· without your own PRs (v o) </Text>}
-        <Text color={view === 'requests' ? theme.dim : theme.accent}>
-          ·{' '}
-          {view === 'requests'
-            ? `v t: your tasks' PRs${taskCount ? ` (${taskCount})` : ''}`
-            : view === 'tasks'
-              ? `your tasks' PRs (v t: both)`
-              : `requests ${requestCount} + tasks ${taskCount} (v t: requests)`}{' '}
-        </Text>
-        <Text dimColor>· sort: </Text>
-        <Text color={theme.accent}>
-          {sort}
-          {desc ? ' ↓' : ' ↑'}
-        </Text>
-        {query ? <Text color={theme.accent}>/{query}</Text> : null}
       </Box>
-      {sorting && (
-        <SortBar
-          options={SORTS.map((key) => ({ key, prefersDesc: DESC_FIRST.has(key) }))}
-          current={sort}
-          desc={desc}
-          onApply={(key, d) => {
-            ctx.setUi({ reviewsSort: key, reviewsSortDesc: d || undefined });
-            setCursor(0);
-            setSorting(false);
-          }}
-          onCancel={() => setSorting(false)}
-        />
-      )}
-      {filtering && (
-        <CommandBar
-          prefix="/"
-          initial={query}
-          onChange={setQuery}
-          onSubmit={() => setFiltering(false)}
-          onCancel={() => {
-            setQuery('');
-            setFiltering(false);
-          }}
-        />
-      )}
 
       {wide ? (
         <Box flexDirection="row" marginTop={1} height={splitHeight} flexShrink={0}>
@@ -884,9 +668,9 @@ export function ReviewsView(props: { param?: string }) {
             <Text bold color={theme.header} wrap="truncate">
               {cell('', W.flag)}
               {'  '}
-              {cell(sortHead('REV', 'reviewed'), W.reviewed)}
-              {cell(sortHead('UPD', 'updated'), W.updated)}
-              {cell(sortHead('PR', 'repo'), W.pr)}
+              {cell('REV', W.reviewed)}
+              {cell('UPD', W.updated)}
+              {cell('PR', W.pr)}
               TITLE
             </Text>
             {window.map((line, i) => {
@@ -921,7 +705,7 @@ export function ReviewsView(props: { param?: string }) {
                 </Text>
               );
             })}
-            {!rows.length && <Text dimColor>No PRs are waiting on your review.</Text>}
+            {!rows.length && <Text dimColor>{focusId ? `reading ${focusId} — adding it if colinear does not hold it yet…` : 'no PR named — :pulls lists them'}</Text>}
             {rows.length > visible && (
               <Text dimColor>
                 {start > 0 ? `↑${start} ` : ''}
@@ -955,13 +739,13 @@ export function ReviewsView(props: { param?: string }) {
           {'  '}
           {cell('', W.flag)}
           {cell('REVIEW', W.status)}
-          {cell(sortHead('REV', 'reviewed'), W.reviewed)}
-          {cell(sortHead('UPD', 'updated'), W.updated)}
-          {cell(sortHead('PR', 'repo'), W.pr)}
+          {cell('REV', W.reviewed)}
+          {cell('UPD', W.updated)}
+          {cell('PR', W.pr)}
           {cell('PR STATE', W.draft)}
           {cell('TITLE', cols.title)}
-          {cols.author ? cell(sortHead('AUTHOR', 'author'), cols.author) : ''}
-          {cols.size ? cell(sortHead('SIZE', 'size'), cols.size) : ''}
+          {cols.author ? cell('AUTHOR', cols.author) : ''}
+          {cols.size ? cell('SIZE', cols.size) : ''}
         </Text>
         {window.map((line, i) => {
           // the cursor row goes plain: `inverse` over coloured cells turns each
@@ -1006,7 +790,7 @@ export function ReviewsView(props: { param?: string }) {
             </Text>
           );
         })}
-        {!rows.length && <Text dimColor>No PRs are waiting on your review.</Text>}
+        {!rows.length && <Text dimColor>{focusId ? `reading ${focusId} — adding it if colinear does not hold it yet…` : 'no PR named — :pulls lists them'}</Text>}
         {rows.length > visible && (
           <Text dimColor>
             {start > 0 ? `↑${start} ` : ''}
@@ -1535,23 +1319,19 @@ function shortRepo(repository: string): string {
 }
 
 export const reviewsKeys: Array<[string, string]> = [
-  ['i/k ↑↓', 'row'],
-  ['l/j ←→', 'into / out of the preview (wide)'],
-  ['r', 'review menu: r remote (pre-review, re-review once posted) · l local (to the agent that wrote it) · c custom · h history'],
-  ['p', 'post menu: p comments · a approve · x request changes · n the note (each asks first)'],
-  ['m', 'merge menu: m now · w when ready (each asks first)'],
-  ['v', "view menu: t requests / your tasks' PRs / both · m only yours / all · o your own PRs in or out · h settled + hidden"],
-  ['enter', 'diff + annotations'],
+  ['enter', 'diff + annotations (esc comes back here)'],
   ['d', 'the review document'],
+  ['l/j ←→', 'into / out of the preview (wide): i/k walk the findings'],
+  ['r', 'review menu: r remote (pre-review, re-review once posted) · l local (to the agent that wrote it) · c custom · h history'],
+  ['p', 'post menu: p comments · a approve · x request changes · n the note'],
+  ['m', 'merge menu: m now · w when ready'],
   ['c', 'review with a model + instructions (r c)'],
   ['s', 'attach claude'],
   ['o', 'open PR'],
   ['x', 'cancel a running review'],
   ['H', 'hide until new activity / unhide'],
-  ['z', 'fold or open the PR stack under the cursor'],
-  [', S', 'sort · reviewed = newest colinear review'],
   ['u', 'refresh'],
-  ['/', 'filter'],
+  ['esc', 'back to :pulls, the list'],
 ];
 
 /**

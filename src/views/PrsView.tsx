@@ -3,8 +3,10 @@ import { execFile } from 'node:child_process';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useReviews, useTasks } from '../core/hooks.js';
 import { reviewId } from '../core/reviews.js';
+import { reviewIsStale } from '../core/staleness.js';
+import { store } from '../core/store.js';
 import type { Review, Task } from '../core/types.js';
-import { feedbackTally, isLocalDraft, isOpenRequest, mergeWhenReadyStep, needsAction, prSection, PULLS_SECTIONS, taskForPr, type PullsSection, type MyPr, type MyPrsState, type PrThread, type ThreadState } from '../core/myprs.js';
+import { feedbackTally, isLocalDraft, isOpenRequest, isReviewedByYou, mergeWhenReadyStep, PULLS_FOLDED_BY_DEFAULT, needsAction, prSection, PULLS_SECTIONS, taskForPr, type PullsSection, type MyPr, type MyPrsState, type PrThread, type ThreadState } from '../core/myprs.js';
 import type { PrAction } from '../core/protocol.js';
 import { age } from '../core/fleet.js';
 import { REVIEW_COLORS, theme } from '../theme.js';
@@ -142,15 +144,24 @@ export function PrsView(props: { param?: string }) {
       return terms.every((x) => hay.includes(x));
     });
   }, [tasks, query]);
-  /** review requests still asking for you — by name, or through a team */
-  const requests = useMemo(() => {
+  /**
+   * Others' PRs: the ones wanting your review — by name, through a team, or
+   * added by you — oldest request first, and the ones you have reviewed. `h`
+   * brings back the quiet ones and the ones you hid with `H`, as it does your
+   * own quiet PRs.
+   */
+  const { requests, reviewed } = useMemo(() => {
     const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
-    return reviews
-      .filter((r) => isOpenRequest(r) && terms.every((x) => `${r.id} ${r.title} ${r.author} ${r.headRefName}`.toLowerCase().includes(x)))
-      .sort((a, b) => Date.parse(a.requestedAt ?? a.createdAt ?? a.updatedAt) - Date.parse(b.requestedAt ?? b.createdAt ?? b.updatedAt));
-  }, [reviews, query]);
+    const shown = (r: Review) =>
+      (showQuiet || !reviewIsStale(r, ctx.cfg.hideStaleDays.reviews, hour)) && terms.every((x) => `${r.id} ${r.title} ${r.author} ${r.headRefName}`.toLowerCase().includes(x));
+    const asked = (r: Review) => Date.parse(r.requestedAt ?? r.createdAt ?? r.updatedAt);
+    return {
+      requests: reviews.filter((r) => isOpenRequest(r, showQuiet) && shown(r)).sort((a, b) => asked(a) - asked(b)),
+      reviewed: reviews.filter((r) => isReviewedByYou(r, showQuiet) && shown(r)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    };
+  }, [reviews, query, showQuiet, hour]);
   /** sections folded to their header (enter on it, or `z` from inside), kept across visits */
-  const folded = new Set<string>(ctx.ui.pullsFolded ?? []);
+  const folded = new Set<string>(ctx.ui.pullsFolded ?? PULLS_FOLDED_BY_DEFAULT);
   const fold = (key: PullsSection) => ctx.setUi({ pullsFolded: [...toggled(folded, key)] });
   /**
    * The lines the list draws, under foldable section headers: review requests
@@ -172,6 +183,7 @@ export function PrsView(props: { param?: string }) {
       waiting: stackLines(stackOrder(mine('waiting')), collapsed),
       action: stackLines(stackOrder(mine('action')), collapsed),
       ready: stackLines(stackOrder(mine('ready')), collapsed),
+      reviewed: reviewed.map((r) => ({ kind: 'req' as const, key: `req:${r.id}`, review: r })),
     };
     for (const { key, title } of PULLS_SECTIONS) {
       const lines = members[key];
@@ -187,7 +199,7 @@ export function PrsView(props: { param?: string }) {
       }
     }
     return { rows: out, sectionAt: at, totals: counts };
-  }, [requests, drafts, matched, collapsed, ctx.ui.pullsFolded]);
+  }, [requests, reviewed, drafts, matched, collapsed, ctx.ui.pullsFolded]);
   const quietCount = state.prs.filter(quiet).length;
 
   // the cursor stays on its PR as the list is read again and re-sorts
@@ -284,6 +296,7 @@ export function PrsView(props: { param?: string }) {
       if (input === '/') return setFiltering(true);
       if (input === 'u') {
         load(true);
+        ctx.dispatcher.pollReviews();
         return ctx.toast('reading your PRs again', 'info');
       }
       if (input === 'h') return setShowQuiet((v) => !v);
@@ -308,12 +321,27 @@ export function PrsView(props: { param?: string }) {
                   ctx.toast(`pre-reviewing ${request.id} — :reviews has it`, 'info');
                 },
               },
-              { key: 'o', label: 'open it in :reviews — its review, the comments, posting', run: () => ctx.navigate('reviews', request.id) },
+              { key: 'c', label: 'custom: pick the model and give it instructions first (in its workspace)', run: () => ctx.navigate('reviews', request.id) },
+              { key: 'h', label: `history: what went to its author and what came back${request.handoffs?.length ? ` (${request.handoffs.length})` : ''}`, disabled: request.handoffs?.length ? undefined : 'nothing has gone to its author', run: () => setHistory(request.id) },
             ],
           });
           return;
         }
-        if (['m', 'M', 'a', 'c', 's'].includes(input)) return ctx.toast(`${request.id} is ${request.author}'s — enter reads it, r reviews it`, 'info');
+        // the review's own page: its document, the post and merge menus, chat — everything but the list
+        if (input === 'w' || input === 'p' || input === 'm') return ctx.navigate('reviews', request.id);
+        if (input === 'd') return ctx.navigate('reviews', `doc:${request.id}`);
+        if (input === 'x') {
+          if (!localState(request, ctx.now)?.live) return ctx.toast(`no review of ${request.id} is running`, 'info');
+          ctx.dispatcher.cancelReview(request.id);
+          return ctx.toast(`cancelling the review of ${request.id}`, 'info');
+        }
+        if (input === 'H') {
+          // a review write: the mirror forwards it to the daemon. Until the PR moves again
+          const hide = !request.hidden;
+          store.updateReview(request.id, { hidden: hide || undefined, hiddenSince: hide ? request.updatedAt : undefined });
+          return ctx.toast(hide ? `hid ${request.id} until there is new activity on it — h shows hidden ones` : `${request.id} is back`, 'info');
+        }
+        if (['M', 'a', 'c', 's'].includes(input)) return ctx.toast(`${request.id} is ${request.author}'s — enter reads it, r reviews it, w opens its workspace`, 'info');
         return;
       }
       if (localDraft && focus === 'list') {
@@ -862,13 +890,14 @@ function draftState(t: Task): { text: string; color?: string } {
 
 /** What a section holds and why: the header is selectable, so it explains itself. */
 const SECTION_HELP: Record<PullsSection, string> = {
-  'review-you': 'Pull requests asking for your review by name, oldest request first. enter reads one in :reviews; r r has colinear pre-review it.',
+  'review-you': 'Pull requests asking for your review by name, and ones you added (:reviews owner/repo#123), oldest request first. enter reads the diff; r r has colinear pre-review it; w opens its workspace to post.',
   'review-team': 'Pull requests asking a team you are on. Someone on the team may already have it — the row says when others have reviewed.',
   local: "Your tasks' work, committed but not pushed: colinear reviews it before the push, then it opens its draft PR. r h reads the rounds.",
   drafts: 'Your draft PRs: not asking anyone for anything yet. m r marks one ready for review.',
   waiting: 'Ready for review and waiting on reviewers or on CI: nothing for you to do yet.',
   action: 'Your move: red CI, changes requested, a conflict with the base, or a review thread nobody has answered.',
   ready: 'Approved and green, or already in the merge queue. m m merges, m w merges when ready.',
+  reviewed: "Others' PRs you have posted a review on, newest activity first. A re-request or a push brings one back up; enter reads what changed since your review.",
 };
 
 function SectionPreview(props: { section: PullsSection; count: number; width: number; height: number }) {
@@ -907,7 +936,7 @@ function RequestPreview(props: { review: Review; width: number; height: number; 
         {r.findings?.length ? ` · ${r.findings.length} finding${r.findings.length === 1 ? '' : 's'}` : ''}
       </Text>
       <Text dimColor wrap="truncate">
-        enter reads it in :reviews · r r pre-reviews it · r o opens its review · o on GitHub
+        enter reads the diff · r r pre-reviews it · w its workspace (p post, m merge) · d the document · H hide · o on GitHub
       </Text>
       <Text> </Text>
       {summary.map((l, i) => (
@@ -982,9 +1011,11 @@ export const prsKeys: Array<[string, string]> = [
   ['e', 'which agent session gets them, when there are several'],
   ['c', 'reply to the selected thread, as you'],
   ['m', 'ship menu: r ready for review · m merge now · w merge when ready (each asks first)'],
-  ['enter', "read its code in :reviews' annotated diff (checked out to read; no agent runs)"],
   ['o t', 'open on GitHub · the task'],
   ['z', 'fold the PR stack under the cursor, else its section (enter on a header folds or opens it)'],
-  ['enter / r', 'on a review request: read it in :reviews · r r pre-review it, r o open its review'],
+  ['enter', 'any PR: its diff, with annotations — esc lands in its workspace (document, p post, r review, m merge), esc again back here'],
+  ['w p m', "someone else's PR: its workspace, where p posts and m merges · d the review document"],
+  ['r', "someone else's PR: r pre-review · c custom · h hand-off history"],
+  ['x H', "someone else's PR: cancel a running review · hide it until it moves (h shows hidden)"],
   ['/ h u', 'filter · quiet PRs · read again'],
 ];

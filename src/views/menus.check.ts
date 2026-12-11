@@ -11,9 +11,8 @@ import { ReviewsView } from './ReviewsView.js';
 import { App } from '../app.js';
 
 /**
- * The key menus beyond `r` (ui/KeyMenu), rendered for real: :reviews' `p`
- * (post) and `v` (what the list shows — reachable on an empty list, which the
- * old single keys were not), :pulls' `m` (ship), and the global finder behind
+ * The key menus beyond `r` (ui/KeyMenu), rendered for real: `p` (post) in
+ * a PR's :reviews workspace, :pulls' `m` (ship), and the global finder behind
  * `space space`.
  */
 
@@ -59,10 +58,10 @@ function harness(view: () => ReturnType<typeof createElement>, dispatcher: objec
 const now = new Date().toISOString();
 const base = { activity: [], chat: [], costUsd: 0, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, updatedAt: now, author: 'bob', baseRefName: 'main', headRefName: 'h', url: 'u', repository: 'o/r' };
 
-// :reviews — p and v
+// :reviews (one PR's workspace) — p
 {
   store.upsertReview({ ...base, id: 'o/r#1', number: 1, title: 'FIRST pr', status: 'ready', summary: 's', findings: [{ file: 'a.ts', line: 1, severity: 'nit', comment: 'x' }] } as never);
-  const h = harness(() => createElement(ReviewsView, {}));
+  const h = harness(() => createElement(ReviewsView, { param: 'o/r#1' }));
   await wait(800);
   h.stdin.write('p');
   await wait();
@@ -70,38 +69,21 @@ const base = { activity: [], chat: [], costUsd: 0, tokens: { input: 0, output: 0
   h.stdin.write('a');
   await wait();
   check('p a approves at once, asking nothing', calls.some((c) => c.startsWith('reviewVerdict') && c.includes('approve')) && !/approve o\/r#1\?/.test(h.plain()), calls.join(' | '));
-  h.stdin.write('v');
-  await wait();
-  check('v opens the view menu', /what the list shows/.test(h.plain()) && /only yours/.test(h.plain()));
-  h.stdin.write('t');
-  await wait();
-  check("v t switches to your tasks' PRs — an empty list", /from your tasks/.test(h.plain()), h.plain().slice(0, 400));
-  h.stdin.write('v');
-  await wait();
-  check('and v still opens on the empty list, so you can switch back', /what the list shows/.test(h.plain()));
   h.app.unmount();
   store.deleteReview('o/r#1');
 }
 
-// :reviews — your own PRs out with v o, and diff:<id> opens one even while it is filtered out
+// :reviews — diff:<id> opens that PR straight into the annotated diff
 {
   calls.length = 0;
-  store.upsertReview({ ...base, id: 'o/r#3', number: 3, title: 'THEIRS pr', status: 'pending', findings: [] } as never);
   store.upsertReview({ ...base, id: 'o/r#4', number: 4, title: 'MINE pr', status: 'pending', findings: [], mine: true } as never);
-  const h = harness(() => createElement(ReviewsView, {}));
+  const d = harness(() => createElement(ReviewsView, { param: 'diff:o/r#4' }));
   await wait(800);
-  check('both are listed to start', /THEIRS pr/.test(h.plain()) && /MINE pr/.test(h.plain()));
-  h.stdin.write('v');
+  check('diff:<id> opens that PR in the annotated diff', calls.some((c) => c.startsWith('reviewDiff') && c.includes('o/r#4')) && /o\/r#4/.test(d.plain()), calls.join(' | '));
+  d.stdin.write('\x1b');
   await wait();
-  h.stdin.write('o');
-  await wait();
-  check('v o leaves your own PRs out', /THEIRS pr/.test(h.plain()) && !/MINE pr/.test(h.plain()) && /without your own PRs/.test(h.plain()), h.plain().slice(0, 600));
-  h.app.unmount();
-  const d = harness(() => createElement(ReviewsView, { param: 'diff:o/r#4' }), {}, {}, { reviewsHideOwn: true });
-  await wait(800);
-  check('diff:<id> opens that PR in the annotated diff, filtered out or not', calls.some((c) => c.startsWith('reviewDiff') && c.includes('o/r#4')) && /o\/r#4/.test(d.plain()), calls.join(' | '));
+  check('esc from the diff lands in its workspace, not a list', /review o\/r#4 · enter reads the diff · esc back to :pulls/.test(d.plain()) && /MINE pr/.test(d.plain()), d.plain().slice(0, 600));
   d.app.unmount();
-  store.deleteReview('o/r#3');
   store.deleteReview('o/r#4');
 }
 
@@ -109,7 +91,7 @@ const base = { activity: [], chat: [], costUsd: 0, tokens: { input: 0, output: 0
 {
   calls.length = 0;
   store.upsertReview({ ...base, id: 'o/r#2', number: 2, title: 'SECOND pr', status: 'ready', summary: 's', findings: [] } as never);
-  const h = harness(() => createElement(ReviewsView, {}), {}, { confirmMenuActions: true });
+  const h = harness(() => createElement(ReviewsView, { param: 'o/r#2' }), {}, { confirmMenuActions: true });
   await wait(800);
   h.stdin.write('p');
   await wait();
@@ -243,5 +225,5 @@ if (failures.length) {
   console.error(`FAIL\n  ${failures.join('\n  ')}`);
   process.exit(1);
 }
-console.log("ok — a menu pick runs at once (confirmMenuActions asks first), p posts, v changes what the list shows (even an empty one), m ships, and the finder\n     narrows everything colinear holds and opens the one you pick");
+console.log("ok — a menu pick runs at once (confirmMenuActions asks first), p posts in a PR's workspace, m ships, and the finder\n     narrows everything colinear holds and opens the one you pick");
 process.exit(0);

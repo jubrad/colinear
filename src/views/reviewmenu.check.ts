@@ -51,7 +51,7 @@ function Host() {
       },
     }),
   } as unknown as AppCtx;
-  return createElement(AppContext.Provider, { value: ctx }, createElement(ReviewsView, {}));
+  return createElement(AppContext.Provider, { value: ctx }, createElement(ReviewsView, { param: 'o/r#1' }));
 }
 const app = render(createElement(Host), { stdout: out as never, stdin: stdin as never, debug: true, patchConsole: false, exitOnCtrlC: false });
 const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));
