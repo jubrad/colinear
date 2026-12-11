@@ -359,6 +359,7 @@ export function ReviewsView(props: { param?: string }) {
       void ctx.dispatcher.prAction(confirm.pr).then((r) => ctx.toast(r.text, r.ok ? 'ok' : 'err'));
     } else if (typeof confirm === 'object' && 'toAgent' in confirm) {
       // the findings, to whoever wrote the PR — the daemon finds them and says who
+      ctx.toast(`${selected!.repository}#${selected!.number}: on its way to its author…`, 'info');
       void ctx.dispatcher
         .prAction({ kind: 'reviewToAgent', repository: selected!.repository, number: selected!.number })
         .then((r) => ctx.toast(r.text, r.ok ? 'info' : 'err'));
@@ -382,6 +383,26 @@ export function ReviewsView(props: { param?: string }) {
    * menu is already the deliberate step, so by default it does not ask again.
    */
   const confirmOr = (c: Confirm) => (ctx.cfg.confirmMenuActions ? setConfirm(c) : runConfirm(c));
+  /**
+   * `r l`: review the PR locally and send the findings to whoever wrote it — or
+   * just send them, when a finished review of this head hasn't gone yet. Once
+   * sent at this head, nothing goes twice.
+   */
+  const localHandoff = (r: Review): { sent: string } | { ask: string } => {
+    const pr = `${r.repository}#${r.number}`;
+    const task = taskForPr(r);
+    const to = task ? `${task.issue.identifier}'s agent` : 'the agent session that wrote it';
+    const plan = handoffPlan(r);
+    if (plan === 'sent') return { sent: `${pr}: already sent to ${r.handoff?.to ?? to} — nothing pushed since. r r reviews it again` };
+    return { ask: plan === 'send' ? `send this review's findings on ${pr} to ${to}?` : `review ${pr} locally and send the findings to ${to}?` };
+  };
+  /** the same, as `L` from the annotated diff — which draws its own confirm, since this view's is under it */
+  const toAuthor = (r: Review) => {
+    const local = localHandoff(r);
+    if ('sent' in local) return { run: () => ctx.toast(local.sent, 'info') };
+    const go = { toAgent: true as const, ask: local.ask };
+    return { ask: ctx.cfg.confirmMenuActions ? local.ask : undefined, run: () => runConfirm(go) };
+  };
 
   useInput(
     (input, key) => {
@@ -449,14 +470,9 @@ export function ReviewsView(props: { param?: string }) {
       // opened it, or the Claude Code / Codex session behind it. A review that
       // is ready, current and unsent goes as it is; else it is reviewed first
       const reviewLocal = () => {
-        const task = taskForPr(selected);
-        const to = task ? `${task.issue.identifier}'s agent` : 'the agent session that wrote it';
-        const plan = handoffPlan(selected);
-        if (plan === 'sent') return ctx.toast(`${pr}: already sent to ${selected.handoff?.to ?? to} — nothing pushed since. r r reviews it again`, 'info');
-        confirmOr({
-          toAgent: true,
-          ask: plan === 'send' ? `send this review's findings on ${pr} to ${to}?` : `review ${pr} locally and send the findings to ${to}?`,
-        });
+        const local = localHandoff(selected);
+        if ('sent' in local) return ctx.toast(local.sent, 'info');
+        confirmOr({ toAgent: true, ask: local.ask });
       };
       if (input === 'r') {
         const rounds = selected.handoffs?.length ?? 0;
@@ -614,6 +630,7 @@ export function ReviewsView(props: { param?: string }) {
           ctx.dispatcher.postReview(selected.id);
           ctx.toast(`posting ${selected.repository}#${selected.number}…`, 'info');
         }}
+        toAuthor={toAuthor(selected)}
         onClose={() => setReading(false)}
       />
     );
