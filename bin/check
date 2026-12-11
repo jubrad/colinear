@@ -177,4 +177,9 @@ npm run check:menu
 npm run check:menus
 
 echo
+echo '── queued messages'
+# a task's waiting messages: edited only where the operator saw them, sent now past the queue; and the M list, rendered
+npm run check:queued
+
+echo
 echo 'ok'

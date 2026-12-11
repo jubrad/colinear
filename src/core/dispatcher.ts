@@ -244,6 +244,88 @@ export class Dispatcher {
   }
 
   /**
+   * Change or drop one message waiting for a task's next session. `was` is the
+   * text the operator was looking at: the list can move under them (a session
+   * opens and takes it, a re-queue appends), and editing whatever now sits at
+   * that index would rewrite a message they never saw.
+   */
+  editQueued(id: string, index: number, was: string, text: string | null): boolean {
+    const task = store.get(id);
+    const inbox = task?.inbox ?? [];
+    if (!task || inbox[index] !== was) {
+      this.toast(`${task?.issue.identifier ?? id}: that message was already sent — the list has moved`, 'err');
+      return false;
+    }
+    const next = text?.trim();
+    const updated = next ? inbox.map((m, i) => (i === index ? next : m)) : inbox.filter((_, i) => i !== index);
+    store.update(id, { inbox: updated.length ? updated : undefined });
+    store.addActivity(id, next ? `queued message edited: ${next.slice(0, 120)}` : `queued message removed: ${was.slice(0, 120)}`);
+    return true;
+  }
+
+  /**
+   * Deliver what's queued for a task now rather than at its next session: into
+   * the live session if there is one, else by starting one — ahead of the
+   * queue and past the concurrency limit, since asking for "now" is the
+   * operator overriding both. Blockers and a pending question are not jumped:
+   * `f` and `a` are the keys that do that, and the messages ride along.
+   */
+  sendQueued(id: string): boolean {
+    const task = store.get(id);
+    if (!task) return false;
+    const ident = task.issue.identifier;
+    const queued = task.inbox ?? [];
+    if (!queued.length) {
+      this.toast(`${ident}: nothing queued`, 'info');
+      return false;
+    }
+    const live = this.inboxes.get(id);
+    if (live) {
+      const sent = queued.filter((m) => live.push(m));
+      if (sent.length === queued.length) {
+        store.update(id, { inbox: undefined });
+        store.addActivity(id, `${sent.length} queued message(s) sent to the live session`);
+        this.toast(`${ident}: delivered at the agent's next turn`, 'ok');
+        return true;
+      }
+      // the session closed before the push; whatever it took it hands back
+      // through requeueUndelivered, and the rest is still on the task
+    }
+    if (task.status === 'blocked') {
+      this.toast(`${ident} is blocked — f starts it past its blockers, and the messages go with it`, 'info');
+      return false;
+    }
+    if (task.question) {
+      this.toast(`${ident} is waiting on its question — a answers it, and the messages go with the answer`, 'info');
+      return false;
+    }
+    if (this.aborts.has(id)) {
+      this.toast(`${ident}: its session is starting — it reads them as it opens`, 'info');
+      return false;
+    }
+    const waiting = this.queue.indexOf(id);
+    if (waiting !== -1) {
+      this.queue.splice(waiting, 1);
+      store.addActivity(id, 'started now to read its messages (past the concurrency limit)');
+      this.toast(`${ident}: starting now to read them`, 'ok');
+      this.running++;
+      void this.runTask(id).finally(() => {
+        this.running--;
+        this.pump();
+      });
+      return true;
+    }
+    if (this.wake(id)) return true;
+    this.toast(
+      task.status === 'queued'
+        ? `${ident} is still being placed (checking blockers) — it reads them when it starts`
+        : `${ident} has no session to start (${task.status}) — they stay queued`,
+      'info',
+    );
+    return false;
+  }
+
+  /**
    * A tracking parent's coordinator session. It manages the family rather than
    * the code: no worktree of its own, no checks, no PR — and it stays
    * `tracking` throughout, because coordinating is not the parent going back

@@ -63,7 +63,7 @@ coli
 
 ## While it's running
 
-- **`M`** messages a running agent without attaching — "use the existing helper", "don't touch the schema". An idle task is woken to read it.
+- **`M`** messages a running agent without attaching — "use the existing helper", "don't touch the schema". An idle task is woken to read it. Messages that are still waiting can be edited, deleted or sent now from the same key.
 - **`s`** hands your terminal to `claude --resume` in that task's worktree; quit claude and colinear offers to hand the conversation back to a headless agent.
 - **`x`** cancels, **`r`** resumes, **`b`** rebases a conflicting PR.
 

@@ -128,6 +128,10 @@ export interface DispatcherApi {
   /** say something to a task's agent without attaching (live push, else queued);
       wake:false queues it instead of starting a session to read it */
   message(id: string, text: string, opts?: { wake?: boolean }): void;
+  /** change (text) or drop (null) one queued message; `was` is the text the operator saw */
+  editQueued(id: string, index: number, was: string, text: string | null): void;
+  /** deliver a task's queued messages now */
+  sendQueued(id: string): void;
   /** EXPERIMENTAL: operator message onto a coordination channel */
   channelPost(channel: string, text: string): void;
   /** ask the daemon for things that live on its disk (see onLogTail etc.) */
@@ -537,6 +541,8 @@ export async function connectToDaemon(): Promise<Connection> {
             gcScan: (olderThanDays) => command({ name: 'gcScan', olderThanDays }),
             answer: (id, answers) => command({ name: 'answer', id, answers }),
             message: (id, text, opts) => command({ name: 'message', id, text, wake: opts?.wake }),
+            editQueued: (id, index, was, text) => command({ name: 'editQueued', id, index, was, text }),
+            sendQueued: (id) => command({ name: 'sendQueued', id }),
             channelPost: (channel, text) => command({ name: 'channelPost', channel, text }),
             requestLogTail: (bytes) => command({ name: 'logTail', bytes }),
             requestChannels: () => command({ name: 'channelList' }),

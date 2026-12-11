@@ -223,6 +223,12 @@ the next session's opening prompt — and, unless the operator said otherwise, `
 queues the task so that session happens now. Waking deliberately skips `blocked` (a message is
 not a reason to jump a dependency), `tracking` and already-queued tasks, and it pushes onto the
 queue like `resume()` rather than going through `enqueue()`, so no Linear state moves.
+`M` on a task with a non-empty inbox opens the queue: `editQueued(id, index, was, text|null)`
+changes or drops one message only if `inbox[index]` is still `was` (a session opening empties
+the list under the operator, and an index alone would then edit a message they never saw), and
+`sendQueued()` pushes the lot into a live `SessionInbox` or starts a session — splicing a task
+out of the wait queue and running it past `concurrency`, because "now" is the operator
+overriding the limit. It still won't jump `blocked` or a pending question.
 
 **Which model runs a session is a property of what kind of session it is.** `AgentKind` already
 tags all eleven — triage, work, maintenance, coordinator, review, plan, draft-issue, draft-project, todo, job, ask —

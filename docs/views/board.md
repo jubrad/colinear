@@ -49,7 +49,7 @@ count is taken once more and kept: the card's last word is what the agent left.
 | `a` | answer the agent's question ([the form](task.md#answering-questions)) |
 | `1`–`9` | pick an option outright, when there's only one question |
 | `m` | edit the task — repo, pinned PR, instructions, model, triage, auto-rebase, auto-dispatch |
-| `M` | message the agent without attaching — a multi-line box; `ctrl+d` sends, `ctrl+q` queues without waking |
+| `M` | message the agent without attaching — a multi-line box; `ctrl+d` sends, `ctrl+q` queues without waking. On a task with messages already queued it opens [those first](../dispatch.md#queued-messages): `e` edit, `d` delete, `s` send them now, `n` a new one |
 | `u` | dispatch this parent's sub-issues (picker) |
 | `F` | the [family view](family.md) for this task's family — on the parent, or any sub-issue that knows its parent |
 | `s` | the **session menu**: `s s` attach `claude` in the worktree · `s h` a plain shell there · `s d` [read the diff](diff.md), live while the agent is writing and with comments once the draft PR is open |
