@@ -240,7 +240,7 @@ export function PrsView(props: { param?: string }) {
   useEffect(() => {
     if (!props.param || applied.current === props.param) return;
     const want = props.param.toLowerCase();
-    // `draft:APP-12` — a task's local draft, from its `v p`
+    // `draft:APP-12` — a task's local draft, from its `v r`
     const idx = rows.findIndex((l) =>
       l.kind === 'pr' ? l.item.id.toLowerCase() === want
         : l.kind === 'req' ? l.review.id.toLowerCase() === want

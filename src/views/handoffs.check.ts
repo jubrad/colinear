@@ -153,15 +153,27 @@ function harness(view: () => ReturnType<typeof createElement>, dispatcher: objec
   await wait();
   h.stdin.write('v');
   await wait();
-  check('v opens where else the task shows', /view APP-4 · o\/app#44/.test(h.plain()) && /in :pulls/.test(h.plain()) && /in :reviews/.test(h.plain()), h.plain().slice(0, 800));
+  check('v opens where else the task shows', /view APP-4 · o\/app#44/.test(h.plain()) && /its PR/.test(h.plain()) && !/in :pulls/.test(h.plain()), h.plain().slice(0, 800));
   h.stdin.write('r');
   await wait();
   check('v r opens its PR in :reviews', calls.some((c) => c === 'navigate ["reviews","diff:o/app#44"]'), calls.join(' | '));
+  h.app.unmount();
+}
+{
+  store.upsert(task('APP-5', { worktree: '/w', holdPush: true, prs: [] } as never));
+  function View() {
+    const actions = useTaskActions();
+    useInput((input, key) => actions.handleKey(input, key, store.get('APP-5')), { isActive: !actions.busy });
+    return createElement(Box, { flexDirection: 'column' }, actions.modals);
+  }
+  const h = harness(() => createElement(View), {});
+  await wait();
   h.stdin.write('v');
   await wait();
-  h.stdin.write('p');
+  check('before it pushes, v r offers the local draft', /local draft in :pulls/.test(h.plain()), h.plain().slice(0, 800));
+  h.stdin.write('r');
   await wait();
-  check('v p lands on it in :pulls', calls.some((c) => c === 'navigate ["pulls","o/app#44"]'), calls.join(' | '));
+  check('and opens it in :pulls', calls.some((c) => c === 'navigate ["pulls","draft:APP-5"]'), calls.join(' | '));
   h.app.unmount();
 }
 

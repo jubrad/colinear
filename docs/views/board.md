@@ -52,7 +52,7 @@ count is taken once more and kept: the card's last word is what the agent left.
 | `M` | message the agent without attaching — a multi-line box; `ctrl+d` sends, `ctrl+q` queues without waking. On a task with messages already queued it opens [those first](../dispatch.md#queued-messages): `e` edit, `d` delete, `s` send them now, `n` a new one |
 | `u` | dispatch this parent's sub-issues (picker) |
 | `F` | the [family view](family.md) for this task's family — on the parent, or any sub-issue that knows its parent |
-| `v` | **view it in**: `v p` its PR in [`:pulls`](pulls.md) (or, before it pushes, its local draft there) · `v r` its PR in [`:reviews`](reviews.md), opened on the diff · `v d` [`:diff`](diff.md) |
+| `v` | **view it in**: `v r` its PR's [workspace](reviews.md), opened on the diff (`esc` for the workspace, again for [`:pulls`](pulls.md)), or, before it pushes, its local draft in :pulls · `v d` [`:diff`](diff.md) |
 | `s` | the **session menu**: `s s` attach `claude` in the worktree · `s h` a plain shell there · `s d` [read the diff](diff.md), live while the agent is writing and with comments once the draft PR is open |
 | `x` cancel · `r` resume — or start the agent on a [manually dispatched](../dispatch.md#manual-dispatch-a-worktree-no-agent) task · `f` force-start a blocked task (on any other task it says which key does start it) · `b` rebase a conflicting PR |
 | `c` | post the triage escalation to the tracker |

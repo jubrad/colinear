@@ -110,29 +110,26 @@ export function useTaskActions(): TaskActions {
       });
       return;
     }
-    // where else this task's work shows: its PR in :pulls and in :reviews, or
-    // — before it pushes — its local draft in :pulls
+    // where else this task's work shows: its PR's workspace in :reviews (esc
+    // from there is :pulls), or — before it pushes — its local draft in :pulls
     if (input === 'v') {
       const ident = selected.issue.identifier;
       const pr = selected.prs.find((p) => p.state === 'OPEN') ?? selected.prs[0];
       const spec = pr ? parsePrSpec(pr.url) : undefined;
       const draft = isLocalDraft(selected);
-      const none = draft ? `${ident} has no PR yet — v p shows its local draft` : `${ident} has no PR`;
       setMenu({
         key: 'v',
         title: `view ${ident}${spec ? ` · ${spec.repository}#${spec.number}` : ''}`,
         items: [
           {
-            key: 'p',
-            label: draft ? 'in :pulls — its local draft, under review before it pushes' : 'in :pulls — CI, reviews, feedback, the ship menu',
-            disabled: spec || draft ? undefined : none,
-            run: () => ctx.navigate('pulls', spec ? `${spec.repository}#${spec.number}` : `draft:${ident}`),
-          },
-          {
             key: 'r',
-            label: "in :reviews — its diff, with colinear's review and the hand-offs (r h)",
-            disabled: spec ? undefined : none,
-            run: () => ctx.navigate('reviews', `diff:${reviewId(spec!.repository, spec!.number)}`),
+            label: spec
+              ? "its PR — the diff, colinear's review, the hand-offs (r h); esc for the workspace, then :pulls"
+              : draft
+                ? 'its local draft in :pulls, under review before it pushes'
+                : `${ident} has no PR`,
+            disabled: spec || draft ? undefined : `${ident} has no PR`,
+            run: () => ctx.navigate(spec ? 'reviews' : 'pulls', spec ? `diff:${reviewId(spec.repository, spec.number)}` : `draft:${ident}`),
           },
           {
             key: 'd',
