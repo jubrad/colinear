@@ -79,7 +79,7 @@ lists each menu with what it holds.
 | `r` | [:reviews](views/reviews.md), [:pulls](views/pulls.md) | reviewing: `r` remote (to post), `l` local (to the agent that wrote it), `c` custom, `h` the hand-off history |
 | `p` | :reviews (a PR's workspace) | posting: `p` comments, `a` approve, `x` request changes, `n` the note |
 | `m` | :reviews, :pulls | shipping: `m` merge now, `w` merge when ready, and in :pulls `r` ready for review |
-| `v` | the board, :tasks, :agents, :family | where else a task shows: `p` its PR in :pulls, `r` in :reviews, `d` its diff |
+| `v` | the board, :tasks, :agents, :family | where else a task shows: `r` its PR (or its local draft, before it pushes), `d` its diff |
 | `s` | [the board](views/board.md), :tasks, :agents, :family, :pulls | getting into a task: `s` attach claude, `h` a shell, `d` the diff |
 | `/` | the [annotated diff](views/diff.md) | reading around the change: `/` text, `*` call sites, `s` a symbol, `x` the whole file |
 
