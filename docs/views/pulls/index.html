@@ -87,7 +87,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#pulls-your-open-prs-and-the-feedback-on-them" class="md-skip">
+        <a href="#pulls-the-pr-inbox" class="md-skip">
           Skip to content
         </a>
       
@@ -1006,6 +1006,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#local-drafts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Local drafts
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#talking-to-the-session-behind-it" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1510,6 +1521,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#local-drafts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Local drafts
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#talking-to-the-session-behind-it" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1537,9 +1559,54 @@
 
 
 
-<h1 id="pulls-your-open-prs-and-the-feedback-on-them"><code>:pulls</code> — your open PRs, and the feedback on them<a class="headerlink" href="#pulls-your-open-prs-and-the-feedback-on-them" title="Permanent link">&para;</a></h1>
-<p>Aliases: <code>prs</code> (its old name), <code>mine</code>, <code>my</code>. An argument opens it on that PR (<code>:pulls owner/repo#123</code>). Every PR you have open, in any repo your <code>gh</code> auth can
-see, newest activity first. Each row shows:</p>
+<h1 id="pulls-the-pr-inbox"><code>:pulls</code> — the PR inbox<a class="headerlink" href="#pulls-the-pr-inbox" title="Permanent link">&para;</a></h1>
+<p>Aliases: <code>prs</code> (its old name), <code>mine</code>, <code>my</code>. An argument opens it on that PR (<code>:pulls owner/repo#123</code>).</p>
+<p>Everything with a pull request in it that is waiting on someone, in foldable sections, each with a count:</p>
+<table>
+<thead>
+<tr>
+<th>section</th>
+<th>holds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Needs your review</strong></td>
+<td>review requests naming you, oldest request first</td>
+</tr>
+<tr>
+<td><strong>Needs your team's review</strong></td>
+<td>review requests that reached you through a team; the row says when others have reviewed it</td>
+</tr>
+<tr>
+<td><strong>Local drafts, reviewed before they push</strong></td>
+<td>your tasks' work, committed but not pushed yet (<a href="#local-drafts">below</a>)</td>
+</tr>
+<tr>
+<td><strong>Your drafts</strong></td>
+<td>your draft PRs, whatever else is true of them</td>
+</tr>
+<tr>
+<td><strong>Waiting for review or checks</strong></td>
+<td>ready for review, waiting on reviewers or on CI</td>
+</tr>
+<tr>
+<td><strong>Needs action</strong></td>
+<td>your move: red CI, changes requested, a conflict with the base, or a review thread nobody has answered (the preview says which)</td>
+</tr>
+<tr>
+<td><strong>Ready to merge</strong></td>
+<td>approved and green, or already in the merge queue</td>
+</tr>
+</tbody>
+</table>
+<p><code>enter</code> on a section's header folds it or opens it, and <code>z</code> on any row folds the section it's in (or the PR stack, inside
+one). What's folded is remembered. The list opens on its first PR. Within a section, a PR built on another of yours stacks
+under it; a stack whose PRs are in different states shows in each section it touches.</p>
+<p><strong>A review request</strong> is the same PR <a href="../reviews/"><code>:reviews</code></a> holds, and reading and reviewing it is done there: <code>enter</code>
+opens its annotated diff in :reviews, <code>r r</code> has colinear pre-review it, <code>r o</code> opens its review, <code>o</code> opens it on GitHub. Its
+row shows who asked, how long ago, how many others have already reviewed, and colinear's own review of it (<code>LOCAL</code>).</p>
+<p><strong>Your own PRs</strong> are every PR you have open, in any repo your <code>gh</code> auth can see. Each row shows:</p>
 <ul>
 <li>the PR;</li>
 <li>who wrote it (<code>BY</code>): the colinear task that opened it, or else <code>claude</code> / <code>codex</code> when an agent
@@ -1553,8 +1620,9 @@ see, newest activity first. Each row shows:</p>
   when there was nothing to act on, <code>✖ failed</code>, or <code>↑</code> once posted. The header counts the reviews
   still running, and the preview shows the latest step and who the findings are for.</li>
 </ul>
-<p><strong>Local drafts.</strong> A colinear task under its <a href="../reviews/#your-tasks-reviewed-before-they-push">review before the push</a>
-has no PR yet, but it is listed here anyway, first, as a local draft: <code>local → main</code> in the PR column (the base its PR
+<h3 id="local-drafts">Local drafts<a class="headerlink" href="#local-drafts" title="Permanent link">&para;</a></h3>
+<p>A colinear task under its <a href="../reviews/#your-tasks-reviewed-before-they-push">review before the push</a>
+has no PR yet, but it is listed in its own section as a local draft: <code>local → main</code> in the PR column (the base its PR
 will open on), <code>unpushed</code> for its review, and in <code>LOCAL</code> where the cycle stands (<code>writing</code>, <code>reviewing r2</code>, <code>fixing
 r1</code>, <code>publishing</code>). The header counts them. Its preview shows each round colinear's local review handed back and the
 agent's answer. On a draft:</p>

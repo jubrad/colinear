@@ -2523,7 +2523,13 @@ send time). After the push, a task's answer is the revision session's result:
 <code>Dispatcher.revise(id, text, onReply)</code> calls back once, when the revision ends or fails, which is
 what fills the round's reply instead of leaving it in the task's activity.</p>
 <h3 id="your-prs">Your PRs<a class="headerlink" href="#your-prs" title="Permanent link">&para;</a></h3>
-<p><code>:pulls</code> is the other direction: every open PR you authored, in any repo <code>gh</code> can see. <code>MyPrs</code> is a
+<p><code>:pulls</code> is the PR inbox. It draws foldable sections (<code>PULLS_SECTIONS</code> in <code>myprs.ts</code>): the
+review requests :reviews already holds (<code>isOpenRequest</code>, split by <code>requestedVia</code>), the tasks' local
+drafts, and your own PRs placed by <code>prSection</code> — a draft is a draft; then red CI, changes
+requested, a conflict or an unanswered thread is <code>needsAction</code>; approved and green (or queued) is
+ready; the rest waits. Section headers are rows the cursor can sit on; folds persist in
+<code>UiState.pullsFolded</code>. Stacks are computed per section, so one split across states shows in each.
+Its own PRs are the other direction from :reviews: every open PR you authored, in any repo <code>gh</code> can see. <code>MyPrs</code> is a
 daemon-side read that runs only while the view is open, because with ninety open PRs the search
 costs dozens of GitHub points, too much to spend every minute for a closed view. That read is about
 fifteen seconds of sequential search pages, so the last one is cached on disk (<code>myprs.json</code>) and
