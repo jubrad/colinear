@@ -6,6 +6,7 @@ import { reviewId } from '../core/reviews.js';
 import { reviewIsStale } from '../core/staleness.js';
 import { store } from '../core/store.js';
 import type { Review, Task } from '../core/types.js';
+import { repoExcluded } from '../core/repofilter.js';
 import { feedbackTally, isLocalDraft, isOpenRequest, isReviewedByYou, mergeWhenReadyStep, PULLS_FOLDED_BY_DEFAULT, needsAction, prSection, PULLS_SECTIONS, PULLS_STACK_SECTIONS, taskForPr, type PullsSection, type MyPr, type MyPrsState, type PrThread, type ThreadState } from '../core/myprs.js';
 import type { PrAction } from '../core/protocol.js';
 import { age } from '../core/fleet.js';
@@ -131,17 +132,19 @@ export function PrsView(props: { param?: string }) {
 
   const quietMs = ctx.cfg.hideStaleDays.reviews * 86_400_000;
   const hour = Math.floor(ctx.now / 3_600_000) * 3_600_000;
+  const excluded = (repository: string) => repoExcluded(ctx.cfg.excludeRepos, repository);
   const quiet = (pr: MyPr) => quietMs > 0 && hour - Date.parse(pr.updatedAt) > quietMs;
   const matched = useMemo(() => {
     const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
     return state.prs.filter((pr) => {
+      if (excluded(pr.repository)) return false;
       if (!showQuiet && quiet(pr)) return false;
       if (!terms.length) return true;
       const task = taskForPr(pr, tasks);
       const hay = `${pr.id} ${pr.title} ${pr.headRefName} ${task?.issue.identifier ?? ''}`.toLowerCase();
       return terms.every((t) => hay.includes(t));
     });
-  }, [state.prs, query, showQuiet, tasks, hour]);
+  }, [state.prs, query, showQuiet, tasks, hour, ctx.cfg.excludeRepos]);
   /** stacks folded to their header line (`z`, or enter on the header) */
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   /**
@@ -172,13 +175,14 @@ export function PrsView(props: { param?: string }) {
   const { requests, reviewed } = useMemo(() => {
     const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
     const shown = (r: Review) =>
+      !excluded(r.repository) &&
       (showQuiet || !reviewIsStale(r, ctx.cfg.hideStaleDays.reviews, hour)) && terms.every((x) => `${r.id} ${r.title} ${r.author} ${r.headRefName}`.toLowerCase().includes(x));
     const asked = (r: Review) => Date.parse(r.requestedAt ?? r.createdAt ?? r.updatedAt);
     return {
       requests: ordered(reviews.filter((r) => isOpenRequest(r, showQuiet) && shown(r)).sort((a, b) => asked(a) - asked(b))),
       reviewed: ordered(reviews.filter((r) => isReviewedByYou(r, showQuiet) && shown(r)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))),
     };
-  }, [reviews, query, showQuiet, hour, sortKey, sortDesc]);
+  }, [reviews, query, showQuiet, hour, sortKey, sortDesc, ctx.cfg.excludeRepos]);
   /** sections folded to their header (enter on it, or `z` from inside), kept across visits */
   const folded = new Set<string>(ctx.ui.pullsFolded ?? PULLS_FOLDED_BY_DEFAULT);
   const fold = (key: PullsSection) => ctx.setUi({ pullsFolded: [...toggled(folded, key)] });
@@ -221,7 +225,9 @@ export function PrsView(props: { param?: string }) {
     }
     return { rows: out, sectionAt: at, totals: counts };
   }, [requests, reviewed, drafts, matched, collapsed, ctx.ui.pullsFolded, sortKey, sortDesc, stacked]);
-  const quietCount = state.prs.filter(quiet).length;
+  const quietCount = state.prs.filter((pr) => !excluded(pr.repository) && quiet(pr)).length;
+  /** left out by the context's `excludeRepos`: counted in the header, so a missing PR has an explanation */
+  const excludedCount = state.prs.filter((pr) => excluded(pr.repository)).length + reviews.filter((r) => isOpenRequest(r) && excluded(r.repository)).length;
 
   // the cursor stays on its PR as the list is read again and re-sorts
   const at = useHeldIndex(rows, cursor, setCursor, (l) => (l.kind === 'pr' ? l.item.id : l.key));
@@ -540,6 +546,7 @@ export function PrsView(props: { param?: string }) {
         </Text>
         <Text dimColor>
           {running ? <Text color={REVIEW_COLORS.reviewing}> · {spinner(ctx.now)} {running} local review{running === 1 ? '' : 's'} running</Text> : null}
+          {excludedCount ? ` · ${excludedCount} in excluded repos` : ''}
           {quietCount ? ` · ${quietCount} quiet ${ctx.cfg.hideStaleDays.reviews}d+ ${showQuiet ? 'shown (h hides)' : 'hidden (h shows)'}` : ''}
         </Text>
         {state.error ? <Text color={theme.err}> · {state.error}</Text> : null}

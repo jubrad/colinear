@@ -2,6 +2,7 @@ import { PassThrough } from 'node:stream';
 import { Box, render } from 'ink';
 import { createElement, useState } from 'react';
 import { needsAction, prSection, type MyPr } from '../core/myprs.js';
+import { repoExcluded } from '../core/repofilter.js';
 import { store } from '../core/store.js';
 import type { Review, Task } from '../core/types.js';
 import type { AppCtx } from '../ui/context.js';
@@ -27,6 +28,12 @@ const pr = (n: number, extra: Partial<MyPr> = {}): MyPr => ({
   id: `o/app#${n}`, repository: 'o/app', number: n, url: `u${n}`, title: `PR-${n}`, isDraft: false, updatedAt: now,
   headRefName: `b${n}`, baseRefName: 'main', verdicts: [], threads: [], ...extra,
 });
+
+// excludeRepos patterns
+check('owner/repo matches that repo only, any case', repoExcluded(['Skip/App'], 'skip/app') && !repoExcluded(['skip/app'], 'skip/other'));
+check('owner/* matches everything the owner has', repoExcluded(['skip/*'], 'skip/anything') && !repoExcluded(['skip/*'], 'o/skip'));
+check('a bare name matches it under any owner', repoExcluded(['app'], 'o/app') && !repoExcluded(['app'], 'o/apps'));
+check('no patterns exclude nothing', !repoExcluded(undefined, 'o/app') && !repoExcluded([], 'o/app'));
 
 // which section
 check('a draft is a draft, even with red CI', prSection(pr(1, { isDraft: true, ci: 'FAILURE' })) === 'drafts');
@@ -55,7 +62,7 @@ store.upsert({
   activity: [], subtasks: [], prs: [], tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, repo: { name: 'app', path: '/r', defaultBranch: 'main', worktreeRoot: '/w' },
 } as unknown as Task);
 const older = new Date(Date.now() - 5 * 86_400_000).toISOString();
-const prs = [pr(10, { isDraft: true }), pr(11, { reviewDecision: 'REVIEW_REQUIRED', ci: 'PENDING', updatedAt: older }), pr(14, { reviewDecision: 'REVIEW_REQUIRED', ci: 'SUCCESS' }), pr(20, { ci: 'FAILURE', title: 'STACK-BOTTOM' }), pr(21, { baseRefName: 'b20', reviewDecision: 'APPROVED', ci: 'SUCCESS', title: 'STACK-TOP' }), pr(12, { ci: 'FAILURE' }), pr(13, { reviewDecision: 'APPROVED', ci: 'SUCCESS' })];
+const prs = [pr(10, { isDraft: true }), pr(11, { reviewDecision: 'REVIEW_REQUIRED', ci: 'PENDING', updatedAt: older }), pr(14, { reviewDecision: 'REVIEW_REQUIRED', ci: 'SUCCESS' }), pr(20, { ci: 'FAILURE', title: 'STACK-BOTTOM' }), pr(21, { baseRefName: 'b20', reviewDecision: 'APPROVED', ci: 'SUCCESS', title: 'STACK-TOP' }), pr(15, { id: 'skip/app#15', repository: 'skip/app', title: 'PR-SKIPPED', ci: 'FAILURE' }), pr(12, { ci: 'FAILURE' }), pr(13, { reviewDecision: 'APPROVED', ci: 'SUCCESS' })];
 
 const calls: string[] = [];
 const out = Object.assign(new PassThrough(), { columns: 170, rows: 64, isTTY: true });
@@ -69,7 +76,7 @@ const state = { prs, at: Date.now(), loading: false };
 function Host() {
   const [ui, setUi] = useState<Record<string, unknown>>({});
   const ctx = {
-    cfg: { repos: [], hideStaleDays: { board: 21, tasks: 21, reviews: 21 } },
+    cfg: { repos: [], hideStaleDays: { board: 21, tasks: 21, reviews: 21 }, excludeRepos: ['skip/*'] },
     teams: [], size: { columns: 170, rows: 64 }, now: Date.now(), cmdOpen: false, fullScreen: false, setFullScreen() {},
     ui, setUi: (p: Record<string, unknown>) => setUi((u) => ({ ...u, ...p })),
     setCapture() {}, setEscHandler() {}, toast() {}, back() {}, quit() {},
@@ -91,6 +98,7 @@ await wait(800);
   check('every section, in order, with its count', where.every((i, n) => i !== -1 && (n === 0 || i > where[n - 1])), `${where.join(',')}\n${f.slice(0, 2500)}`);
   check('each row under its own section', f.indexOf('REQ-1') < f.indexOf("Needs your team's") && f.indexOf('REQ-2') > f.indexOf("Needs your team's") && f.indexOf('PR-12') > f.indexOf('Needs action') && f.indexOf('PR-13') > f.indexOf('Ready to merge'));
   check('a request already answered is not asking any more', !/REQ-3/.test(f));
+  check('a PR in an excluded repo is left out, and the header counts it', !/app#15/.test(f) && /1 in excluded repos/.test(f), f.slice(0, 400));
   check('the cursor opens on the first PR, not a header', /asked of you/.test(f), f.slice(0, 2500));
   check('a PR you added yourself wants your review too', f.indexOf('REQ-5') !== -1 && f.indexOf('REQ-5') < f.indexOf("Needs your team's"));
   check('what you already reviewed is folded until opened', /▸ You reviewed, waiting on the author 1/.test(f) && !/REQ-6/.test(f));

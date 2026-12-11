@@ -7,6 +7,7 @@ import { log } from './log.js';
 import { store } from './store.js';
 import type { Config, OtherComment, RepoConfig, Review, ReviewFinding, ReviewHandoffRound, Task } from './types.js';
 import { HANDOFF_ROUNDS } from './prhandoff.js';
+import { repoExcluded } from './repofilter.js';
 
 const exec = promisify(execFile);
 
@@ -198,7 +199,8 @@ export async function pollReviewRequests(cfg: Config): Promise<void> {
       ],
       { maxBuffer: 10 * 1024 * 1024 },
     );
-    prs = (JSON.parse(stdout).data?.search?.nodes ?? []) as SearchedPr[];
+    // a repo this context leaves out never becomes a review here
+    prs = ((JSON.parse(stdout).data?.search?.nodes ?? []) as SearchedPr[]).filter((pr) => !repoExcluded(cfg.excludeRepos, pr.repository.nameWithOwner));
   } catch (err) {
     log(`review request poll failed: ${String(err).slice(0, 200)}`);
     return;
