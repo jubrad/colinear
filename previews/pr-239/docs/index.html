@@ -1683,7 +1683,7 @@
 <tr>
 <td><a href="views/reviews/"><code>:reviews</code></a></td>
 <td><code>rev</code> <code>pr</code></td>
-<td>PRs awaiting my review + assisted pre-review</td>
+<td>one PR's review workspace: diff, document, pre-review, post, merge (bare :reviews opens :pulls)</td>
 </tr>
 <tr>
 <td><a href="views/todo/"><code>:todo</code></a></td>
@@ -1847,7 +1847,7 @@ lists each menu with what it holds.</p>
 </tr>
 <tr>
 <td><code>p</code></td>
-<td>:reviews</td>
+<td>:reviews (a PR's workspace)</td>
 <td>posting: <code>p</code> comments, <code>a</code> approve, <code>x</code> request changes, <code>n</code> the note</td>
 </tr>
 <tr>
@@ -1857,8 +1857,8 @@ lists each menu with what it holds.</p>
 </tr>
 <tr>
 <td><code>v</code></td>
-<td>:reviews</td>
-<td>what the list shows: <code>t</code> which list, <code>m</code> mine or all, <code>o</code> your own PRs in or out, <code>h</code> settled and hidden</td>
+<td>the board, :tasks, :agents, :family</td>
+<td>where else a task shows: <code>p</code> its PR in :pulls, <code>r</code> in :reviews, <code>d</code> its diff</td>
 </tr>
 <tr>
 <td><code>s</code></td>
@@ -1906,7 +1906,7 @@ files. It runs under your <code>agentPermissionMode</code> and <code>denyTools</
 and the daemon restarting. Each message resumes
 the same session, so "and the next one" means what you'd expect.</p>
 <h2 id="sorting">Sorting<a class="headerlink" href="#sorting" title="Permanent link">&para;</a></h2>
-<p>Every sortable view (the agents table, the board, <code>:issues</code>, <code>:projects</code>, <code>:reviews</code>, <code>:costs</code>)
+<p>Every sortable view (the agents table, the board, <code>:issues</code>, <code>:projects</code>, <code>:pulls</code>, <code>:costs</code>)
 sorts the same way. <code>,</code> opens the sort bar, which lists the columns in a row:</p>
 <ul>
 <li><strong>Pick a column:</strong> <code>tab</code> or <code>←</code> <code>→</code> walks the columns, and typing jumps to one (<code>tok</code> lands on
@@ -1920,7 +1920,7 @@ sorts the same way. <code>,</code> opens the sort bar, which lists the columns i
 <li><strong>Leave:</strong> <code>esc</code> closes the bar without changing anything.</li>
 </ul>
 <p>The sorted column's header carries ↑ or ↓. The old keys (<code>s</code> in <code>:issues</code>, <code>:projects</code> and
-<code>:costs</code>, <code>S</code> in <code>:reviews</code>) open the same bar.</p>
+<code>:costs</code>) open the same bar.</p>
 
 
 
