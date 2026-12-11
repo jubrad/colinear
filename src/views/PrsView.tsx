@@ -23,6 +23,7 @@ import { stackOrder } from '../core/reviews.js';
 import { Popup } from '../ui/Popup.js';
 import { SessionChat } from '../ui/SessionChat.js';
 import { TextArea } from '../ui/TextArea.js';
+import { SortBar } from '../ui/SortBar.js';
 import { useTaskActions } from './taskActions.js';
 import { authorSession, authorSessions, handoffPlan, sessionTag } from '../core/prhandoff.js';
 import type { PrSession } from '../core/prsessions.js';
@@ -73,6 +74,22 @@ export function PrsView(props: { param?: string }) {
   const [filtering, setFiltering] = useState(false);
   /** `h`: the PRs quiet past hideStaleDays */
   const [showQuiet, setShowQuiet] = useState(false);
+  /** `,`: the sort bar */
+  const [sorting, setSorting] = useState(false);
+  /**
+   * The order within each section, remembered. Unset is each section's own:
+   * requests by how long they have waited (oldest first), what you reviewed
+   * and your own PRs by latest activity. `updated` is GitHub's last activity
+   * on the PR, `repo` the repository then the number.
+   */
+  const sortKey = ctx.ui.pullsSort;
+  const sortDesc = Boolean(ctx.ui.pullsSortDesc);
+  const ordered = <T extends { repository: string; number: number; updatedAt: string }>(list: T[]): T[] => {
+    if (!sortKey) return list;
+    const cmp = (a: T, b: T) => (sortKey === 'updated' ? a.updatedAt.localeCompare(b.updatedAt) : a.repository.localeCompare(b.repository) || a.number - b.number);
+    const out = [...list].sort(cmp);
+    return sortDesc ? out.reverse() : out;
+  };
   const [confirm, setConfirm] = useState<{ action: PrAction; text: string }>();
   const [replying, setReplying] = useState<{ pr: MyPr; thread: PrThread }>();
   const [draft, setDraft] = useState('');
@@ -107,7 +124,7 @@ export function PrsView(props: { param?: string }) {
   const [history, setHistory] = useState<string>();
   /** `M` on a PR no colinear task opened: the conversation with the session behind it, by PR id */
   const [chatting, setChatting] = useState<string>();
-  useEffect(() => ctx.setCapture(filtering || Boolean(replying) || Boolean(menu) || Boolean(history) || Boolean(chatting)), [filtering, replying, menu, history, chatting]);
+  useEffect(() => ctx.setCapture(filtering || sorting || Boolean(replying) || Boolean(menu) || Boolean(history) || Boolean(chatting)), [filtering, sorting, replying, menu, history, chatting]);
   useEffect(() => () => ctx.setCapture(false), []);
 
   const quietMs = ctx.cfg.hideStaleDays.reviews * 86_400_000;
@@ -156,10 +173,10 @@ export function PrsView(props: { param?: string }) {
       (showQuiet || !reviewIsStale(r, ctx.cfg.hideStaleDays.reviews, hour)) && terms.every((x) => `${r.id} ${r.title} ${r.author} ${r.headRefName}`.toLowerCase().includes(x));
     const asked = (r: Review) => Date.parse(r.requestedAt ?? r.createdAt ?? r.updatedAt);
     return {
-      requests: reviews.filter((r) => isOpenRequest(r, showQuiet) && shown(r)).sort((a, b) => asked(a) - asked(b)),
-      reviewed: reviews.filter((r) => isReviewedByYou(r, showQuiet) && shown(r)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+      requests: ordered(reviews.filter((r) => isOpenRequest(r, showQuiet) && shown(r)).sort((a, b) => asked(a) - asked(b))),
+      reviewed: ordered(reviews.filter((r) => isReviewedByYou(r, showQuiet) && shown(r)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))),
     };
-  }, [reviews, query, showQuiet, hour]);
+  }, [reviews, query, showQuiet, hour, sortKey, sortDesc]);
   /** sections folded to their header (enter on it, or `z` from inside), kept across visits */
   const folded = new Set<string>(ctx.ui.pullsFolded ?? PULLS_FOLDED_BY_DEFAULT);
   const fold = (key: PullsSection) => ctx.setUi({ pullsFolded: [...toggled(folded, key)] });
@@ -174,7 +191,8 @@ export function PrsView(props: { param?: string }) {
     const out: PullsLine[] = [];
     const at: PullsSection[] = [];
     const counts = {} as Record<PullsSection, number>;
-    const mine = (s: PullsSection) => matched.filter((pr) => prSection(pr) === s);
+    // sorted before stacking: a stack keeps its PRs together at its bottom PR's place
+    const mine = (s: PullsSection) => ordered(matched.filter((pr) => prSection(pr) === s));
     const members: Record<PullsSection, PullsLine[]> = {
       'review-you': requests.filter((r) => r.requestedVia !== 'team').map((r) => ({ kind: 'req' as const, key: `req:${r.id}`, review: r })),
       'review-team': requests.filter((r) => r.requestedVia === 'team').map((r) => ({ kind: 'req' as const, key: `req:${r.id}`, review: r })),
@@ -199,7 +217,7 @@ export function PrsView(props: { param?: string }) {
       }
     }
     return { rows: out, sectionAt: at, totals: counts };
-  }, [requests, reviewed, drafts, matched, collapsed, ctx.ui.pullsFolded]);
+  }, [requests, reviewed, drafts, matched, collapsed, ctx.ui.pullsFolded, sortKey, sortDesc]);
   const quietCount = state.prs.filter(quiet).length;
 
   // the cursor stays on its PR as the list is read again and re-sorts
@@ -294,6 +312,7 @@ export function PrsView(props: { param?: string }) {
         return;
       }
       if (input === '/') return setFiltering(true);
+      if (input === ',' || input === 'S') return setSorting(true);
       if (input === 'u') {
         load(true);
         ctx.dispatcher.pollReviews();
@@ -482,12 +501,12 @@ export function PrsView(props: { param?: string }) {
       }
       if (!task && input === 's') ctx.toast(`no colinear task opened ${selected.id}`, 'info');
     },
-    { isActive: !filtering && !replying && !menu && !history && !chatting && !actions.busy && !ctx.cmdOpen },
+    { isActive: !filtering && !sorting && !replying && !menu && !history && !chatting && !actions.busy && !ctx.cmdOpen },
   );
 
   const wide = pane.width >= SPLIT_MIN;
   const listWidth = wide ? Math.min(112, Math.floor(pane.width * 0.55)) : pane.width;
-  const bodyHeight = Math.max(6, pane.height - 2 - (filtering ? 1 : 0) - (confirm || busy ? 1 : 0));
+  const bodyHeight = Math.max(6, pane.height - 2 - (filtering || sorting ? 1 : 0) - (confirm || busy ? 1 : 0));
   const listHeight = wide ? bodyHeight : Math.max(4, Math.min(rows.length + 1, Math.floor(bodyHeight / 2)));
   const previewHeight = wide ? bodyHeight : bodyHeight - listHeight;
   const visible = Math.max(1, listHeight - 1);
@@ -517,8 +536,26 @@ export function PrsView(props: { param?: string }) {
           {quietCount ? ` · ${quietCount} quiet ${ctx.cfg.hideStaleDays.reviews}d+ ${showQuiet ? 'shown (h hides)' : 'hidden (h shows)'}` : ''}
         </Text>
         {state.error ? <Text color={theme.err}> · {state.error}</Text> : null}
+        <Text dimColor> · sort: </Text>
+        <Text color={sortKey ? theme.accent : theme.dim}>{sortKey ? `${sortKey} ${sortDesc ? '↓' : '↑'}` : 'each section its own (,)'}</Text>
         {query ? <Text color={theme.accent}> /{query}</Text> : null}
       </Text>
+      {sorting && (
+        <SortBar
+          options={[
+            { key: 'sections', label: 'each section its own' },
+            { key: 'updated', label: 'updated', prefersDesc: true },
+            { key: 'repo', label: 'repo' },
+          ]}
+          current={sortKey ?? 'sections'}
+          desc={sortDesc}
+          onApply={(k, desc) => {
+            ctx.setUi({ pullsSort: k === 'sections' ? undefined : (k as 'updated' | 'repo'), pullsSortDesc: k === 'sections' ? undefined : desc || undefined });
+            setSorting(false);
+          }}
+          onCancel={() => setSorting(false)}
+        />
+      )}
       {filtering && (
         <CommandBar prefix="/" initial={query} onChange={setQuery} onSubmit={() => setFiltering(false)} onCancel={() => { setQuery(''); setFiltering(false); }} />
       )}
@@ -1017,5 +1054,6 @@ export const prsKeys: Array<[string, string]> = [
   ['w p m', "someone else's PR: its workspace, where p posts and m merges · d the review document"],
   ['r', "someone else's PR: r pre-review · c custom · h hand-off history"],
   ['x H', "someone else's PR: cancel a running review · hide it until it moves (h shows hidden)"],
+  [',', 'sort within each section: updated · repo · each section its own (S too). Remembered'],
   ['/ h u', 'filter · quiet PRs · read again'],
 ];
