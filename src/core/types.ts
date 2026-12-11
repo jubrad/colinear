@@ -1098,6 +1098,8 @@ export interface Config {
    * default 21, 0 never hides.
    */
   hideStaleDays: HideStaleDays;
+  /** repositories left out of :pulls, review requests and :todo: `owner/repo`, `owner/*`, or a bare `repo` (repofilter.ts) */
+  excludeRepos: string[];
   /** absolute path to the default repo (mirror of repos[0].path) */
   repo: string;
   defaultBranch: string;

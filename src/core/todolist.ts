@@ -6,6 +6,7 @@ import { STATE_DIR, log } from './log.js';
 import { modelsFor } from './models.js';
 import { providerFor } from './provider.js';
 import { pollReviewRequests } from './reviews.js';
+import { repoExcluded } from './repofilter.js';
 import { store } from './store.js';
 import { TODO_SCHEMA, applyRanking, buildCandidates, parseAnswer, rankPrompt } from './todo.js';
 import type { Config, Issue, Project } from './types.js';
@@ -78,7 +79,7 @@ export class TodoManager {
     const now = Date.now();
     const all = buildCandidates({
       tasks: store.list(),
-      reviews: store.listReviews(),
+      reviews: store.listReviews().filter((r) => !repoExcluded(cfg.excludeRepos, r.repository)),
       issues: gathered.issues,
       projects: gathered.projects,
       viewerName: gathered.viewerName,

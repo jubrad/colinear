@@ -9,6 +9,7 @@ import {
   listContexts,
 } from './context.js';
 import { normalizeHideStale } from './staleness.js';
+import { normalizeExcludeRepos } from './repofilter.js';
 import { log } from './log.js';
 import {
   EXPERIMENTS,
@@ -190,6 +191,7 @@ export function loadConfig(opts?: { requireKey?: boolean }): Config {
     reviewPollSeconds:
       typeof raw.reviewPollSeconds === 'number' && Number.isFinite(raw.reviewPollSeconds) ? Math.max(30, raw.reviewPollSeconds) : 60,
     hideStaleDays: normalizeHideStale((raw as { hideStaleDays?: unknown }).hideStaleDays),
+    excludeRepos: normalizeExcludeRepos((raw as { excludeRepos?: unknown }).excludeRepos),
     repo: repos[0].path,
     defaultBranch: repos[0].defaultBranch,
     worktreeRoot: repos[0].worktreeRoot,
