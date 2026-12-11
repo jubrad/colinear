@@ -55,10 +55,10 @@ store.upsert({
   activity: [], subtasks: [], prs: [], tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, repo: { name: 'app', path: '/r', defaultBranch: 'main', worktreeRoot: '/w' },
 } as unknown as Task);
 const older = new Date(Date.now() - 5 * 86_400_000).toISOString();
-const prs = [pr(10, { isDraft: true }), pr(11, { reviewDecision: 'REVIEW_REQUIRED', ci: 'PENDING', updatedAt: older }), pr(14, { reviewDecision: 'REVIEW_REQUIRED', ci: 'SUCCESS' }), pr(12, { ci: 'FAILURE' }), pr(13, { reviewDecision: 'APPROVED', ci: 'SUCCESS' })];
+const prs = [pr(10, { isDraft: true }), pr(11, { reviewDecision: 'REVIEW_REQUIRED', ci: 'PENDING', updatedAt: older }), pr(14, { reviewDecision: 'REVIEW_REQUIRED', ci: 'SUCCESS' }), pr(20, { ci: 'FAILURE', title: 'STACK-BOTTOM' }), pr(21, { baseRefName: 'b20', reviewDecision: 'APPROVED', ci: 'SUCCESS', title: 'STACK-TOP' }), pr(12, { ci: 'FAILURE' }), pr(13, { reviewDecision: 'APPROVED', ci: 'SUCCESS' })];
 
 const calls: string[] = [];
-const out = Object.assign(new PassThrough(), { columns: 170, rows: 44, isTTY: true });
+const out = Object.assign(new PassThrough(), { columns: 170, rows: 64, isTTY: true });
 let frame = '';
 out.on('data', (b: Buffer) => {
   const t = b.toString();
@@ -70,7 +70,7 @@ function Host() {
   const [ui, setUi] = useState<Record<string, unknown>>({});
   const ctx = {
     cfg: { repos: [], hideStaleDays: { board: 21, tasks: 21, reviews: 21 } },
-    teams: [], size: { columns: 170, rows: 44 }, now: Date.now(), cmdOpen: false, fullScreen: false, setFullScreen() {},
+    teams: [], size: { columns: 170, rows: 64 }, now: Date.now(), cmdOpen: false, fullScreen: false, setFullScreen() {},
     ui, setUi: (p: Record<string, unknown>) => setUi((u) => ({ ...u, ...p })),
     setCapture() {}, setEscHandler() {}, toast() {}, back() {}, quit() {},
     navigate: (...a: unknown[]) => calls.push(`navigate ${JSON.stringify(a)}`),
@@ -86,7 +86,7 @@ const plain = () => frame.replace(/\x1b\[[\d;]*m/g, '');
 await wait(800);
 {
   const f = plain();
-  const order = ['Needs your review 2', "Needs your team's review 1", 'Local drafts, reviewed before they push 1', 'Your drafts 1', 'Waiting for review or checks 2', 'Needs action 1', 'Ready to merge 1', 'You reviewed, waiting on the author 1'];
+  const order = ['Needs your review 2', "Needs your team's review 1", 'Local drafts, reviewed before they push 1', 'Your drafts 1', 'Waiting for review or checks 2', 'Needs action 2', 'Ready to merge 2', 'You reviewed, waiting on the author 1'];
   const where = order.map((t) => f.indexOf(t));
   check('every section, in order, with its count', where.every((i, n) => i !== -1 && (n === 0 || i > where[n - 1])), `${where.join(',')}\n${f.slice(0, 2500)}`);
   check('each row under its own section', f.indexOf('REQ-1') < f.indexOf("Needs your team's") && f.indexOf('REQ-2') > f.indexOf("Needs your team's") && f.indexOf('PR-12') > f.indexOf('Needs action') && f.indexOf('PR-13') > f.indexOf('Ready to merge'));
@@ -116,6 +116,19 @@ await wait();
 stdin.write('\r');
 await wait();
 check('sorted by updated, newest first, within each section', plain().indexOf('PR-14') < plain().indexOf('PR-11') && /sort: updated ↓/.test(plain()), plain().slice(0, 1500));
+{
+  const f = plain();
+  check('by state, a stack is split across the sections its PRs are in', f.indexOf('app#20') < f.indexOf('Ready to merge') && f.indexOf('app#21') > f.indexOf('Ready to merge'), f.slice(0, 2500));
+}
+stdin.write('v');
+await wait();
+{
+  const f = plain();
+  const bottom = f.indexOf('app#20');
+  const top = f.indexOf('app#21');
+  check('v: your PRs in one section, the stack whole, top right under its bottom', /Your pull requests/.test(f) && !/Ready to merge/.test(f) && bottom !== -1 && top > bottom && f.slice(bottom, top).split('\n').length <= 2 && /stacks \(v\)/.test(f), f.slice(0, 2500));
+  check('the sort still applies', /sort: updated ↓/.test(f));
+}
 app.unmount();
 
 if (failures.length) {

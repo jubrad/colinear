@@ -6,7 +6,7 @@ import { reviewId } from '../core/reviews.js';
 import { reviewIsStale } from '../core/staleness.js';
 import { store } from '../core/store.js';
 import type { Review, Task } from '../core/types.js';
-import { feedbackTally, isLocalDraft, isOpenRequest, isReviewedByYou, mergeWhenReadyStep, PULLS_FOLDED_BY_DEFAULT, needsAction, prSection, PULLS_SECTIONS, taskForPr, type PullsSection, type MyPr, type MyPrsState, type PrThread, type ThreadState } from '../core/myprs.js';
+import { feedbackTally, isLocalDraft, isOpenRequest, isReviewedByYou, mergeWhenReadyStep, PULLS_FOLDED_BY_DEFAULT, needsAction, prSection, PULLS_SECTIONS, PULLS_STACK_SECTIONS, taskForPr, type PullsSection, type MyPr, type MyPrsState, type PrThread, type ThreadState } from '../core/myprs.js';
 import type { PrAction } from '../core/protocol.js';
 import { age } from '../core/fleet.js';
 import { REVIEW_COLORS, theme } from '../theme.js';
@@ -82,6 +82,8 @@ export function PrsView(props: { param?: string }) {
    * and your own PRs by latest activity. `updated` is GitHub's last activity
    * on the PR, `repo` the repository then the number.
    */
+  /** `v`: your own PRs in one section with each stack whole, or split by state (the default) */
+  const stacked = ctx.ui.pullsLayout === 'stacks';
   const sortKey = ctx.ui.pullsSort;
   const sortDesc = Boolean(ctx.ui.pullsSortDesc);
   const ordered = <T extends { repository: string; number: number; updatedAt: string }>(list: T[]): T[] => {
@@ -202,8 +204,9 @@ export function PrsView(props: { param?: string }) {
       action: stackLines(stackOrder(mine('action')), collapsed),
       ready: stackLines(stackOrder(mine('ready')), collapsed),
       reviewed: reviewed.map((r) => ({ kind: 'req' as const, key: `req:${r.id}`, review: r })),
+      yours: stacked ? stackLines(stackOrder(ordered(matched)), collapsed) : [],
     };
-    for (const { key, title } of PULLS_SECTIONS) {
+    for (const { key, title } of stacked ? PULLS_STACK_SECTIONS : PULLS_SECTIONS) {
       const lines = members[key];
       const count = lines.filter((l) => l.kind !== 'stack').length;
       counts[key] = count;
@@ -217,7 +220,7 @@ export function PrsView(props: { param?: string }) {
       }
     }
     return { rows: out, sectionAt: at, totals: counts };
-  }, [requests, reviewed, drafts, matched, collapsed, ctx.ui.pullsFolded, sortKey, sortDesc]);
+  }, [requests, reviewed, drafts, matched, collapsed, ctx.ui.pullsFolded, sortKey, sortDesc, stacked]);
   const quietCount = state.prs.filter(quiet).length;
 
   // the cursor stays on its PR as the list is read again and re-sorts
@@ -313,6 +316,10 @@ export function PrsView(props: { param?: string }) {
       }
       if (input === '/') return setFiltering(true);
       if (input === ',' || input === 'S') return setSorting(true);
+      if (input === 'v') {
+        ctx.setUi({ pullsLayout: stacked ? undefined : 'stacks' });
+        return ctx.toast(stacked ? 'your PRs by state: drafts, waiting, needs action, ready' : 'your PRs in one list, each stack whole');
+      }
       if (input === 'u') {
         load(true);
         ctx.dispatcher.pollReviews();
@@ -536,7 +543,7 @@ export function PrsView(props: { param?: string }) {
           {quietCount ? ` · ${quietCount} quiet ${ctx.cfg.hideStaleDays.reviews}d+ ${showQuiet ? 'shown (h hides)' : 'hidden (h shows)'}` : ''}
         </Text>
         {state.error ? <Text color={theme.err}> · {state.error}</Text> : null}
-        <Text dimColor> · sort: </Text>
+        <Text dimColor> · {stacked ? 'stacks' : 'by state'} (v) · sort: </Text>
         <Text color={sortKey ? theme.accent : theme.dim}>{sortKey ? `${sortKey} ${sortDesc ? '↓' : '↑'}` : 'each section its own (,)'}</Text>
         {query ? <Text color={theme.accent}> /{query}</Text> : null}
       </Text>
@@ -934,13 +941,14 @@ const SECTION_HELP: Record<PullsSection, string> = {
   waiting: 'Ready for review and waiting on reviewers or on CI: nothing for you to do yet.',
   action: 'Your move: red CI, changes requested, a conflict with the base, or a review thread nobody has answered.',
   ready: 'Approved and green, or already in the merge queue. m m merges, m w merges when ready.',
+  yours: 'Every PR you have open, each stack drawn whole, bottom first. v splits them by state again (drafts, waiting, needs action, ready); the row and its preview still say which.',
   reviewed: "Others' PRs you have posted a review on, newest activity first. A re-request or a push brings one back up; enter reads what changed since your review.",
 };
 
 function SectionPreview(props: { section: PullsSection; count: number; width: number; height: number }) {
   return (
     <Box flexDirection="column" width={props.width} height={props.height} marginLeft={1} borderStyle="single" borderColor={theme.border} paddingX={1} overflow="hidden">
-      <Text bold>{PULLS_SECTIONS.find((s) => s.key === props.section)?.title} · {props.count}</Text>
+      <Text bold>{[...PULLS_SECTIONS, ...PULLS_STACK_SECTIONS].find((s) => s.key === props.section)?.title} · {props.count}</Text>
       <Text> </Text>
       <Text wrap="wrap">{SECTION_HELP[props.section]}</Text>
       <Text> </Text>
@@ -1055,5 +1063,6 @@ export const prsKeys: Array<[string, string]> = [
   ['r', "someone else's PR: r pre-review · c custom · h hand-off history"],
   ['x H', "someone else's PR: cancel a running review · hide it until it moves (h shows hidden)"],
   [',', 'sort within each section: updated · repo · each section its own (S too). Remembered'],
+  ['v', 'layout: your PRs split by state, or in one section with every stack whole. Remembered'],
   ['/ h u', 'filter · quiet PRs · read again'],
 ];

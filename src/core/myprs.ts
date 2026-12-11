@@ -489,7 +489,7 @@ export function isLocalDraft(t: Pick<Task, 'prs' | 'worktree' | 'status' | 'hold
  * first — a review by name, then through a team — then your tasks' work not
  * pushed yet, and then your own PRs by whose move it is.
  */
-export type PullsSection = 'review-you' | 'review-team' | 'local' | 'drafts' | 'waiting' | 'action' | 'ready' | 'reviewed';
+export type PullsSection = 'review-you' | 'review-team' | 'local' | 'drafts' | 'waiting' | 'action' | 'ready' | 'reviewed' | 'yours';
 export const PULLS_SECTIONS: Array<{ key: PullsSection; title: string }> = [
   { key: 'review-you', title: 'Needs your review' },
   { key: 'review-team', title: "Needs your team's review" },
@@ -499,6 +499,16 @@ export const PULLS_SECTIONS: Array<{ key: PullsSection; title: string }> = [
   { key: 'action', title: 'Needs action' },
   { key: 'ready', title: 'Ready to merge' },
   { key: 'reviewed', title: 'You reviewed, waiting on the author' },
+];
+
+/**
+ * :pulls' other layout (`v`): your own PRs in one section, so a stack is drawn
+ * whole instead of split across the sections its PRs' states put them in.
+ */
+export const PULLS_STACK_SECTIONS: Array<{ key: PullsSection; title: string }> = [
+  ...PULLS_SECTIONS.filter((s) => ['review-you', 'review-team', 'local'].includes(s.key)),
+  { key: 'yours', title: 'Your pull requests' },
+  ...PULLS_SECTIONS.filter((s) => s.key === 'reviewed'),
 ];
 
 /** folded until you open them: what you have already done is there to find, not to read every visit */
