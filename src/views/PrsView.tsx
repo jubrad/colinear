@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useReviews, useTasks } from '../core/hooks.js';
 import { reviewId } from '../core/reviews.js';
 import type { Review, Task } from '../core/types.js';
-import { feedbackTally, isLocalDraft, mergeWhenReadyStep, taskForPr, type MyPr, type MyPrsState, type PrThread, type ThreadState } from '../core/myprs.js';
+import { feedbackTally, isLocalDraft, isOpenRequest, mergeWhenReadyStep, needsAction, prSection, PULLS_SECTIONS, taskForPr, type PullsSection, type MyPr, type MyPrsState, type PrThread, type ThreadState } from '../core/myprs.js';
 import type { PrAction } from '../core/protocol.js';
 import { age } from '../core/fleet.js';
 import { REVIEW_COLORS, theme } from '../theme.js';
@@ -142,21 +142,77 @@ export function PrsView(props: { param?: string }) {
       return terms.every((x) => hay.includes(x));
     });
   }, [tasks, query]);
-  const rows = useMemo<PullsLine[]>(
-    () => [...drafts.map((t) => ({ kind: 'draft' as const, key: `draft:${t.issue.id}`, task: t })), ...stackLines(stackOrder(matched), collapsed)],
-    [drafts, matched, collapsed],
-  );
+  /** review requests still asking for you — by name, or through a team */
+  const requests = useMemo(() => {
+    const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+    return reviews
+      .filter((r) => isOpenRequest(r) && terms.every((x) => `${r.id} ${r.title} ${r.author} ${r.headRefName}`.toLowerCase().includes(x)))
+      .sort((a, b) => Date.parse(a.requestedAt ?? a.createdAt ?? a.updatedAt) - Date.parse(b.requestedAt ?? b.createdAt ?? b.updatedAt));
+  }, [reviews, query]);
+  /** sections folded to their header (enter on it, or `z` from inside), kept across visits */
+  const folded = new Set<string>(ctx.ui.pullsFolded ?? []);
+  const fold = (key: PullsSection) => ctx.setUi({ pullsFolded: [...toggled(folded, key)] });
+  /**
+   * The lines the list draws, under foldable section headers: review requests
+   * (yours, then your team's, oldest request first), your tasks' local drafts,
+   * then your PRs by state. Within a section, a PR built on another of yours
+   * stacks under it, as in :reviews; a stack whose PRs are in different states
+   * is drawn in each section it touches.
+   */
+  const { rows, sectionAt, totals } = useMemo(() => {
+    const out: PullsLine[] = [];
+    const at: PullsSection[] = [];
+    const counts = {} as Record<PullsSection, number>;
+    const mine = (s: PullsSection) => matched.filter((pr) => prSection(pr) === s);
+    const members: Record<PullsSection, PullsLine[]> = {
+      'review-you': requests.filter((r) => r.requestedVia !== 'team').map((r) => ({ kind: 'req' as const, key: `req:${r.id}`, review: r })),
+      'review-team': requests.filter((r) => r.requestedVia === 'team').map((r) => ({ kind: 'req' as const, key: `req:${r.id}`, review: r })),
+      local: drafts.map((t) => ({ kind: 'draft' as const, key: `draft:${t.issue.id}`, task: t })),
+      drafts: stackLines(stackOrder(mine('drafts')), collapsed),
+      waiting: stackLines(stackOrder(mine('waiting')), collapsed),
+      action: stackLines(stackOrder(mine('action')), collapsed),
+      ready: stackLines(stackOrder(mine('ready')), collapsed),
+    };
+    for (const { key, title } of PULLS_SECTIONS) {
+      const lines = members[key];
+      const count = lines.filter((l) => l.kind !== 'stack').length;
+      counts[key] = count;
+      const shut = folded.has(key);
+      out.push({ kind: 'section', key: `section:${key}`, section: key, title, count, collapsed: shut });
+      at.push(key);
+      if (shut) continue;
+      for (const l of lines) {
+        out.push(l);
+        at.push(key);
+      }
+    }
+    return { rows: out, sectionAt: at, totals: counts };
+  }, [requests, drafts, matched, collapsed, ctx.ui.pullsFolded]);
   const quietCount = state.prs.filter(quiet).length;
 
   // the cursor stays on its PR as the list is read again and re-sorts
   const at = useHeldIndex(rows, cursor, setCursor, (l) => (l.kind === 'pr' ? l.item.id : l.key));
+  // the list opens on its first PR, not on the header above it — once; after
+  // that the cursor is yours, and a header is somewhere you can go
+  const placed = useRef(false);
+  useEffect(() => {
+    if (placed.current || props.param) return;
+    const first = rows.findIndex((l) => l.kind !== 'section');
+    if (first === -1) return;
+    placed.current = true;
+    setCursor(first);
+  }, [rows]);
   // :pulls owner/repo#123 lands on that PR (the global finder opens it so), once
   const applied = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!props.param || applied.current === props.param) return;
     const want = props.param.toLowerCase();
     // `draft:APP-12` — a task's local draft, from its `v p`
-    const idx = rows.findIndex((l) => (l.kind === 'pr' ? l.item.id.toLowerCase() === want : l.kind === 'draft' && `draft:${l.task.issue.identifier}`.toLowerCase() === want));
+    const idx = rows.findIndex((l) =>
+      l.kind === 'pr' ? l.item.id.toLowerCase() === want
+        : l.kind === 'req' ? l.review.id.toLowerCase() === want
+          : l.kind === 'draft' && `draft:${l.task.issue.identifier}`.toLowerCase() === want,
+    );
     if (idx === -1) return;
     applied.current = props.param;
     setCursor(idx);
@@ -166,6 +222,8 @@ export function PrsView(props: { param?: string }) {
   const selected = atLine?.kind === 'pr' ? atLine.item : undefined;
   /** a local draft: a task's branch under review before it pushes */
   const localDraft = atLine?.kind === 'draft' ? atLine.task : undefined;
+  /** a review asked of you or your team */
+  const request = atLine?.kind === 'req' ? atLine.review : undefined;
   const task = selected ? taskForPr(selected, tasks) : localDraft;
   const threads = selected?.threads ?? [];
   const agents = authorSessions(selected?.sessions);
@@ -206,12 +264,20 @@ export function PrsView(props: { param?: string }) {
         if ((input === 'l' || key.rightArrow) && threads.length) return setFocus('threads');
       }
       // a stack folds to its header and back: enter on the header, z anywhere in it
-      if (focus === 'list' && (input === 'z' || (key.return && atLine?.kind === 'stack'))) {
+      if (focus === 'list' && (input === 'z' || (key.return && (atLine?.kind === 'stack' || atLine?.kind === 'section')))) {
+        if (atLine?.kind === 'section') return fold(atLine.section);
         const stack = atLine?.kind === 'stack' ? atLine : atLine?.kind === 'pr' ? atLine.stack : undefined;
         if (stack) {
           // folding from inside it leaves the cursor on the header
           if (!stack.collapsed && atLine?.kind === 'pr') setCursor(rows.indexOf(stack));
           setCollapsed((c) => toggled(c, stack.key));
+          return;
+        }
+        // z on any other row folds its section, and the cursor goes to the header
+        const section = sectionAt[at];
+        if (section) {
+          setCursor(rows.findIndex((l) => l.kind === 'section' && l.section === section));
+          fold(section);
         }
         return;
       }
@@ -221,6 +287,35 @@ export function PrsView(props: { param?: string }) {
         return ctx.toast('reading your PRs again', 'info');
       }
       if (input === 'h') return setShowQuiet((v) => !v);
+      // a review request: reading and reviewing it is :reviews' job, so the keys go there
+      if (request && focus === 'list') {
+        if (key.return) return ctx.navigate('reviews', `diff:${request.id}`);
+        if (input === 'o') {
+          execFile('open', [request.url], () => {});
+          return;
+        }
+        if (input === 'r') {
+          setMenu({
+            key: 'r',
+            title: `review ${request.id}`,
+            items: [
+              {
+                key: 'r',
+                label: "pre-review it: colinear's agent reads it and drafts the comments, for you to edit and post",
+                disabled: localState(request, ctx.now)?.live ? `${request.id} is already being reviewed` : undefined,
+                run: () => {
+                  ctx.dispatcher.startReview(request.id);
+                  ctx.toast(`pre-reviewing ${request.id} — :reviews has it`, 'info');
+                },
+              },
+              { key: 'o', label: 'open it in :reviews — its review, the comments, posting', run: () => ctx.navigate('reviews', request.id) },
+            ],
+          });
+          return;
+        }
+        if (['m', 'M', 'a', 'c', 's'].includes(input)) return ctx.toast(`${request.id} is ${request.author}'s — enter reads it, r reviews it`, 'info');
+        return;
+      }
       if (localDraft && focus === 'list') {
         const ident = localDraft.issue.identifier;
         // its code: the task's diff against its base, with the local review's findings beside it
@@ -377,11 +472,11 @@ export function PrsView(props: { param?: string }) {
     <Box flexDirection="column" flexGrow={1}>
       <Text wrap="truncate">
         <Text bold color={theme.header}>
-          prs{' '}
+          pulls{' '}
         </Text>
         <Text dimColor>
-          {matched.length} open
-          {drafts.length ? ` · ${drafts.length} local draft${drafts.length === 1 ? '' : 's'} (reviewed before they push)` : ''}
+          {requests.length} to review · {matched.length} of yours open
+          {drafts.length ? ` · ${drafts.length} local draft${drafts.length === 1 ? '' : 's'}` : ''}
         </Text>
         {/* how old the list is, and while a read runs, that what is shown is
             the older one and how far the new one has got */}
@@ -418,6 +513,34 @@ export function PrsView(props: { param?: string }) {
           {rows.slice(top, top + visible).map((line, i) => {
             const on = top + i === at;
             const lit = on && focus === 'list';
+            if (line.kind === 'section') {
+              const color = line.section === 'action' ? theme.warn : line.section === 'ready' ? theme.ok : line.section.startsWith('review') ? theme.key : theme.header;
+              return (
+                <Text key={line.key} wrap="truncate" inverse={lit} bold>
+                  <Text color={lit ? undefined : theme.key}>{line.collapsed ? '▸ ' : '▾ '}</Text>
+                  <Text color={lit ? undefined : line.count ? color : theme.dim}>{line.title}</Text>
+                  <Text dimColor={!lit}> {line.count}</Text>
+                  <Text dimColor={!lit}>{line.collapsed && line.count ? '  (enter opens)' : ''}</Text>
+                </Text>
+              );
+            }
+            if (line.kind === 'req') {
+              const r = line.review;
+              const local = localState(r, ctx.now);
+              const asked = r.requestedAt ?? r.createdAt ?? r.updatedAt;
+              const others = r.othersReviewed?.length ?? 0;
+              return (
+                <Text key={line.key} wrap="truncate" inverse={lit} bold={on && !lit}>
+                  <Text color={lit ? undefined : r.isDraft ? theme.dim : undefined}>{cell(`${r.repository.split('/')[1]}#${r.number}`, 20)}</Text>
+                  <Text color={lit ? undefined : theme.dim}>{cell(r.author, 9)}</Text>
+                  <Text color={lit ? undefined : theme.dim}>{cell('', 6)}</Text>
+                  <Text color={lit ? undefined : theme.dim}>{cell(`asked ${age(Date.parse(asked), ctx.now)}`, 10)}</Text>
+                  <Text color={lit ? undefined : theme.dim}>{cell(others ? `${others} other${others === 1 ? '' : 's'} reviewed` : '—', 22)}</Text>
+                  <Text color={lit ? undefined : local?.color}>{cell(local?.text ?? '', LOCAL_W)}</Text>
+                  <Text>{cell(r.title, titleWidth)}</Text>
+                </Text>
+              );
+            }
             if (line.kind === 'stack') return <PrStackHeader key={line.key} line={line} lit={lit} bold={on && !lit} />;
             if (line.kind === 'draft') {
               const d = line.task;
@@ -456,8 +579,10 @@ export function PrsView(props: { param?: string }) {
               </Text>
             );
           })}
-          {!rows.length && <Text dimColor>{state.loading ? 'reading your PRs — the first read takes a while, later ones open on it at once…' : 'No open PRs.'}</Text>}
+          {!state.at && state.loading && <Text dimColor>reading your PRs — the first read takes a while, later ones open on it at once…</Text>}
         </Box>
+        {request && <RequestPreview review={request} width={wide ? pane.width - listWidth - 1 : pane.width} height={previewHeight} now={ctx.now} />}
+        {atLine?.kind === 'section' && <SectionPreview section={atLine.section} count={atLine.count} width={wide ? pane.width - listWidth - 1 : pane.width} height={previewHeight} />}
         {localDraft && <DraftPreview task={localDraft} width={wide ? pane.width - listWidth - 1 : pane.width} height={previewHeight} now={ctx.now} />}
         {selected && (
           <PrPreview
@@ -617,6 +742,7 @@ function PrPreview(props: {
       <Text dimColor wrap="truncate">
         {pr.headRefName} → {pr.baseRefName} · {pr.isDraft ? 'draft' : 'ready'} · {decisionText(pr)}
         {pr.mergeable === 'CONFLICTING' ? ' · conflicts' : ''}
+        {!pr.isDraft && needsAction(pr) ? <Text color={theme.warn}> · needs action: {needsAction(pr)}</Text> : null}
         {pr.queued ? ' · in the merge queue' : pr.autoMerge ? ' · merges when ready (w turns it off)' : ''}
         {task ? <Text color={theme.accent}> · task {task} (M message · s session menu · a address · r review menu)</Text> : <Text> · no colinear task</Text>}
       </Text>
@@ -708,7 +834,12 @@ function PrStackHeader(props: { line: StackLine<MyPr>; lit: boolean; bold: boole
 const LOCAL_W = 14;
 
 /** a :pulls line: a PR, a stack's header, or a task's local draft */
-type PullsLine = StackedLine<MyPr> | { kind: 'draft'; key: string; task: Task };
+type PullsLine =
+  | StackedLine<MyPr>
+  | { kind: 'draft'; key: string; task: Task }
+  /** a review someone asked of you (or your team) */
+  | { kind: 'req'; key: string; review: Review }
+  | { kind: 'section'; key: string; section: PullsSection; title: string; count: number; collapsed: boolean };
 
 /** where its PR will go: the repo's PR base, else its default branch */
 const draftBase = (t: Task) => t.repo?.prBase ?? t.repo?.defaultBranch ?? 'base';
@@ -727,6 +858,65 @@ function draftState(t: Task): { text: string; color?: string } {
   if (['working', 'checks'].includes(t.status) && !t.holdPush && n) return { text: 'publishing', color: theme.ok };
   if (['working', 'checks', 'triage'].includes(t.status)) return { text: 'writing', color: theme.dim };
   return { text: t.status, color: t.status === 'error' ? theme.err : theme.dim };
+}
+
+/** What a section holds and why: the header is selectable, so it explains itself. */
+const SECTION_HELP: Record<PullsSection, string> = {
+  'review-you': 'Pull requests asking for your review by name, oldest request first. enter reads one in :reviews; r r has colinear pre-review it.',
+  'review-team': 'Pull requests asking a team you are on. Someone on the team may already have it — the row says when others have reviewed.',
+  local: "Your tasks' work, committed but not pushed: colinear reviews it before the push, then it opens its draft PR. r h reads the rounds.",
+  drafts: 'Your draft PRs: not asking anyone for anything yet. m r marks one ready for review.',
+  waiting: 'Ready for review and waiting on reviewers or on CI: nothing for you to do yet.',
+  action: 'Your move: red CI, changes requested, a conflict with the base, or a review thread nobody has answered.',
+  ready: 'Approved and green, or already in the merge queue. m m merges, m w merges when ready.',
+};
+
+function SectionPreview(props: { section: PullsSection; count: number; width: number; height: number }) {
+  return (
+    <Box flexDirection="column" width={props.width} height={props.height} marginLeft={1} borderStyle="single" borderColor={theme.border} paddingX={1} overflow="hidden">
+      <Text bold>{PULLS_SECTIONS.find((s) => s.key === props.section)?.title} · {props.count}</Text>
+      <Text> </Text>
+      <Text wrap="wrap">{SECTION_HELP[props.section]}</Text>
+      <Text> </Text>
+      <Text dimColor>enter or z folds it · z on any row folds the section it is in</Text>
+    </Box>
+  );
+}
+
+/** A review asked of you: who wants it, since when, and where colinear's own review of it stands. */
+function RequestPreview(props: { review: Review; width: number; height: number; now: number }) {
+  const r = props.review;
+  const w = Math.max(20, props.width - 4);
+  const local = localState(r, props.now);
+  const asked = r.requestedAt ?? r.createdAt ?? r.updatedAt;
+  const summary = r.summary ? wrapText(r.summary.trim(), w).slice(0, Math.max(0, props.height - 9)) : [];
+  return (
+    <Box flexDirection="column" width={props.width} height={props.height} marginLeft={1} borderStyle="single" borderColor={theme.border} paddingX={1} overflow="hidden">
+      <Text bold wrap="truncate">
+        {r.id} {r.title}
+      </Text>
+      <Text dimColor wrap="truncate">
+        {r.author} · {r.headRefName} → {r.baseRefName} · {r.isDraft ? 'draft' : 'ready'} · +{r.additions} −{r.deletions} in {r.changedFiles} files
+      </Text>
+      <Text wrap="truncate">
+        asked of {r.requestedVia === 'team' ? 'a team you are on' : 'you'} {ago(Date.parse(asked), props.now)}
+        {r.othersReviewed?.length ? <Text dimColor> · already reviewed by {r.othersReviewed.map((o) => `${o.login} (${o.state.toLowerCase().replace('_', ' ')})`).join(', ')}</Text> : null}
+      </Text>
+      <Text color={local?.color} wrap="truncate">
+        {local ? `colinear's review: ${local.text}` : 'colinear has not reviewed it'}
+        {r.findings?.length ? ` · ${r.findings.length} finding${r.findings.length === 1 ? '' : 's'}` : ''}
+      </Text>
+      <Text dimColor wrap="truncate">
+        enter reads it in :reviews · r r pre-reviews it · r o opens its review · o on GitHub
+      </Text>
+      <Text> </Text>
+      {summary.map((l, i) => (
+        <Text key={i} wrap="truncate">
+          {l}
+        </Text>
+      ))}
+    </Box>
+  );
 }
 
 /** The selected local draft: its branch, where it is in the cycle, and each round's answer. */
@@ -794,6 +984,7 @@ export const prsKeys: Array<[string, string]> = [
   ['m', 'ship menu: r ready for review · m merge now · w merge when ready (each asks first)'],
   ['enter', "read its code in :reviews' annotated diff (checked out to read; no agent runs)"],
   ['o t', 'open on GitHub · the task'],
-  ['z', 'fold or open the PR stack under the cursor (enter on its header too)'],
+  ['z', 'fold the PR stack under the cursor, else its section (enter on a header folds or opens it)'],
+  ['enter / r', 'on a review request: read it in :reviews · r r pre-review it, r o open its review'],
   ['/ h u', 'filter · quiet PRs · read again'],
 ];

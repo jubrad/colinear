@@ -101,6 +101,8 @@ export interface UiState {
   reviewsScope?: 'all' | 'mine';
   /** :reviews leaves out the PRs you opened (`v o`) — they have :pulls */
   reviewsHideOwn?: boolean;
+  /** :pulls sections folded to their header */
+  pullsFolded?: string[];
   /** :reviews: requests (unset), the PRs your colinear tasks opened, or both — `t` cycles */
   reviewsView?: 'tasks' | 'all';
   /** the first version of `reviewsView`, read so a saved choice survives the upgrade */

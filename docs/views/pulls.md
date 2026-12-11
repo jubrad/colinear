@@ -1,7 +1,28 @@
-# `:pulls` — your open PRs, and the feedback on them
+# `:pulls` — the PR inbox
 
-Aliases: `prs` (its old name), `mine`, `my`. An argument opens it on that PR (`:pulls owner/repo#123`). Every PR you have open, in any repo your `gh` auth can
-see, newest activity first. Each row shows:
+Aliases: `prs` (its old name), `mine`, `my`. An argument opens it on that PR (`:pulls owner/repo#123`).
+
+Everything with a pull request in it that is waiting on someone, in foldable sections, each with a count:
+
+| section | holds |
+|---|---|
+| **Needs your review** | review requests naming you, oldest request first |
+| **Needs your team's review** | review requests that reached you through a team; the row says when others have reviewed it |
+| **Local drafts, reviewed before they push** | your tasks' work, committed but not pushed yet ([below](#local-drafts)) |
+| **Your drafts** | your draft PRs, whatever else is true of them |
+| **Waiting for review or checks** | ready for review, waiting on reviewers or on CI |
+| **Needs action** | your move: red CI, changes requested, a conflict with the base, or a review thread nobody has answered (the preview says which) |
+| **Ready to merge** | approved and green, or already in the merge queue |
+
+`enter` on a section's header folds it or opens it, and `z` on any row folds the section it's in (or the PR stack, inside
+one). What's folded is remembered. The list opens on its first PR. Within a section, a PR built on another of yours stacks
+under it; a stack whose PRs are in different states shows in each section it touches.
+
+**A review request** is the same PR [`:reviews`](reviews.md) holds, and reading and reviewing it is done there: `enter`
+opens its annotated diff in :reviews, `r r` has colinear pre-review it, `r o` opens its review, `o` opens it on GitHub. Its
+row shows who asked, how long ago, how many others have already reviewed, and colinear's own review of it (`LOCAL`).
+
+**Your own PRs** are every PR you have open, in any repo your `gh` auth can see. Each row shows:
 
 - the PR;
 - who wrote it (`BY`): the colinear task that opened it, or else `claude` / `codex` when an agent
@@ -15,8 +36,10 @@ see, newest activity first. Each row shows:
   when there was nothing to act on, `✖ failed`, or `↑` once posted. The header counts the reviews
   still running, and the preview shows the latest step and who the findings are for.
 
-**Local drafts.** A colinear task under its [review before the push](reviews.md#your-tasks-reviewed-before-they-push)
-has no PR yet, but it is listed here anyway, first, as a local draft: `local → main` in the PR column (the base its PR
+### Local drafts
+
+A colinear task under its [review before the push](reviews.md#your-tasks-reviewed-before-they-push)
+has no PR yet, but it is listed in its own section as a local draft: `local → main` in the PR column (the base its PR
 will open on), `unpushed` for its review, and in `LOCAL` where the cycle stands (`writing`, `reviewing r2`, `fixing
 r1`, `publishing`). The header counts them. Its preview shows each round colinear's local review handed back and the
 agent's answer. On a draft:

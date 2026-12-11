@@ -187,4 +187,9 @@ echo '── task hand-offs'
 npm run check:handoffs
 
 echo
+echo '── :pulls sections'
+# the inbox: requests by you and your team, local drafts, your PRs by state; folding; the cursor on the first PR
+npm run check:pullsections
+
+echo
 echo 'ok'
