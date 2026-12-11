@@ -46,7 +46,7 @@ export const SOCKET_PATH = process.env.COLINEAR_SOCKET || join(STATE_DIR, 'coli.
  * TUI on an old daemon would report nothing at all and an old TUI on a new one
  * would report a requeue twice. A mismatched client refuses to attach.
  */
-export const PROTOCOL_VERSION = 31;
+export const PROTOCOL_VERSION = 32;
 
 /** Backend calls the UI makes. Anything the daemon owns lives here. */
 export type Command =
@@ -135,6 +135,10 @@ export type Command =
   | { name: 'gcScan'; olderThanDays: number }
   /** say something to a task's agent without attaching */
   | { name: 'message'; id: string; text: string; wake?: boolean }
+  /** change (text) or drop (text null) one message queued for a task's next session; was guards against the list moving */
+  | { name: 'editQueued'; id: string; index: number; was: string; text: string | null }
+  /** deliver a task's queued messages now: into its live session, or by starting one */
+  | { name: 'sendQueued'; id: string }
   /** EXPERIMENTAL: operator message onto a coordination channel */
   | { name: 'channelPost'; channel: string; text: string }
   /** the daemon's own disk, for a client that isn't on the same machine */

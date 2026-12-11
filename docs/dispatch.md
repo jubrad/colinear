@@ -97,6 +97,21 @@ is a newline; `ctrl+d` sends (and wakes a parked agent), `ctrl+q` queues it with
 | tracking parent (with `coordination` on) | queued, and a **coordinator** session starts to act on it |
 | blocked, tracking (experiment off), already queued | queued for the session it was already going to have |
 
+### Queued messages
+
+A task with messages waiting for its next session says so on its card ("2 messages waiting for its next session") and in the detail pane. `M` on it opens **that list first** instead of a fresh box, so a queued instruction can be fixed before it is read:
+
+| key | does |
+|---|---|
+| `↑` `↓` | pick a message; the one under the cursor shows in full |
+| `e` / `enter` | edit it — `ctrl+d` saves, and saving it empty deletes it |
+| `d` | delete it |
+| `s` | **send them all now**: into the live session if there is one, else by starting a session — ahead of the queue and past the `concurrency` limit, since "now" overrides both. A blocked task or one waiting on its question is not jumped: `f` and `a` are the keys for that, and the messages go with them |
+| `n` | write a new message (the usual box) |
+| `esc` | close |
+
+An edit lands only on the message you were looking at: if a session took it in the meantime, colinear says the list moved and changes nothing. Edits and deletes go in the activity log like the messages themselves.
+
 Messages land in the activity log either way, so the transcript shows what you told it and when. Waking doesn't touch the tracker — it queues the task the same way `r` does, so no state moves and nothing is posted.
 
 If a session dies between accepting a message and acting on it (an abort, a crash), the message goes back on the task rather than vanishing. That can occasionally repeat one the agent had already read: a duplicate paragraph is a cheaper mistake than a silently dropped instruction.

@@ -358,6 +358,12 @@ export async function runDaemon(): Promise<void> {
       case 'message':
         dispatcher.message(cmd.id, cmd.text, { wake: cmd.wake });
         break;
+      case 'editQueued':
+        dispatcher.editQueued(cmd.id, cmd.index, cmd.was, cmd.text);
+        break;
+      case 'sendQueued':
+        dispatcher.sendQueued(cmd.id);
+        break;
       case 'explainLines': {
         // reviews are keyed "owner/repo#n" and tasks by tracker id, so which
         // one this is needs no extra flag — the same trick `answer` uses

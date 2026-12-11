@@ -107,6 +107,7 @@ export function DetailPane(props: { task: Task; /** rows it may use, border incl
     line('p-how', 'enter reviews them · A creates them · D creates and starts them', { dimColor: true });
   }
   (task.inbox ?? []).slice(0, 3).forEach((m, i) => line(`in${i}`, `→ queued for the agent: ${m.replace(/\s+/g, ' ')}`, { color: theme.key }));
+  if (task.inbox?.length) line('in-how', 'M edits, deletes or sends them now', { dimColor: true });
   if (task.subIssues?.length) {
     task.subIssues.slice(0, 5).forEach((s) => {
       const live = !s.done ? store.get(s.id) : undefined;

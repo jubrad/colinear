@@ -42,12 +42,20 @@ export function useTaskActions(): TaskActions {
   const [subModal, setSubModal] = useState<{ parent: Task; rows: SubIssueRow[] }>();
   const [repoModal, setRepoModal] = useState<Task>();
   const [messaging, setMessaging] = useState<Task>();
+  /** `M` on a task with messages waiting: the list, to edit, drop or send them now */
+  const [queueOf, setQueueOf] = useState<string>();
+  const queuedTask = queueOf ? store.get(queueOf) : undefined;
+  const queueOpen = Boolean(queuedTask?.inbox?.length);
+  // the last one sent or dropped: nothing left to manage
+  useEffect(() => {
+    if (queueOf && !queueOpen) setQueueOf(undefined);
+  }, [queueOf, queueOpen]);
 
   // modals own the keyboard: without capture, global keys stay live and a
   // ":" typed into the pin field (e.g. pasting a URL) opens the command bar
   /** `s`: the session menu — attach, a shell, the diff — over whichever view this is */
   const [menu, setMenu] = useState<KeyMenuDef>();
-  const modalOpen = Boolean(subModal) || Boolean(repoModal) || Boolean(messaging) || Boolean(answering) || Boolean(menu);
+  const modalOpen = Boolean(subModal) || Boolean(repoModal) || Boolean(messaging) || queueOpen || Boolean(answering) || Boolean(menu);
   useEffect(() => ctx.setCapture(modalOpen), [modalOpen]);
   useEffect(() => () => ctx.setCapture(false), []);
 
@@ -117,7 +125,11 @@ export function useTaskActions(): TaskActions {
       ctx.toast(`rebasing ${selected.issue.identifier}`, 'info');
     }
     if (input === 'm') setRepoModal(selected);
-    if (input === 'M') setMessaging(selected);
+    // messages already waiting come first, so they can be fixed before more pile on
+    if (input === 'M') {
+      if (selected.inbox?.length) setQueueOf(selected.issue.id);
+      else setMessaging(selected);
+    }
     if (input === 'u') {
       if (!providerFor(ctx.cfg).capabilities.subIssues) {
         ctx.toast(`${providerFor(ctx.cfg).name} has no sub-issues`, 'info');
@@ -252,6 +264,28 @@ export function useTaskActions(): TaskActions {
             </Popup>
           );
         })()}
+      {queueOpen && queuedTask && (() => {
+        const width = Math.min(96, ctx.size.columns - 8);
+        const lines = Math.max(3, Math.min(8, ctx.size.rows - 20));
+        const rows = Math.min(queuedTask.inbox!.length, Math.max(3, ctx.size.rows - 22));
+        return (
+          <Popup {...place(width, rows + lines + 7)}>
+            <QueuedMessages
+              task={queuedTask}
+              width={width - 4}
+              rows={rows}
+              lines={lines}
+              onClose={() => setQueueOf(undefined)}
+              onEdit={(index, was, text) => ctx.dispatcher.editQueued(queuedTask.issue.id, index, was, text)}
+              onSend={() => ctx.dispatcher.sendQueued(queuedTask.issue.id)}
+              onNew={() => {
+                setQueueOf(undefined);
+                setMessaging(queuedTask);
+              }}
+            />
+          </Popup>
+        );
+      })()}
       {repoModal && (
         // as tall as what it draws, and the modal told the room inside the frame
         <Popup {...place(Math.min(92, ctx.size.columns - 8), EDIT_TASK_ROWS + 2)}>
@@ -282,7 +316,7 @@ export function useTaskActions(): TaskActions {
     answering: Boolean(answering),
     endAnswer: () => setAnswering(undefined),
     modals:
-      subModal || repoModal || messaging || answering || menu ? (
+      subModal || repoModal || messaging || queueOpen || answering || menu ? (
         <>
           {modals}
           {menu && <KeyMenu menu={menu} onClose={() => setMenu(undefined)} />}
@@ -366,12 +400,100 @@ function MessageModal(props: {
   );
 }
 
+/**
+ * The messages waiting for a task's next session — typed with ctrl+q, or sent
+ * while nothing could take them. Edit one, drop it, or send the lot now: into
+ * the live session, or by starting one. The list is the task's, read from the
+ * store each render, so a session opening and taking them shows here.
+ */
+function QueuedMessages(props: {
+  task: Task;
+  width: number;
+  rows: number;
+  lines: number;
+  onClose: () => void;
+  onEdit: (index: number, was: string, text: string | null) => void;
+  onSend: () => void;
+  onNew: () => void;
+}) {
+  const { task, width, rows, lines, onClose, onEdit, onSend, onNew } = props;
+  const queued = task.inbox ?? [];
+  const [cursor, setCursor] = useState(0);
+  const at = Math.min(cursor, queued.length - 1);
+  const [editing, setEditing] = useState<{ index: number; was: string }>();
+  const [draft, setDraft] = useState('');
+
+  useInput((input, key) => {
+    if (editing) {
+      if (key.escape) setEditing(undefined);
+      return;
+    }
+    if (key.escape || input === 'q') return onClose();
+    if (key.upArrow || input === 'k') setCursor(Math.max(0, at - 1));
+    if (key.downArrow || input === 'j') setCursor(Math.min(queued.length - 1, at + 1));
+    if ((input === 'e' || key.return) && queued[at] !== undefined) {
+      setEditing({ index: at, was: queued[at] });
+      setDraft(queued[at]);
+    }
+    if (input === 'd' && queued[at] !== undefined) onEdit(at, queued[at], null);
+    if (input === 's') onSend();
+    if (input === 'n') onNew();
+  });
+
+  const top = Math.max(0, Math.min(at - rows + 1, queued.length - rows));
+  const shown = queued.slice(top, top + rows);
+  return (
+    <Box flexDirection="column" flexShrink={0}>
+      <Text bold color={theme.key}>
+        queued for {task.issue.identifier} — {queued.length} message{queued.length > 1 ? 's' : ''} waiting for its next session
+      </Text>
+      {shown.map((m, i) => {
+        const index = top + i;
+        const on = index === at;
+        return (
+          <Text key={index} color={on ? theme.selection : undefined} wrap="truncate">
+            {on ? '› ' : '  '}
+            {index + 1}. {m.replace(/\s+/g, ' ')}
+          </Text>
+        );
+      })}
+      <Text> </Text>
+      {editing ? (
+        <>
+          <Text dimColor>editing message {editing.index + 1}</Text>
+          <TextArea
+            value={draft}
+            onChange={setDraft}
+            focus
+            width={width}
+            height={lines}
+            onSubmit={() => {
+              // emptied out is a delete, said the long way
+              onEdit(editing.index, editing.was, draft.trim() ? draft : null);
+              setEditing(undefined);
+            }}
+          />
+          <Text dimColor>ctrl+d saves (empty deletes) · enter: newline · esc: back to the list</Text>
+        </>
+      ) : (
+        <>
+          {/* the one under the cursor in full: the rows above are cut to a line */}
+          <Box height={lines} overflow="hidden">
+            <Text wrap="wrap">{queued[at]}</Text>
+          </Box>
+          <Text dimColor>↑↓ pick · e edit · d delete · s send them all now · n new message · esc close</Text>
+        </>
+      )}
+    </Box>
+  );
+}
+
 /** Keys the two task views share, for the header's hotkey grid. */
 export const TASK_ACTION_KEYS: Array<[string, string]> = [
   ['enter', 'task detail'],
   ['u', 'dispatch subs'],
   ['m', 'edit task'],
-  ['M', 'message agent'],
+  ['M', 'message agent · its queued ones'],
   ['a', 'answer form'],
   ['x', 'cancel'],
   ['s', 'session menu: s attach claude · h shell · d read the diff'],

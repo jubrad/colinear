@@ -545,7 +545,7 @@ function Card(props: { task: Task; selected: boolean; color: string; now: number
       ) : null}
       {task.inbox?.length ? (
         <Text color={theme.key} wrap="truncate">
-          {task.inbox.length} message{task.inbox.length > 1 ? 's' : ''} waiting for its next session
+          {task.inbox.length} message{task.inbox.length > 1 ? 's' : ''} waiting for its next session — M edits or sends them now
         </Text>
       ) : null}
       {task.blockedBy?.length ? (
