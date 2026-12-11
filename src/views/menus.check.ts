@@ -80,10 +80,25 @@ const base = { activity: [], chat: [], costUsd: 0, tokens: { input: 0, output: 0
   const d = harness(() => createElement(ReviewsView, { param: 'diff:o/r#4' }));
   await wait(800);
   check('diff:<id> opens that PR in the annotated diff', calls.some((c) => c.startsWith('reviewDiff') && c.includes('o/r#4')) && /o\/r#4/.test(d.plain()), calls.join(' | '));
+  check('the diff offers L', /L review and send to its author/.test(d.plain()), d.plain().slice(-400));
+  d.stdin.write('L');
+  await wait();
+  check('L reviews it locally and sends the findings to its author, at once', calls.some((c) => c.startsWith('prAction') && c.includes('"kind":"reviewToAgent"') && c.includes('"number":4')) && d.toasts.some((t) => /on its way to its author/.test(t)), calls.join(' | '));
   d.stdin.write('\x1b');
   await wait();
   check('esc from the diff lands in its workspace, not a list', /review o\/r#4 · enter reads the diff · esc back to :pulls/.test(d.plain()) && /MINE pr/.test(d.plain()), d.plain().slice(0, 600));
   d.app.unmount();
+  // confirmMenuActions on: the diff asks itself, since the workspace's confirm is under it
+  calls.length = 0;
+  const c = harness(() => createElement(ReviewsView, { param: 'diff:o/r#4' }), {}, { confirmMenuActions: true });
+  await wait(800);
+  c.stdin.write('L');
+  await wait();
+  check('with confirmMenuActions, L asks in the diff and sends nothing yet', /review o\/r#4 locally and send the findings.*y sends/.test(c.plain()) && !calls.some((x) => x.includes('reviewToAgent')), c.plain().slice(-400));
+  c.stdin.write('y');
+  await wait();
+  check('y sends it', calls.some((x) => x.startsWith('prAction') && x.includes('reviewToAgent')), calls.join(' | '));
+  c.app.unmount();
   store.deleteReview('o/r#4');
 }
 

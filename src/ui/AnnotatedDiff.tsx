@@ -134,6 +134,12 @@ export function AnnotatedDiff(props: {
   /** run an agent over this diff; absent where the review already has one */
   onReview?: () => void;
   /**
+   * `L`, the same as `r l` from the workspace: review the PR locally and send
+   * the findings to the agent that wrote it. `ask` is the question to confirm
+   * with `y` first (confirmMenuActions); without one it runs at once.
+   */
+  toAuthor?: { ask?: string; run: () => void };
+  /**
    * Why nothing can be written here, when nothing can: a diff still being
    * written under you, whose lines would move before a comment on them landed.
    * The keys that write say this instead of doing it.
@@ -149,7 +155,9 @@ export function AnnotatedDiff(props: {
   emptyText?: string;
   onClose: () => void;
 }) {
-  const { review, diff, width, height, busy, onSend, onEditFinding, onExplain, onPost, onReview, onClose, signing, onExpand, onSearch } = props;
+  const { review, diff, width, height, busy, onSend, onEditFinding, onExplain, onPost, onReview, onClose, signing, onExpand, onSearch, toAuthor } = props;
+  /** `L` waiting on its `y` */
+  const [askingAuthor, setAskingAuthor] = useState<string | null>(null);
   const { readOnly, compare } = props;
   const expanded = props.expanded ?? [];
   const { fullScreen, setFullScreen, cfg, toast } = useColinear();
@@ -695,6 +703,11 @@ export function AnnotatedDiff(props: {
   useInput((input, key) => {
     // the popup has the keyboard while it is open
     if (asking || searching || readMenu) return;
+    if (askingAuthor !== null) {
+      if (input === 'y' || key.return) toAuthor?.run();
+      setAskingAuthor(null);
+      return;
+    }
     if (focus === 'compose') {
       // one pane, both halves: the level row and the comment, tab between them.
       if (key.escape) {
@@ -809,6 +822,10 @@ export function AnnotatedDiff(props: {
     }
     if (input === 'p') onPost();
     if (input === 'R' && onReview) onReview();
+    if (input === 'L' && toAuthor) {
+      if (toAuthor.ask) return setAskingAuthor(toAuthor.ask);
+      toAuthor.run();
+    }
     // reading around the change — search the checkout, a symbol's call sites,
     // the rest of the file the hunk is cut out of — is one menu, `/`. `*`
     // stays a key of its own too: aimed at a word, it is the one used most
@@ -1124,6 +1141,11 @@ export function AnnotatedDiff(props: {
         </Box>
       </Box>
 
+      {askingAuthor !== null ? (
+        <Text wrap="truncate" color={theme.warn}>
+          {askingAuthor} <Text bold>y</Text> sends · anything else cancels
+        </Text>
+      ) : (
       <Text dimColor wrap="truncate">
         {/* a line with more than one finding says so where the keys are */}
         {stack.length > 1 && focus === 'diff' ? (
@@ -1132,6 +1154,7 @@ export function AnnotatedDiff(props: {
           </Text>
         ) : null}
         i/k move · n/N next · ]/[ file · enter reads ·{' '}
+        {toAuthor ? 'L review and send to its author · ' : ''}
         {readOnly ? '' : 'v select · a explain · c ask · e finding · I annotate · d drop · '}
         {onSearch ? (word ? `/ search · * callers of ${word.text} · ` : '/ search · j/l word · * callers · ') : ''}
         {onExpand ? 'x expand · ' : ''}
@@ -1139,6 +1162,7 @@ export function AnnotatedDiff(props: {
         {readOnly ? <Text color={theme.warn}>read-only while it is being written · </Text> : onReview ? 'R review · p hand back · ' : 'p post · '}
         f {fullScreen ? 'header' : 'full'} · esc
       </Text>
+      )}
 
       {/* last: an absolute box is overdrawn by anything rendered after it */}
       {asking &&

@@ -285,6 +285,7 @@ acts on the line under the cursor, or on the marked block when there is one.
 | `d` | drop the selected finding, block and all |
 | `ctrl+d` | save what you are writing · an empty comment removes it |
 | `p` | post the comments, asking first, as `p p` does from the workspace. Approving and requesting changes are `p a` and `p x` there |
+| `L` | **review it locally and send the findings to the agent that wrote it**, the same as [`r l`](#keys) from the workspace: a finished review of this head that hasn't gone yet is sent as it is, and anything else is reviewed first. It runs at once, or asks `y` in the diff with [`confirmMenuActions`](../configuration.md); the agent's answer lands in [the history](#what-went-to-its-author) (`r h`) |
 | `tab` | talk to the reviewing agent · in compose, switch level ⇄ comment · `esc` back to the diff, then out |
 | `f` | full screen on/off (the header) |
 
