@@ -105,6 +105,8 @@ export interface UiState {
   /** :pulls' order within each section (`,`): unset is each section's own order */
   pullsSort?: 'updated' | 'repo';
   pullsSortDesc?: boolean;
+  /** :pulls' layout (`v`): unset is the state sections, `stacks` your own PRs in one section with stacks whole */
+  pullsLayout?: 'stacks';
   /** :reviews: requests (unset), the PRs your colinear tasks opened, or both — `t` cycles */
   reviewsView?: 'tasks' | 'all';
   /** the first version of `reviewsView`, read so a saved choice survives the upgrade */

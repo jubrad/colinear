@@ -22,6 +22,13 @@ where it is read, reviewed, posted on and merged; `esc` comes back here.
 one). What's folded is remembered. The list opens on its first PR. `h` brings back quiet PRs (no activity in
 [`hideStaleDays`](../configuration.md)) and the ones you hid with `H`.
 
+**Two layouts.** `v` switches how your own PRs are grouped. **By state** (the default) is the four sections above;
+a stack whose PRs are in different states shows in each section it touches, so its bottom can be in Needs action while
+its top is in Ready to merge. **Stacks** puts every PR of yours in one **Your pull requests** section, each stack drawn
+whole, bottom first; each row's CI, review and feedback columns, and the preview, still say where it stands. Review
+requests, local drafts and what you reviewed keep their sections either way, and the sort and `/` filter apply in both.
+Remembered, and the header says which is on.
+
 **Sorting.** `,` (or `S`) opens the [sort bar](../README.md#sorting), which orders the rows *within* each section; the
 sections themselves stay in place. `updated` is the PR's latest activity on GitHub (newest first when picked), `repo`
 the repository then the number, and **each section its own** (the default) is requests by how long they've waited,
