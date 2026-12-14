@@ -323,7 +323,7 @@ function Preview(props: {
         {job.schedule && !job.paused && job.nextRunAt ? `next ${new Date(job.nextRunAt).toLocaleString()} · ` : ''}
         {job.model ?? 'default model'} · ${job.costUsd.toFixed(2)} so far
       </Text>
-      <Text color={job.actions.includes('approve') || job.actions.includes('comment') ? theme.warn : theme.dim} wrap="truncate">
+      <Text color={job.actions.some((a) => a !== 'review') ? theme.warn : theme.dim} wrap="truncate">
         {grants}
       </Text>
       <Text dimColor wrap="truncate">

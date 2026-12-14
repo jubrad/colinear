@@ -100,19 +100,27 @@ It works it out with the GitHub CLI and colinear's own tools, then says what it 
 - `add_review`, which puts a PR on the review list;
 - `start_review`, which starts colinear's local pre-review of a PR in the background, so it can start
   several and report back;
-- `post_review`, which posts colinear's review of a PR: its comments, an approval, or a request for
-  changes;
-- `merge_pr`, which merges an approved PR, or turns on merge when ready so GitHub merges or queues it
-  once it's approved and green.
+- `wait_for_reviews`, which waits for the reviews it started to finish and says how each came out,
+  so a sweep can start them all, wait, then post;
+- `review_menu`, which presses a key in a PR's workspace, as you would: `p p` posts the comments,
+  `p a` approves with the review, `p x` requests changes with it, `m m` merges now, and `m w` turns
+  merge when ready on or off.
 
-**Posting and merging wait for you.** The agent only uses `post_review` and `merge_pr` when you've
-asked for it. The chat then shows what it wants to do ("it wants to merge owner/repo#12 now
-(approved)"): `y` does it and `n` declines. If you've closed the chat, a toast says it's waiting.
-colinear does it with the same `gh` call as `p`, `A`, `X`, `!` and `w`, and the agent is told what
-GitHub said. It refuses up front what those keys would refuse: a review with no comments, one still
-running. Merging now needs an approval and GitHub's go-ahead. A PR that is blocked, behind or has
-conflicts is refused, with merge when ready offered instead. `ctrl-x` withdraws whatever it was
-asking.
+**It posts and merges through the workspace's own menus.** `review_menu` is the same `p` and `m`
+menus you press. It has the same items, it says why an item is off when the menu would grey it out,
+and it makes the same calls. `review_status` lists the menu for the agent. It only presses what
+you've asked for.
+
+**Each press asks you first, unless you tell it not to.** The chat shows the workspace's question
+("approve owner/repo#12?"): `y` does it and `n` declines. If you've closed the chat, a toast says
+it's waiting. `ctrl-x` withdraws a pending question. Tell it you don't need to be asked and it
+stops asking for the rest of that conversation; the chat's title line says so while it's off. Tell
+it to ask again to turn asking back on. A new conversation always asks. The agent is told what
+GitHub said, not what it expected.
+
+For example: "you don't need to ask me. Review every open dependabot PR in owner/repo, post the
+reviews, and turn on merge when ready for the clean ones." To run that every morning without
+being there, make it a [job](views/jobs.md#a-hands-off-dependency-sweep).
 
 Nothing else reaches GitHub. Its shell can't run `gh pr merge`, `gh pr review`, `gh pr comment`,
 `gh api` or `git push`, and it can't edit files. It runs under your `agentPermissionMode` and

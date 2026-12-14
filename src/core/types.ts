@@ -811,9 +811,11 @@ export type JobAction =
   /** submit an approval on a reviewed PR — refused while it has findings */
   | 'approve'
   /** post a review's findings to the PR as comments */
-  | 'comment';
+  | 'comment'
+  /** turn on merge when ready for a cleanly reviewed PR — GitHub merges or queues it once its rules are met */
+  | 'merge';
 
-export const JOB_ACTIONS: JobAction[] = ['review', 'approve', 'comment'];
+export const JOB_ACTIONS: JobAction[] = ['review', 'approve', 'comment', 'merge'];
 
 /**
  * Work asked of colinear directly — no tracker issue, no PR behind it. Run

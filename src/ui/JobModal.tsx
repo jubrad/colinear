@@ -15,6 +15,7 @@ const ACTION_HELP: Record<JobAction, string> = {
   review: "review_pr: run colinear's pre-review of a PR and read its findings. Reads only — nothing is posted.",
   approve: 'approve_pr: submit an approval through colinear. Refused unless its review finished with no findings asking for a change.',
   comment: "comment_pr: post a review's findings to the PR as comments, through colinear.",
+  merge: 'merge_when_ready_pr: turn on merge when ready (or the merge queue). Refused unless its review finished clean at its current head.',
 };
 
 type Field = 'name' | 'prompt' | 'schedule' | 'model' | JobAction | 'user' | 'mode' | 'deny';
@@ -22,7 +23,7 @@ const FIELDS: Field[] = ['name', 'prompt', 'schedule', 'model', ...JOB_ACTIONS, 
 const TEXT: Field[] = ['name', 'prompt', 'schedule', 'deny'];
 
 /** Rows the form takes inside its popup border, prompt lines aside. */
-export const JOB_FORM_ROWS = 16;
+export const JOB_FORM_ROWS = 17;
 
 /**
  * A job's whole definition in one popup: what to do, when, on what model, and

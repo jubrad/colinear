@@ -40,6 +40,7 @@ import { store } from './core/store.js';
 import { TodoManager } from './core/todolist.js';
 import { JobRunner } from './core/jobs.js';
 import { AskChat } from './core/ask.js';
+import type { ReviewMenuAction } from './core/reviewmenu.js';
 import { addressText, markReady, mergePr, mergeWhenReady, MyPrs, type PrExchange, replyToComment, taskForPr } from './core/myprs.js';
 import { agentNamed, knownAgents } from './core/agent.js';
 import { CATALOG_REFRESH_MS, getCatalog, loadCatalog, refreshCatalog, saveCatalog } from './core/modelcatalog.js';
@@ -90,38 +91,49 @@ export async function runDaemon(): Promise<void> {
   /** :pulls — your open PRs, read while someone is looking */
   const myPrs = new MyPrs();
   /**
-   * the @ chat: one conversation with an agent that can run colinear — its
-   * reviews start the way `r` does, and what it posts or merges goes through
-   * the calls `p`/`A`/`X` and `!`/`w` make, once the operator says y
+   * What a PR workspace's `p` and `m` menu picks do (core/reviewmenu.ts),
+   * said back as a line: posting and verdicts through the reviewer, merging
+   * through the gh calls :pulls makes. The TUI's keys reach the same calls by
+   * their own commands; the @ chat's agent comes through here, and hears what
+   * actually happened.
    */
+  const runReviewMenu = async (id: string, action: ReviewMenuAction): Promise<string> => {
+    if (isDemo(cfg)) throw new Error('the demo reaches no GitHub');
+    const before = store.getReview(id);
+    if (!before) throw new Error(`${id} is not on the review list`);
+    const label = `${before.repository}#${before.number}`;
+    if (action.kind === 'merge' || action.kind === 'auto-merge') return mergeAction(before.repository, before.number, action.kind === 'merge' ? 'merge' : action.enable);
+    if (action.kind === 'post') await reviewer.post(id);
+    else await reviewer.verdict(id, action.kind);
+    // the reviewer keeps what happened on the review, not in a return value
+    const after = store.getReview(id);
+    if (after?.error) throw new Error(after.error);
+    const done = after && (after.posted?.at !== before.posted?.at || (after.status !== before.status && ['approved', 'changes_requested', 'commented'].includes(after.status)));
+    if (!done) throw new Error('GitHub did not take it — :reviews has the details');
+    const what = action.kind === 'approve' ? 'approved' : action.kind === 'request-changes' ? 'requested changes on' : 'posted the review of';
+    return `${what} ${label}${after.posted?.url ? ` — ${after.posted.url}` : ''}`;
+  };
+  /** `m m` / `m w`, from :pulls, a PR's workspace or the @ chat: the gh call, and the rows that show it at once */
+  const mergeAction = async (repository: string, number: number, how: 'merge' | boolean): Promise<string> => {
+    const id = `${repository}#${number}`;
+    if (how === 'merge') {
+      const method = await mergePr(repository, number);
+      myPrs.patch(id, null);
+      return `merged ${id} (${method})`;
+    }
+    const said = await mergeWhenReady(repository, number, how);
+    myPrs.patch(id, { autoMerge: how || undefined });
+    return said;
+  };
+  /** the @ chat: one conversation with an agent that can run colinear — its reviews start the way `r` does */
   const ask = new AskChat(cfg, (id, opts) => startReview(id, opts), {
-    post: async (id, event) => {
-      if (isDemo(cfg)) throw new Error('the demo reaches no GitHub');
-      const before = store.getReview(id);
-      const label = before ? `${before.repository}#${before.number}` : id;
-      if (event === 'COMMENT') await reviewer.post(id, event);
-      else await reviewer.verdict(id, event === 'APPROVE' ? 'approve' : 'request-changes');
-      // the reviewer keeps what happened on the review, not in a return value
-      const after = store.getReview(id);
-      if (after?.error) throw new Error(after.error);
-      const done = after && (after.posted?.at !== before?.posted?.at || (after.status !== before?.status && ['approved', 'changes_requested', 'commented'].includes(after.status)));
-      if (!done) throw new Error('GitHub did not take it — :reviews has the details');
-      const what = event === 'APPROVE' ? 'approved' : event === 'REQUEST_CHANGES' ? 'requested changes on' : 'posted the review of';
-      return `${what} ${label}${after.posted?.url ? ` — ${after.posted.url}` : ''}`;
-    },
-    merge: async (repository, number, whenReady) => {
-      if (isDemo(cfg)) throw new Error('the demo reaches no GitHub');
-      const id = `${repository}#${number}`;
-      let said: string;
-      if (whenReady) {
-        said = await mergeWhenReady(repository, number, true);
-        myPrs.patch(id, { autoMerge: true });
-      } else {
-        said = `merged ${id} (${await mergePr(repository, number)})`;
-        myPrs.patch(id, null);
+    run: async (id, action) => {
+      const said = await runReviewMenu(id, action);
+      const r = store.getReview(id);
+      if (r && (action.kind === 'merge' || action.kind === 'auto-merge')) {
+        void myPrs.refresh([`${r.repository}#${r.number}`]);
+        void pollReviewRequests(cfg);
       }
-      void myPrs.refresh([id]);
-      void pollReviewRequests(cfg);
       return said;
     },
     notify: (text) => broadcast({ t: 'toast', text, kind: 'info' }),
@@ -539,16 +551,8 @@ export async function runDaemon(): Promise<void> {
             myPrs.patch(id, { isDraft: false });
             return `${label} is ready for review`;
           }
-          if (a.kind === 'merge') {
-            const method = await mergePr(a.repository, a.number);
-            myPrs.patch(id, null);
-            return `merged ${label} (${method})`;
-          }
-          if (a.kind === 'auto-merge') {
-            const said = await mergeWhenReady(a.repository, a.number, a.enable);
-            myPrs.patch(id, { autoMerge: a.enable || undefined });
-            return said;
-          }
+          if (a.kind === 'merge') return mergeAction(a.repository, a.number, 'merge');
+          if (a.kind === 'auto-merge') return mergeAction(a.repository, a.number, a.enable);
           if (a.kind === 'message') return messageSession(a);
           if (a.kind === 'reviewToAgent') return reviewToAgent(a);
           if (a.kind === 'review') {
