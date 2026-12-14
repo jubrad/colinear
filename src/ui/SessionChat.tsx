@@ -6,6 +6,7 @@ import { theme } from '../theme.js';
 import { wrapText } from './AnnotatedDiff.js';
 import { spinFrame, useFrame } from './ChatLog.js';
 import { TextArea } from './TextArea.js';
+import { useArrowScroll } from './wheel.js';
 
 /**
  * `M` in :pulls on a PR no colinear task opened: a conversation with the
@@ -60,9 +61,8 @@ export function SessionChat(props: {
     if (key.escape) return onClose();
     if (key.pageUp) setBack((b) => Math.min(maxBack, b + rows - 1));
     if (key.pageDown) setBack((b) => Math.max(0, b - rows + 1));
-    if (arrows && key.upArrow) setBack((b) => Math.min(maxBack, b + 1));
-    if (arrows && key.downArrow) setBack((b) => Math.max(0, b - 1));
   });
+  useArrowScroll(arrows, (n) => setBack((b) => Math.max(0, Math.min(maxBack, b - n))));
 
   return (
     <Box flexDirection="column">

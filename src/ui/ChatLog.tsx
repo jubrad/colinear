@@ -4,6 +4,7 @@ import { expandTabs } from '../core/diff.js';
 import type { ChatTurn } from '../core/types.js';
 import { theme } from '../theme.js';
 import { useColinear } from './context.js';
+import { useArrowScroll } from './wheel.js';
 
 const FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
 
@@ -136,12 +137,14 @@ export function ChatLog(props: {
 
   useInput(
     (_input, key) => {
-      const step = key.pageUp || key.pageDown ? Math.max(1, body - 1) : 1;
-      if ((arrows && key.upArrow) || key.pageUp) setTop(Math.max(0, at - step));
-      if ((arrows && key.downArrow) || key.pageDown) setTop(Math.min(maxTop, at + step));
+      const step = Math.max(1, body - 1);
+      if (key.pageUp) setTop(Math.max(0, at - step));
+      if (key.pageDown) setTop(Math.min(maxTop, at + step));
     },
     { isActive: active },
   );
+  // ↑/↓ from the raw input: a touchpad's burst of arrows is every one of them
+  useArrowScroll(active && arrows, (n) => setTop((t) => Math.max(0, Math.min(maxTop, Math.min(maxTop, t ?? follow) + n))));
 
   if (!lines.length) {
     return (
