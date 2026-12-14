@@ -1826,6 +1826,12 @@ same for <code>s</code> attach sessions). Default <code>auto</code>.</p>
 </tbody>
 </table>
 <p>An unknown value is a startup error rather than a silent widening.</p>
+<p>Colinear's own tools are the exception: the <code>mcp__colinear__*</code> tools (channels, a job's
+<code>approve_pr</code>, the <code>@</code> chat's <code>review_menu</code> and <code>save_job</code>) are always allowed, in every mode. Each
+one carries its own guard instead. The <code>@</code> chat asks for your <code>y</code>, approving and merging need a
+clean colinear review, and a session only has the tools it was granted. Without the allow rule,
+auto mode's classifier could refuse one of them, such as saving a job you'd just asked for, before
+colinear's own check ran.</p>
 <h3 id="scoping-whats-allowed">Scoping what's allowed<a class="headerlink" href="#scoping-whats-allowed" title="Permanent link">&para;</a></h3>
 <p>Two levers, both verified to actually refuse:</p>
 <p><strong>1. <code>denyTools</code> in colinear's config — operator policy.</strong> Applied to every agent colinear starts,
