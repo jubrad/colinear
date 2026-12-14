@@ -32,6 +32,13 @@ same for `s` attach sessions). Default `auto`.
 
 An unknown value is a startup error rather than a silent widening.
 
+Colinear's own tools are the exception: the `mcp__colinear__*` tools (channels, a job's
+`approve_pr`, the `@` chat's `review_menu` and `save_job`) are always allowed, in every mode. Each
+one carries its own guard instead. The `@` chat asks for your `y`, approving and merging need a
+clean colinear review, and a session only has the tools it was granted. Without the allow rule,
+auto mode's classifier could refuse one of them, such as saving a job you'd just asked for, before
+colinear's own check ran.
+
 ### Scoping what's allowed
 
 Two levers, both verified to actually refuse:
