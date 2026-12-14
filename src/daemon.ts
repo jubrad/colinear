@@ -16,7 +16,7 @@ import type { Project, RepoConfig, ReviewHandoff, ReviewHandoffRound, Severity }
 import { importRepo } from './core/repoimport.js';
 import { actionable, sweepTaskReviews } from './core/taskreview.js';
 import { authorSessions, findingsText, handoffPlan, sendToSession, sessionTag, withRound } from './core/prhandoff.js';
-import { adoptReview, notConfigured, pollReviewRequests, startReviewPolling } from './core/reviews.js';
+import { aboutPr, adoptReview, fetchPrDetails, notConfigured, pollReviewRequests, startReviewPolling } from './core/reviews.js';
 import {
   createDecoder,
   encode,
@@ -470,6 +470,16 @@ export async function runDaemon(): Promise<void> {
           text: `${task.issue.identifier}: ${handed.count} comment${handed.count === 1 ? '' : 's'} handed to the agent`,
           kind: 'ok',
         });
+        break;
+      }
+      case 'prAbout': {
+        // the workspace opened: what the author wrote, and the files, without a checkout
+        const r = store.getReview(cmd.id);
+        if (r && !isDemo(cfg)) {
+          void fetchPrDetails(r)
+            .then((d) => store.updateReview(cmd.id, aboutPr(d)))
+            .catch((err: unknown) => log(`prAbout ${cmd.id}: ${String((err as { stderr?: string })?.stderr ?? err).trim().slice(0, 200)}`));
+        }
         break;
       }
       case 'reviewDiff':

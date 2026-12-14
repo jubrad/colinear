@@ -266,7 +266,7 @@ src/views/           registry.ts maps names/aliases → components + hotkey help
                      down a column, windowLane windows cards across a row.
                      ChannelView tails a coordination channel (experimental). TaskTable.tsx is
                      :tasks (the board as a list, families folded under parents) and :agents'
-                     table; DetailPane.tsx the task pane beside them. reviewparam.check.ts,
+                     table; DetailPane.tsx the task pane beside them. reviewparam.check.ts, prabout.check.ts (a PR workspace shows its description and files before a checkout),
                      reviewmenu.check.ts and menus.check.ts render views (and the whole app): :reviews
                      applies its param once, and every key menu works
 src/tools/gen-docs.ts the docs generator behind bin/gen-docs: the views table from registry.ts,

@@ -99,6 +99,8 @@ export type Command =
   /** the PR's diff, for the annotated review view */
   /** against: the PR (default), or only what was pushed after the review you posted */
   | { name: 'reviewDiff'; id: string; expand?: string[]; against?: DiffAgainst }
+  /** read a PR's description and per-file counts from GitHub onto its review — its workspace opened */
+  | { name: 'prAbout'; id: string }
   /** search a review's or a task's checkout — `/` text, `*` a symbol's call sites */
   | { name: 'codeSearch'; id: string; reqId: number; mode: SearchMode; query: string }
   /** the @ chat: a message to colinear's assistant, the state, a fresh conversation, stop */

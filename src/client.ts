@@ -78,6 +78,8 @@ export interface DispatcherApi {
   listAgents(): void;
   /** expand: files widened to the whole file, or opened though the change does not touch them */
   reviewDiff(id: string, expand?: string[], against?: DiffAgainst): void;
+  /** read a PR's description and per-file counts onto its review */
+  prAbout(id: string): void;
   taskDiff(id: string, expand?: string[], against?: DiffAgainst): void;
   /** search the checkout behind a review or a task: `grep` a pattern, `refs` a symbol's call sites */
   codeSearch(id: string, mode: SearchMode, query: string): Promise<CodeSearchResult>;
@@ -453,6 +455,7 @@ export async function connectToDaemon(): Promise<Connection> {
           startPlanChat: (projectId) => command({ name: 'startPlanChat', projectId }),
           listAgents: () => command({ name: 'listAgents' }),
           reviewDiff: (id, expand, against) => command({ name: 'reviewDiff', id, expand, against }),
+          prAbout: (id) => command({ name: 'prAbout', id }),
           taskDiff: (id, expand, against) => command({ name: 'taskDiff', id, expand, against }),
           ask: (text) => command({ name: 'ask', text }),
           askState: () => command({ name: 'askState' }),

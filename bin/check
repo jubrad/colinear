@@ -184,6 +184,11 @@ npm run check:menu
 npm run check:menus
 
 echo
+echo "── a PR's workspace"
+# the description, the line counts and the files, before a checkout
+npm run check:prabout
+
+echo
 echo '── queued messages'
 # a task's waiting messages: edited only where the operator saw them, sent now past the queue; and the M list, rendered
 npm run check:queued
