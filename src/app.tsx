@@ -480,6 +480,7 @@ export function App(props: {
                   onCancel={() => dispatcher.askCancel()}
                   onHistory={() => dispatcher.askHistory()}
                   onOpen={(id) => dispatcher.askOpen(id)}
+                  onConfirm={(id, yes) => dispatcher.askConfirm(id, yes)}
                 />
               </Popup>
             );

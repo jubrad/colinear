@@ -271,7 +271,7 @@ function colinearServer(opts: {
       );
     }
   }
-  // the @ chat: read anything, add and start local reviews — nothing that posts
+  // the @ chat: read anything, add and start local reviews; post and merge only on the operator's y
   const ask = opts.askTools;
   if (ask) {
     const pr = z.string().min(1).describe('the pull request: owner/repo#123 or its URL');
@@ -287,6 +287,18 @@ function colinearServer(opts: {
         "Add a pull request to colinear's review list if needed and start colinear's local pre-review of it. Returns at once; the review runs in the background and shows in :reviews.",
         { pr, instructions: z.string().max(2000).optional().describe('what to look for, on top of the standing review guidance') },
         async ({ pr: spec, instructions }) => text(await ask.startReview(spec, instructions)),
+      ),
+      tool(
+        'post_review',
+        "Post colinear's review of a PR to GitHub as the operator: its comments, as a comment review, an approval or a request for changes. Only when the operator asked for it in this conversation. The operator sees what would be posted and confirms or declines; this waits for that, then returns what GitHub said.",
+        { pr, verdict: z.enum(['comment', 'approve', 'request_changes']).default('comment').describe('comment: post the findings; approve / request_changes: the verdict, carrying the findings if there are any') },
+        async ({ pr: spec, verdict }) => text(await ask.postReview(spec, verdict)),
+      ),
+      tool(
+        'merge_pr',
+        "Merge an approved PR now, or (when_ready) turn on GitHub's merge when ready so it merges or joins the merge queue once approved and green. Only when the operator asked for it in this conversation. Refuses a PR that is not approved, is a draft, conflicts or is blocked; the operator confirms or declines, and this returns what GitHub said.",
+        { pr, when_ready: z.boolean().optional().describe('let GitHub merge it once its requirements are met, instead of now') },
+        async ({ pr: spec, when_ready }) => text(await ask.mergePr(spec, when_ready)),
       ),
     );
   }

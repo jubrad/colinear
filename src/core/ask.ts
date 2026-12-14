@@ -1,17 +1,24 @@
+import { execFile } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import { agentNamed } from './agent.js';
 import { log, STATE_DIR } from './log.js';
 import { modelsFor } from './models.js';
-import { adoptReview, parsePrSpec, reviewId } from './reviews.js';
+import { adoptReview, parsePrSpec, type ReviewEvent, reviewId } from './reviews.js';
 import { store } from './store.js';
 import type { Config, Review } from './types.js';
+
+const exec = promisify(execFile);
 
 /**
  * What the `@` chat's agent may do through colinear. Reading anything, and
  * the review actions that stay local — adding a PR to the list and starting
- * colinear's pre-review of it. Nothing here posts to GitHub or the tracker:
- * approving and commenting stay keys the operator presses.
+ * colinear's pre-review of it — at once. Posting a review and merging reach
+ * GitHub as the operator, so those two only propose: the chat shows what
+ * would happen and waits for the operator's `y`, and then colinear does it
+ * with the same deterministic `gh` call its own keys make. The agent hears
+ * what GitHub said, not what it hoped.
  */
 export interface AskTools {
   listReviews(filter?: string): string;
@@ -19,6 +26,17 @@ export interface AskTools {
   reviewStatus(pr: string): string;
   addReview(pr: string): Promise<string>;
   startReview(pr: string, instructions?: string): Promise<string>;
+  postReview(pr: string, verdict: 'comment' | 'approve' | 'request_changes'): Promise<string>;
+  mergePr(pr: string, whenReady?: boolean): Promise<string>;
+}
+
+/** What the daemon does once the operator says yes: the calls `p`, `A`, `X`, `!` and `w` make. */
+export interface AskActions {
+  /** post a review; resolves to what happened, rejects with why nothing went up */
+  post(id: string, event: ReviewEvent): Promise<string>;
+  merge(repository: string, number: number, whenReady: boolean): Promise<string>;
+  /** tell a TUI that is not looking at the chat that it is waiting */
+  notify(text: string): void;
 }
 
 export interface AskMessage {
@@ -37,6 +55,10 @@ export interface AskState {
   activity?: string;
   /** messages typed while it was busy, answered in turn */
   queued: number;
+  /** something it wants to do on GitHub, waiting for the operator's y or n */
+  confirm?: { id: string; text: string };
+  /** more waiting behind that one */
+  confirmQueued?: number;
 }
 
 /** A conversation as kept on disk: every message, and the session that resumes it. */
@@ -111,11 +133,72 @@ export class AskStore {
 
 const KEEP = 200;
 
+/**
+ * Over the operator's own denyTools: no file edits, and none of the `gh` and
+ * `git` calls that would reach GitHub around the two tools that ask first.
+ */
+const ASK_DENY = ['Edit', 'Write', 'NotebookEdit', 'Bash(gh pr merge:*)', 'Bash(gh pr review:*)', 'Bash(gh pr comment:*)', 'Bash(gh pr close:*)', 'Bash(gh pr ready:*)', 'Bash(gh pr edit:*)', 'Bash(gh issue:*)', 'Bash(gh api:*)', 'Bash(git push:*)'];
+
+/** What `gh pr view` says about a PR, as far as merging it goes. */
+export interface PrMergeState {
+  state: string;
+  isDraft?: boolean;
+  /** APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED, or empty where no review is required */
+  reviewDecision?: string;
+  /** CLEAN, BLOCKED, BEHIND, DIRTY, UNSTABLE, HAS_HOOKS, UNKNOWN… */
+  mergeStateStatus?: string;
+  autoMergeRequest?: unknown;
+  title?: string;
+}
+
+/**
+ * Whether the agent may propose merging a PR, and the question it puts to
+ * the operator. Merging now wants an approval — the operator asked for
+ * "approved PRs", and a repo that requires none would otherwise merge
+ * anything — and GitHub's own say that it can merge; merge when ready hands
+ * the waiting to GitHub, which holds it to the same rules.
+ */
+export function mergeStep(label: string, pr: PrMergeState, whenReady: boolean): { ask: string } | { refuse: string } {
+  if (pr.state !== 'OPEN') return { refuse: `${label} is ${pr.state.toLowerCase()}, not open` };
+  if (pr.isDraft) return { refuse: `${label} is a draft — it has to be marked ready for review first, which is the operator's to do` };
+  const title = pr.title ? ` — ${pr.title}` : '';
+  if (whenReady) {
+    if (pr.autoMergeRequest) return { refuse: `${label} already merges when ready` };
+    return { ask: `merge ${label} when ready (GitHub merges or queues it once approved and green)${title}` };
+  }
+  if (pr.reviewDecision !== 'APPROVED') {
+    const why = pr.reviewDecision === 'CHANGES_REQUESTED' ? 'has changes requested' : pr.reviewDecision === 'REVIEW_REQUIRED' ? 'is waiting on a review' : 'has no approval';
+    return { refuse: `${label} ${why}, so it is not merged now — merge_pr with when_ready lets GitHub merge it once it is approved and green` };
+  }
+  if (pr.mergeStateStatus === 'DIRTY') return { refuse: `${label} has conflicts with its base — it cannot merge until they are resolved` };
+  if (pr.mergeStateStatus === 'BLOCKED') return { refuse: `${label} is approved but GitHub says it is blocked (checks, or a rule) — merge_pr with when_ready waits for it` };
+  if (pr.mergeStateStatus === 'BEHIND') return { refuse: `${label} is behind its base and the branch must be up to date — merge_pr with when_ready, or update the branch first` };
+  return { ask: `merge ${label} now (approved)${title}` };
+}
+
+/**
+ * Whether the agent may propose posting a review, and the question. The
+ * same refusals `p`, `A` and `X` make, said up front: nothing to post, a
+ * review still running, an empty review that is not a bare approval.
+ */
+export function postStep(r: Review, verdict: 'comment' | 'approve' | 'request_changes'): { ask: string; event: ReviewEvent } | { refuse: string } {
+  const label = `${r.repository}#${r.number}`;
+  if (['reviewing', 'queued', 'posting'].includes(r.status)) return { refuse: `${label} is ${r.status} — wait for it to finish (review_status says when)` };
+  const comments = (r.findings ?? []).filter((f) => f.severity !== 'info').length;
+  const written = !!(r.doc || r.summary);
+  const event: ReviewEvent = verdict === 'approve' ? 'APPROVE' : verdict === 'request_changes' ? 'REQUEST_CHANGES' : 'COMMENT';
+  if (event !== 'APPROVE' && (!written || !comments)) return { refuse: `${label} has no review comments to post${written ? ' (no findings were parsed)' : ' — start_review writes one'}` };
+  const with_ = comments ? ` with colinear's review (${comments} comment${comments === 1 ? '' : 's'})` : '';
+  if (event === 'APPROVE') return { ask: `approve ${label}${with_}`, event };
+  if (event === 'REQUEST_CHANGES') return { ask: `request changes on ${label}${with_}`, event };
+  return { ask: `post colinear's review of ${label} (${comments} comment${comments === 1 ? '' : 's'})`, event };
+}
+
 const PREFACE = `You are colinear's assistant, in a chat with the operator who runs colinear: a terminal tool that dispatches coding agents to issues and runs local pre-reviews of pull requests.
 
 You act on their behalf through the colinear tools: list_reviews, list_tasks, review_status, add_review (put a PR on colinear's review list) and start_review (start colinear's local pre-review of a PR; it runs in the background, so start several and report back rather than waiting). You also have a shell with the GitHub CLI, \`gh\`, for finding things — PRs in a stack (follow each PR's base branch: \`gh pr view <n> -R owner/repo --json baseRefName,headRefName\`, \`gh pr list -R owner/repo --head <branch>\`), a PR's details, a search.
 
-Nothing you do may reach GitHub or the tracker as the operator: do not comment, review, approve, merge, push, or edit issues — colinear's own keys do that, when the operator presses them. Do not edit files.
+Two tools reach GitHub as the operator: post_review (post colinear's review of a PR: its comments, optionally approving or requesting changes) and merge_pr (merge an approved PR, or turn on merge when ready). Use them only when the operator has asked, in this conversation, for that PR to be posted, approved or merged — never on your own initiative. Each one shows the operator what it would do and waits for them to confirm; tell them what happened from the tool's result, and if they declined, leave it. Nothing else you do may reach GitHub or the tracker: never post, comment, review, approve, merge or push through \`gh\` or \`git\`, and never edit issues. Do not edit files.
 
 Keep replies short. Say what you did, as a list when it is a list (each PR as owner/repo#123), and anything you could not do and why. If you need something from the operator, ask it at the end of your reply; they will answer in their next message.`;
 
@@ -132,12 +215,15 @@ export class AskChat {
   private pending: Array<{ conv: string; text: string }> = [];
   private abort?: AbortController;
   private store: AskStore;
+  /** GitHub actions the agent proposed, oldest first, each waiting for y or n */
+  private proposals: Array<{ id: string; text: string; resolve: (yes: boolean) => void }> = [];
   onChange?: (state: AskState) => void;
 
   constructor(
     private cfg: Config,
     /** starts a review the way `r` does — importing a repo you have not got */
     private start: (id: string, opts?: { instructions?: string }) => void,
+    private actions: AskActions,
     dir = join(STATE_DIR, 'ask', 'conversations'),
   ) {
     this.store = new AskStore(dir);
@@ -157,7 +243,27 @@ export class AskChat {
       busy: this.busy,
       activity: this.activity,
       queued: this.pending.length,
+      confirm: this.proposals[0] ? { id: this.proposals[0].id, text: this.proposals[0].text } : undefined,
+      confirmQueued: this.proposals.length > 1 ? this.proposals.length - 1 : undefined,
     };
+  }
+
+  /** the operator's answer to a proposal; the id guards against answering one that has moved on */
+  confirm(id: string, yes: boolean): void {
+    const i = this.proposals.findIndex((p) => p.id === id);
+    if (i < 0) return;
+    const [p] = this.proposals.splice(i, 1);
+    p.resolve(yes);
+    this.changed();
+  }
+
+  /** show what it would do, and wait for y or n */
+  private propose(text: string): Promise<boolean> {
+    return new Promise((resolve) => {
+      this.proposals.push({ id: newId(), text, resolve });
+      this.changed();
+      this.actions.notify(`colinear wants to ${text} — @ to say y or n`);
+    });
   }
 
   /** every saved conversation, newest first */
@@ -195,6 +301,8 @@ export class AskChat {
   /** stop what it is doing now; what was queued is dropped too */
   cancel(): void {
     this.pending = [];
+    // a stopped turn takes back what it was asking
+    for (const p of this.proposals.splice(0)) p.resolve(false);
     this.abort?.abort();
   }
 
@@ -242,7 +350,7 @@ export class AskChat {
         prompt: sessionId ? text : `${PREFACE}\n\n---\n\n${text}`,
         cwd,
         resume: sessionId,
-        permissions: { mode: this.cfg.agentPermissionMode, deny: [...this.cfg.denyTools, 'Edit', 'Write', 'NotebookEdit'] },
+        permissions: { mode: this.cfg.agentPermissionMode, deny: [...this.cfg.denyTools, ...ASK_DENY] },
         agent: { kind: 'ask', label: 'ask colinear', origin: 'you, in the @ chat' },
         callbacks: {
           onActivity: (line) => {
@@ -329,6 +437,40 @@ export class AskChat {
         return r.repo
           ? `started colinear's review of ${t.label} — it shows in :reviews`
           : `${t.label}'s repo is not configured yet: colinear is cloning it and adding it to the repos, then the review starts — it shows in :reviews`;
+      },
+      postReview: async (spec, verdict) => {
+        const t = target(spec);
+        if (!t) return `${spec} is not a pull request — use owner/repo#123 or its URL`;
+        const r = store.getReview(t.id);
+        if (!r) return `${t.label} is not on colinear's review list — start_review reviews it first`;
+        const step = postStep(r, verdict);
+        if ('refuse' in step) return step.refuse;
+        if (!(await this.propose(step.ask))) return `the operator said no — nothing was posted to ${t.label}`;
+        try {
+          return await this.actions.post(t.id, step.event);
+        } catch (err) {
+          return `nothing was posted to ${t.label}: ${String((err as Error)?.message ?? err).slice(0, 300)}`;
+        }
+      },
+      mergePr: async (spec, whenReady) => {
+        const t = target(spec);
+        const pr = parsePrSpec(spec);
+        if (!t || !pr) return `${spec} is not a pull request — use owner/repo#123 or its URL`;
+        let state: PrMergeState;
+        try {
+          const { stdout } = await exec('gh', ['pr', 'view', String(pr.number), '-R', pr.repository, '--json', 'state,isDraft,reviewDecision,mergeStateStatus,autoMergeRequest,title']);
+          state = JSON.parse(stdout) as PrMergeState;
+        } catch (err) {
+          return `could not read ${t.label}: ${String((err as { stderr?: string })?.stderr ?? err).trim().slice(0, 300)}`;
+        }
+        const step = mergeStep(t.label, state, !!whenReady);
+        if ('refuse' in step) return step.refuse;
+        if (!(await this.propose(step.ask))) return `the operator said no — ${t.label} was not merged`;
+        try {
+          return await this.actions.merge(pr.repository, pr.number, !!whenReady);
+        } catch (err) {
+          return `${t.label} was not merged: ${String((err as { stderr?: string })?.stderr ?? (err as Error)?.message ?? err).trim().slice(0, 300)}`;
+        }
       },
     };
   }

@@ -99,11 +99,27 @@ It works it out with the GitHub CLI and colinear's own tools, then says what it 
 - `review_status` for one PR's review;
 - `add_review`, which puts a PR on the review list;
 - `start_review`, which starts colinear's local pre-review of a PR in the background, so it can start
-  several and report back.
+  several and report back;
+- `post_review`, which posts colinear's review of a PR: its comments, an approval, or a request for
+  changes;
+- `merge_pr`, which merges an approved PR, or turns on merge when ready so GitHub merges or queues it
+  once it's approved and green.
 
-It never posts. Commenting, approving, merging and pushing stay keys you press, and it can't edit
-files. It runs under your `agentPermissionMode` and `denyTools`, on Claude Code.
+**Posting and merging wait for you.** The agent only uses `post_review` and `merge_pr` when you've
+asked for it. The chat then shows what it wants to do ("it wants to merge owner/repo#12 now
+(approved)"): `y` does it and `n` declines. If you've closed the chat, a toast says it's waiting.
+colinear does it with the same `gh` call as `p`, `A`, `X`, `!` and `w`, and the agent is told what
+GitHub said. It refuses up front what those keys would refuse: a review with no comments, one still
+running. Merging now needs an approval and GitHub's go-ahead. A PR that is blocked, behind or has
+conflicts is refused, with merge when ready offered instead. `ctrl-x` withdraws whatever it was
+asking.
 
+Nothing else reaches GitHub. Its shell can't run `gh pr merge`, `gh pr review`, `gh pr comment`,
+`gh api` or `git push`, and it can't edit files. It runs under your `agentPermissionMode` and
+`denyTools`, on Claude Code.
+
+- **Scrolling:** `↑`/`↓` scroll the conversation, and so does a touchpad or mouse wheel.
+  `pgup`/`pgdn` move a page. While your message spans several lines, `↑`/`↓` move between its lines.
 - **Messages and replies:** `enter` sends. A message typed while it's working waits its turn. The line
   above the input shows what it's doing right now.
 - **Closing:** `esc` closes the chat and the agent keeps working. When it replies, a toast says so,
