@@ -1886,11 +1886,26 @@ It works it out with the GitHub CLI and colinear's own tools, then says what it 
 <li><code>review_status</code> for one PR's review;</li>
 <li><code>add_review</code>, which puts a PR on the review list;</li>
 <li><code>start_review</code>, which starts colinear's local pre-review of a PR in the background, so it can start
-  several and report back.</li>
+  several and report back;</li>
+<li><code>post_review</code>, which posts colinear's review of a PR: its comments, an approval, or a request for
+  changes;</li>
+<li><code>merge_pr</code>, which merges an approved PR, or turns on merge when ready so GitHub merges or queues it
+  once it's approved and green.</li>
 </ul>
-<p>It never posts. Commenting, approving, merging and pushing stay keys you press, and it can't edit
-files. It runs under your <code>agentPermissionMode</code> and <code>denyTools</code>, on Claude Code.</p>
+<p><strong>Posting and merging wait for you.</strong> The agent only uses <code>post_review</code> and <code>merge_pr</code> when you've
+asked for it. The chat then shows what it wants to do ("it wants to merge owner/repo#12 now
+(approved)"): <code>y</code> does it and <code>n</code> declines. If you've closed the chat, a toast says it's waiting.
+colinear does it with the same <code>gh</code> call as <code>p</code>, <code>A</code>, <code>X</code>, <code>!</code> and <code>w</code>, and the agent is told what
+GitHub said. It refuses up front what those keys would refuse: a review with no comments, one still
+running. Merging now needs an approval and GitHub's go-ahead. A PR that is blocked, behind or has
+conflicts is refused, with merge when ready offered instead. <code>ctrl-x</code> withdraws whatever it was
+asking.</p>
+<p>Nothing else reaches GitHub. Its shell can't run <code>gh pr merge</code>, <code>gh pr review</code>, <code>gh pr comment</code>,
+<code>gh api</code> or <code>git push</code>, and it can't edit files. It runs under your <code>agentPermissionMode</code> and
+<code>denyTools</code>, on Claude Code.</p>
 <ul>
+<li><strong>Scrolling:</strong> <code>↑</code>/<code>↓</code> scroll the conversation, and so does a touchpad or mouse wheel.
+  <code>pgup</code>/<code>pgdn</code> move a page. While your message spans several lines, <code>↑</code>/<code>↓</code> move between its lines.</li>
 <li><strong>Messages and replies:</strong> <code>enter</code> sends. A message typed while it's working waits its turn. The line
   above the input shows what it's doing right now.</li>
 <li><strong>Closing:</strong> <code>esc</code> closes the chat and the agent keeps working. When it replies, a toast says so,
