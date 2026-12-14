@@ -104,12 +104,21 @@ It works it out with the GitHub CLI and colinear's own tools, then says what it 
   so a sweep can start them all, wait, then post;
 - `review_menu`, which presses a key in a PR's workspace, as you would: `p p` posts the comments,
   `p a` approves with the review, `p x` requests changes with it, `m m` merges now, and `m w` turns
-  merge when ready on or off.
+  merge when ready on or off;
+- `list_jobs`, `job_report`, `save_job` and `run_job`, which manage [jobs](views/jobs.md): list
+  them, read a job's last run, create one or change it, and run one now.
 
 **It posts and merges through the workspace's own menus.** `review_menu` is the same `p` and `m`
 menus you press. It has the same items, it says why an item is off when the menu would grey it out,
 and it makes the same calls. `review_status` lists the menu for the agent. It only presses what
 you've asked for.
+
+**It can set up jobs.** Ask for "a job that sweeps the dependabot PRs in owner/repo every weekday at
+9" and it writes the job's prompt, schedule and what it may do. `save_job` asks first, the same way
+a press does, and shows exactly what would be created or changed, e.g. "create job dep sweep: … ·
+runs 0 9 * * 1-5 · may review, approve, merge?". It only grants what you asked for. A job it can't
+create, such as one with a schedule cron doesn't understand, is refused with the reason. Running an
+existing job doesn't ask, because its permissions were approved when it was saved.
 
 **Each press asks you first, unless you tell it not to.** The chat shows the workspace's question
 ("approve owner/repo#12?"): `y` does it and `n` declines. If you've closed the chat, a toast says

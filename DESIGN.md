@@ -314,7 +314,9 @@ same. A press puts the item's own question on the chat's state and blocks until 
 `y` or `n`. The operator can tell it not to ask (`set_confirm`, kept on the conversation, shown in
 the chat's title). The daemon's `runReviewMenu` then calls `Reviewer.post`/`verdict`, or
 `mergeAction` (also behind :pulls' merges), and returns what GitHub said. An agent never reports a
-post it only believes happened. Its shell exists for `gh` lookups such as walking a stack. The `gh` and `git` calls that
+post it only believes happened. Jobs are the other thing it writes: `save_job` goes through the same proposal, its question built by
+`jobPlan` from exactly the fields that would change (grants included). The patch is applied to the job
+as it is when the operator says yes. Its shell exists for `gh` lookups such as walking a stack. The `gh` and `git` calls that
 would post, merge or push are in its deny list, on top of the prompt. Every
 conversation is kept under `ask/conversations/`, and `ctrl+o` reopens one.
 

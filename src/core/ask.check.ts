@@ -1,7 +1,7 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { type AskActions, AskChat, AskStore, type AskConversation, type AskTools } from './ask.js';
+import { type AskActions, AskChat, AskStore, type AskConversation, type AskTools, jobPlan } from './ask.js';
 import { reviewMenu } from './reviewmenu.js';
 import { store as tasks } from './store.js';
 import type { Config, Review } from './types.js';
@@ -49,6 +49,7 @@ const actions: AskActions = {
     ran.push(`${id} ${action.kind}`);
     return `did ${action.kind} on ${id}`;
   },
+  runJob: (id) => ran.push(`job ${id}`),
   notify: (text) => notes.push(text),
 };
 const chat = new AskChat(cfg, () => {}, actions, dir, 10);
@@ -113,6 +114,34 @@ check('a timeout says so', (await (async () => {
   return tools.waitForReviews(['o/r#4'], 0);
 })()).includes('still running'));
 
+// jobs: what would be created or changed is the question; a bad schedule or action is refused
+const plan = (spec: Parameters<typeof jobPlan>[0], j?: Parameters<typeof jobPlan>[1]) => {
+  const p = jobPlan(spec, j);
+  return 'ask' in p ? p.ask : `REFUSED ${p.refuse}`;
+};
+check('a new job says what it may do, even when nothing is granted', plan({ name: 'sweep', prompt: 'review deps' }) === 'create job sweep: prompt "review deps" · may only read and report · runs by hand?', plan({ name: 'sweep', prompt: 'review deps' }));
+check('and its schedule and grants', plan({ name: 'sweep', prompt: 'p', schedule: '0 9 * * 1-5', actions: ['merge', 'review'] }) === 'create job sweep: prompt "p" · runs 0 9 * * 1-5 · may review, merge?');
+check('a new job needs a prompt', plan({ name: 'sweep' }).startsWith('REFUSED'));
+check('a schedule cron does not understand is refused', plan({ name: 'sweep', prompt: 'p', schedule: 'every morning' }).startsWith('REFUSED every morning is not a schedule'));
+check('an action that does not exist is refused', plan({ name: 'sweep', prompt: 'p', actions: ['deploy'] }).startsWith('REFUSED no such job action'));
+
+const tickJob = () => new Promise((r) => setTimeout(r, 0));
+const creating = tools.saveJob({ name: 'Dep sweep', prompt: 'review the dependabot PRs', schedule: '0 9 * * 1-5', actions: ['review', 'approve', 'merge'] });
+await tickJob();
+check('creating a job asks first', chat.get().confirm?.text.startsWith('create job Dep sweep:') === true && !tasks.listJobs().length, JSON.stringify(chat.get().confirm));
+chat.confirm(chat.get().confirm!.id, true);
+check('y creates it', (await creating).startsWith('created Dep sweep'));
+const job = tasks.listJobs().find((j) => j.name === 'Dep sweep');
+check('with its schedule, next run and grants', job?.schedule === '0 9 * * 1-5' && !!job.nextRunAt && job.actions.join() === 'review,approve,merge', JSON.stringify(job));
+const pausing = tools.saveJob({ name: 'dep sweep', paused: true });
+await tickJob();
+check('changing it asks with only what changes', chat.get().confirm?.text === 'change job Dep sweep: paused?', JSON.stringify(chat.get().confirm));
+chat.confirm(chat.get().confirm!.id, false);
+check('n leaves it alone', (await pausing).startsWith('the operator said no') && !tasks.getJob(job!.id)?.paused);
+check('list_jobs shows it', tools.listJobs('dep').includes('Dep sweep · 0 9 * * 1-5') && tools.listJobs('dep').includes('may: review, approve, merge'));
+check('run_job starts it as r does', tools.runJob('DEP SWEEP').startsWith('started') && ran.at(-1) === `job ${job!.id}`);
+check('job_report on a job that never ran says so', tools.jobReport('dep sweep') === 'Dep sweep has never run');
+
 // "you don't need to ask me": the conversation remembers it
 tools.setConfirm(false);
 check('asking off shows', chat.get().confirmOff === true);
@@ -124,6 +153,9 @@ chat.open(id);
 check('the one it was turned off in still does not', chat.get().confirmOff === true);
 tools.setConfirm(true);
 check('and it can be turned back on', !chat.get().confirmOff);
+tools.setConfirm(false);
+check('with asking off, a job change goes straight through', (await tools.saveJob({ name: 'dep sweep', schedule: '' })).startsWith('changed Dep sweep: runs by hand') && !tasks.getJob(job!.id)?.schedule && !tasks.getJob(job!.id)?.nextRunAt);
+tools.setConfirm(true);
 
 if (failures.length) {
   console.error(`ask history: ${failures.length} failed\n  ${failures.join('\n  ')}`);
