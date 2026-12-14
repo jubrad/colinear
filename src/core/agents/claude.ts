@@ -473,6 +473,17 @@ async function runOne(opts: RunSessionOpts): Promise<SessionResult> {
       // isn't used — a deny list that doesn't deny is worse than none.
       ...(permissions?.deny?.length ? { disallowedTools: permissions.deny } : {}),
       ...(mcp ? { mcpServers: { colinear: mcp } } : {}),
+      // colinear's own tools are allowed outright. canUseTool below allows
+      // them too, but auto mode's classifier decides first and can refuse a
+      // call without ever reaching it: it blocked the @ chat's save_job, a
+      // tool that asks the operator itself. An allow rule is settled before
+      // the classifier runs. Each tool carries its own guard (the operator's
+      // y, a clean review), and only the ones this session was granted exist.
+      // The SDK warns (CLAUDE_SDK_CAN_USE_TOOL_SHADOWED) that canUseTool is
+      // skipped for these: that is the point. Verified against a live session
+      // in default mode with a canUseTool that denies everything — refused
+      // without the rule, run with it.
+      ...(mcp ? { allowedTools: ['mcp__colinear', 'mcp__colinear__*'] } : {}),
       ...(outputSchema ? { outputFormat: { type: 'json_schema' as const, schema: outputSchema } } : {}),
       canUseTool: async (toolName, input) => {
         // our own tools post to a channel this agent is already a member of —
