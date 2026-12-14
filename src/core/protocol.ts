@@ -109,6 +109,8 @@ export type Command =
   /** the @ chat's saved conversations, newest first, and opening one again */
   | { name: 'askHistory'; reqId: number }
   | { name: 'askOpen'; id: string }
+  /** y or n to something the @ chat's agent wants to do on GitHub */
+  | { name: 'askConfirm'; id: string; yes: boolean }
   /** every Claude Code and Codex conversation on the daemon's disk, newest first — :sessions */
   | { name: 'diskSessions'; reqId: number }
   /** :pulls — your open PRs (read again when `refresh`), and an action on one */

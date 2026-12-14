@@ -215,8 +215,9 @@ src/core/
                      Plus the seen-map that makes one "new". :agents and the rail both read it;
                      fleet.check.ts holds the grouping and unread rules
   ask.ts             the `@` chat: AskChat (one resumable conversation whose tools read colinear and
-                     add/start local reviews — nothing posts), AskStore (every conversation kept
-                     under ask/conversations)
+                     add/start local reviews; post_review and merge_pr propose and wait for the
+                     operator's y — postStep/mergeStep say what is refused), AskStore (every
+                     conversation kept under ask/conversations)
   disksessions.ts    :sessions — every Claude Code and Codex transcript on disk, described from
                      its first lines (project, branch, title), newest first
   staleness.ts       hideStaleDays: per-view thresholds, and what "quiet" means for a task or review
@@ -245,7 +246,7 @@ src/ui/              presentation primitives: Table (generic sortable), CommandB
                      header + member lines, used by :pulls), KeyMenu.tsx (a prefix key's
                      menu of keys, Helix-style: space, r, p, m, v, s, /), FindPicker.tsx (`space space`:
                      everything colinear holds, narrowed as you type), PromptInput.tsx, HandoffHistory.tsx (every round a
-                     review went to a PR's author, and the answer), SortBar, AskPopup (`@`),
+                     review went to a PR's author, and the answer), SortBar, AskPopup (`@`; askpopup.check.ts renders it), wheel.ts (↑/↓ and a touchpad as a scroll, every arrow of a burst counted),
                      clipboard.ts, modals (Dispatch/EditTask/SubIssue/ReviewOptions — `c` in :reviews, NewIssue — `n` in :issues, NewProject, Job, ReviewDoc, Answer, CreationProgress), and Form.tsx — the pieces new popup forms are built from (one label column, one-line choice rows, a fixed-height help area, key hints, the standard form's sizing), ChatLog.tsx (an agent conversation wrapped and scrollable, plus `Working`, the spinner shown while an agent has something of yours), CodeSearch.tsx (the `/` and `*` popup over the annotated diff), AgentRail.tsx (every agent beside every view, `\`),
                      Header.tsx (the title bar) / Crumbs, format helpers, AppCtx definition (context.ts)
 src/views/           registry.ts maps names/aliases → components + hotkey help; issues/board/tasks/

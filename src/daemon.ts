@@ -89,8 +89,43 @@ export async function runDaemon(): Promise<void> {
   const jobs = new JobRunner(cfg, reviewer);
   /** :pulls — your open PRs, read while someone is looking */
   const myPrs = new MyPrs();
-  /** the @ chat: one conversation with an agent that can run colinear — its reviews start the way `r` does */
-  const ask = new AskChat(cfg, (id, opts) => startReview(id, opts));
+  /**
+   * the @ chat: one conversation with an agent that can run colinear — its
+   * reviews start the way `r` does, and what it posts or merges goes through
+   * the calls `p`/`A`/`X` and `!`/`w` make, once the operator says y
+   */
+  const ask = new AskChat(cfg, (id, opts) => startReview(id, opts), {
+    post: async (id, event) => {
+      if (isDemo(cfg)) throw new Error('the demo reaches no GitHub');
+      const before = store.getReview(id);
+      const label = before ? `${before.repository}#${before.number}` : id;
+      if (event === 'COMMENT') await reviewer.post(id, event);
+      else await reviewer.verdict(id, event === 'APPROVE' ? 'approve' : 'request-changes');
+      // the reviewer keeps what happened on the review, not in a return value
+      const after = store.getReview(id);
+      if (after?.error) throw new Error(after.error);
+      const done = after && (after.posted?.at !== before?.posted?.at || (after.status !== before?.status && ['approved', 'changes_requested', 'commented'].includes(after.status)));
+      if (!done) throw new Error('GitHub did not take it — :reviews has the details');
+      const what = event === 'APPROVE' ? 'approved' : event === 'REQUEST_CHANGES' ? 'requested changes on' : 'posted the review of';
+      return `${what} ${label}${after.posted?.url ? ` — ${after.posted.url}` : ''}`;
+    },
+    merge: async (repository, number, whenReady) => {
+      if (isDemo(cfg)) throw new Error('the demo reaches no GitHub');
+      const id = `${repository}#${number}`;
+      let said: string;
+      if (whenReady) {
+        said = await mergeWhenReady(repository, number, true);
+        myPrs.patch(id, { autoMerge: true });
+      } else {
+        said = `merged ${id} (${await mergePr(repository, number)})`;
+        myPrs.patch(id, null);
+      }
+      void myPrs.refresh([id]);
+      void pollReviewRequests(cfg);
+      return said;
+    },
+    notify: (text) => broadcast({ t: 'toast', text, kind: 'info' }),
+  });
   /** which sessions on disk are behind which PR — read whole, so kept and only re-read when a transcript changes */
   const prSessions = new PrSessionIndex();
   /** colinear's own headless sessions say what they were for */
@@ -468,6 +503,9 @@ export async function runDaemon(): Promise<void> {
         break;
       case 'askHistory':
         reply({ t: 'askHistory', reqId: cmd.reqId, list: ask.history() });
+        break;
+      case 'askConfirm':
+        ask.confirm(cmd.id, cmd.yes);
         break;
       case 'askOpen':
         if (!ask.open(cmd.id)) reply({ t: 'toast', text: 'that conversation is gone', kind: 'err' });

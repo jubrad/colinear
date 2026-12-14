@@ -98,6 +98,8 @@ export interface DispatcherApi {
   /** the @ chat's saved conversations, newest first */
   askHistory(): Promise<AskSummary[]>;
   askOpen(id: string): void;
+  /** y or n to what the @ chat's agent wants to do on GitHub */
+  askConfirm(id: string, yes: boolean): void;
   explainLines(
     id: string,
     file: string,
@@ -457,6 +459,7 @@ export async function connectToDaemon(): Promise<Connection> {
           askReset: () => command({ name: 'askReset' }),
           askCancel: () => command({ name: 'askCancel' }),
           askOpen: (id) => command({ name: 'askOpen', id }),
+          askConfirm: (id, yes) => command({ name: 'askConfirm', id, yes }),
           askHistory: () =>
             new Promise<AskSummary[]>((resolve) => {
               const reqId = nextSearch++;

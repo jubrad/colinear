@@ -5,6 +5,7 @@ import { age } from '../core/fleet.js';
 import { theme } from '../theme.js';
 import { spinner } from './format.js';
 import { TextArea, wrap } from './TextArea.js';
+import { useArrowScroll } from './wheel.js';
 
 /**
  * `@`: a chat with an agent that can run colinear. Ask it for something —
@@ -26,8 +27,11 @@ export function AskPopup(props: {
   /** the saved conversations, newest first */
   onHistory: () => Promise<AskSummary[]>;
   onOpen: (id: string) => void;
+  /** y or n to what it wants to do on GitHub */
+  onConfirm: (id: string, yes: boolean) => void;
 }) {
-  const { state, width, height, now, onSend, onClose, onReset, onCancel, onHistory, onOpen } = props;
+  const { state, width, height, now, onSend, onClose, onReset, onCancel, onHistory, onOpen, onConfirm } = props;
+
   const [draft, setDraft] = useState('');
   /** `ctrl-o`: the past conversations, in place of this one */
   const [history, setHistory] = useState<AskSummary[] | null>(null);
@@ -54,6 +58,14 @@ export function AskPopup(props: {
   const maxBack = Math.max(0, lines.length - room);
   const from = Math.max(0, lines.length - room - Math.min(back, maxBack));
   const shown = lines.slice(from, from + room);
+  /** it is waiting on a y or n: the keyboard answers that, and the input waits */
+  const asking = !history && state.confirm ? state.confirm : undefined;
+  // ↑/↓ scroll the conversation while the message is one line — which is also
+  // what a touchpad or wheel does, since the terminal turns scrolling into
+  // arrow keys in a full-screen app (index.tsx asks for that). A message of
+  // several lines keeps them to move between its lines; pgup/pgdn scroll either way.
+  const arrows = !draft.includes('\n');
+  useArrowScroll(!history && arrows, (lines) => setBack((b) => Math.max(0, Math.min(maxBack, b - lines))));
 
   const openHistory = () => {
     setPick(0);
@@ -79,6 +91,10 @@ export function AskPopup(props: {
       return;
     }
     if (key.escape) return onClose();
+    if (asking && (input === 'y' || input === 'n')) {
+      setBack(0);
+      return onConfirm(asking.id, input === 'y');
+    }
     if (key.ctrl && input === 'o') return openHistory();
     if (key.pageUp) return setBack((b) => Math.min(maxBack, b + room - 1));
     if (key.pageDown) return setBack((b) => Math.max(0, b - (room - 1)));
@@ -95,7 +111,7 @@ export function AskPopup(props: {
         <Text bold color={theme.key}>
           ask colinear
         </Text>
-        <Text dimColor> — it can find PRs, add them to reviews and start local reviews; it never posts</Text>
+        <Text dimColor> — it finds PRs, adds them to reviews and starts local reviews; it posts or merges only when you say y</Text>
       </Text>
       {history ? (
         <Box flexDirection="column" height={room + 4}>
@@ -136,9 +152,18 @@ export function AskPopup(props: {
         )}
       </Box>
       )}
-      {!history && (
+      {asking && (
+      <Text wrap="truncate">
+        <Text bold color={theme.warn}>{`it wants to ${asking.text}`}</Text>
+        <Text color={theme.key}> y</Text>
+        <Text dimColor> does it · </Text>
+        <Text color={theme.key}>n</Text>
+        <Text dimColor> declines{state.confirmQueued ? ` · ${state.confirmQueued} more after this` : ''}</Text>
+      </Text>
+      )}
+      {!history && !asking && (
       <Text wrap="truncate" color={state.busy ? theme.warn : theme.dim}>
-        {state.busy ? `${spinner(now)} ${state.activity ?? 'working…'}${state.queued ? ` · ${state.queued} more queued` : ''}` : back ? `↑ ${back} lines up · pgdn` : ' '}
+        {state.busy ? `${spinner(now)} ${state.activity ?? 'working…'}${state.queued ? ` · ${state.queued} more queued` : ''}` : back ? `↑ ${back} lines up · ↓/pgdn` : ' '}
       </Text>
       )}
       {!history && <Text color={theme.border}>{'─'.repeat(Math.max(0, width))}</Text>}
@@ -146,7 +171,7 @@ export function AskPopup(props: {
       <TextArea
         value={draft}
         onChange={setDraft}
-        focus
+        focus={!asking}
         width={width}
         height={2}
         submitOnEnter
@@ -162,7 +187,9 @@ export function AskPopup(props: {
       <Text dimColor wrap="truncate">
         {history
           ? 'i/k pick · enter opens it · ctrl-n new conversation · esc back'
-          : `enter sends · pgup/pgdn scroll · ${state.busy ? 'ctrl-x stops it · ' : ''}ctrl-o past conversations · ctrl-n new · esc closes (it keeps working)`}
+          : asking
+            ? 'y does it · n declines · ↑/↓ pgup/pgdn scroll · esc closes (it waits)'
+            : `enter sends · ↑/↓ pgup/pgdn scroll · ${state.busy ? 'ctrl-x stops it · ' : ''}ctrl-o past conversations · ctrl-n new · esc closes (it keeps working)`}
       </Text>
     </Box>
   );

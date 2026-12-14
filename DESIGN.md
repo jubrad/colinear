@@ -305,10 +305,14 @@ delivered into the running conversation. The prompt limits agents to the family'
 rule, with no `crossSessionInbound` override, and a message can never grant a permission.
 
 **The `@` chat is a session in the daemon** (`core/ask.ts`), so it outlives the TUI. Each message
-resumes the same conversation, and messages typed mid-turn wait for it. Its colinear tools only
-read and start local work: list reviews and tasks, a review's status, add a PR to the list, start
-a pre-review. Nothing it does may post: the prompt forbids it, and posting, approving and merging
-stay keys the operator presses. Its shell exists for `gh` lookups such as walking a stack. Every
+resumes the same conversation, and messages typed mid-turn wait for it. Most of its colinear tools
+read or start local work: list reviews and tasks, a review's status, add a PR to the list, start a
+pre-review. Two reach GitHub, `post_review` and `merge_pr`, and neither acts on its own. The tool
+puts a proposal on the chat's state and blocks until the operator presses `y` or `n` in the popup.
+On `y` the daemon runs the deterministic call the keys make (`Reviewer.post`/`verdict`, `mergePr`,
+`mergeWhenReady`) and returns what GitHub said. An agent never reports a post it only believes
+happened. Its shell exists for `gh` lookups such as walking a stack. The `gh` and `git` calls that
+would post, merge or push are in its deny list, on top of the prompt. Every
 conversation is kept under `ask/conversations/`, and `ctrl+o` reopens one.
 
 **`:sessions` reads transcripts, not the registry.** `core/disksessions.ts` lists every Claude
