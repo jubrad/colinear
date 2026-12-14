@@ -2384,11 +2384,14 @@ rule, with no <code>crossSessionInbound</code> override, and a message can never
 <p><strong>The <code>@</code> chat is a session in the daemon</strong> (<code>core/ask.ts</code>), so it outlives the TUI. Each message
 resumes the same conversation, and messages typed mid-turn wait for it. Most of its colinear tools
 read or start local work: list reviews and tasks, a review's status, add a PR to the list, start a
-pre-review. Two reach GitHub, <code>post_review</code> and <code>merge_pr</code>, and neither acts on its own. The tool
-puts a proposal on the chat's state and blocks until the operator presses <code>y</code> or <code>n</code> in the popup.
-On <code>y</code> the daemon runs the deterministic call the keys make (<code>Reviewer.post</code>/<code>verdict</code>, <code>mergePr</code>,
-<code>mergeWhenReady</code>) and returns what GitHub said. An agent never reports a post it only believes
-happened. Its shell exists for <code>gh</code> lookups such as walking a stack. The <code>gh</code> and <code>git</code> calls that
+pre-review. One reaches GitHub: <code>review_menu</code>, which presses the PR workspace's <code>p</code> and <code>m</code> menus by
+key. Those menus are data (<code>core/reviewmenu.ts</code>), and <code>ReviewsView</code> draws its key menus from the
+same items, so the agent can't do anything a key can't, and the reasons an item is disabled are the
+same. A press puts the item's own question on the chat's state and blocks until the operator presses
+<code>y</code> or <code>n</code>. The operator can tell it not to ask (<code>set_confirm</code>, kept on the conversation, shown in
+the chat's title). The daemon's <code>runReviewMenu</code> then calls <code>Reviewer.post</code>/<code>verdict</code>, or
+<code>mergeAction</code> (also behind :pulls' merges), and returns what GitHub said. An agent never reports a
+post it only believes happened. Its shell exists for <code>gh</code> lookups such as walking a stack. The <code>gh</code> and <code>git</code> calls that
 would post, merge or push are in its deny list, on top of the prompt. Every
 conversation is kept under <code>ask/conversations/</code>, and <code>ctrl+o</code> reopens one.</p>
 <p><strong><code>:sessions</code> reads transcripts, not the registry.</strong> <code>core/disksessions.ts</code> lists every Claude
@@ -2635,7 +2638,7 @@ without re-ranking anything.</p>
 definition and its last 20 runs together, and a run's report travels with it, so <code>:jobs</code> reads it
 like any other row. The daemon's <code>JobRunner</code> (<code>core/jobs.ts</code>) owns the clock and the runs. The view
 writes definitions through the store like any mirror, and asks the daemon to run or cancel.</p>
-<p><strong>The security profile is the tool list.</strong> A job's colinear actions (<code>review</code>, <code>approve</code>, <code>comment</code>)
+<p><strong>The security profile is the tool list.</strong> A job's colinear actions (<code>review</code>, <code>approve</code>, <code>comment</code>, <code>merge</code>)
 are tools in the in-process <code>colinear</code> MCP server, which the coordinator's family tools also use.
 Only granted ones are built, so an ungranted action doesn't exist in the session rather than being
 refused at call time. They're closed over the job and its run, so every call is recorded on the run
@@ -2643,7 +2646,8 @@ with no parameter for the agent to misreport.</p>
 <p><strong>Through colinear, not around it.</strong> <code>approve_pr</code> calls <code>reviewer.verdict</code>, the same deterministic
 <code>gh api</code> post <code>a</code> makes, and refuses unless the PR has a finished colinear review of its <em>current
 head</em> with no finding asking for a change. That's why the dependabot job has to review first: there
-is no path to an approval colinear hasn't read. <code>review_pr</code> adopts the PR into <code>:reviews</code> (it
+is no path to an approval colinear hasn't read. <code>merge_when_ready_pr</code> is held to the same bar and
+then makes <code>m w</code>'s <code>mergeWhenReady</code> call; GitHub still enforces the repo's approvals and checks. <code>review_pr</code> adopts the PR into <code>:reviews</code> (it
 usually isn't asking for your review) and awaits <code>reviewer.start</code>, which resolves when the session
 ends.</p>
 <p><strong>User settings are opt-in.</strong> Every session loads only <code>project</code> settings. A job with <code>user tools</code>

@@ -1887,19 +1887,25 @@ It works it out with the GitHub CLI and colinear's own tools, then says what it 
 <li><code>add_review</code>, which puts a PR on the review list;</li>
 <li><code>start_review</code>, which starts colinear's local pre-review of a PR in the background, so it can start
   several and report back;</li>
-<li><code>post_review</code>, which posts colinear's review of a PR: its comments, an approval, or a request for
-  changes;</li>
-<li><code>merge_pr</code>, which merges an approved PR, or turns on merge when ready so GitHub merges or queues it
-  once it's approved and green.</li>
+<li><code>wait_for_reviews</code>, which waits for the reviews it started to finish and says how each came out,
+  so a sweep can start them all, wait, then post;</li>
+<li><code>review_menu</code>, which presses a key in a PR's workspace, as you would: <code>p p</code> posts the comments,
+  <code>p a</code> approves with the review, <code>p x</code> requests changes with it, <code>m m</code> merges now, and <code>m w</code> turns
+  merge when ready on or off.</li>
 </ul>
-<p><strong>Posting and merging wait for you.</strong> The agent only uses <code>post_review</code> and <code>merge_pr</code> when you've
-asked for it. The chat then shows what it wants to do ("it wants to merge owner/repo#12 now
-(approved)"): <code>y</code> does it and <code>n</code> declines. If you've closed the chat, a toast says it's waiting.
-colinear does it with the same <code>gh</code> call as <code>p</code>, <code>A</code>, <code>X</code>, <code>!</code> and <code>w</code>, and the agent is told what
-GitHub said. It refuses up front what those keys would refuse: a review with no comments, one still
-running. Merging now needs an approval and GitHub's go-ahead. A PR that is blocked, behind or has
-conflicts is refused, with merge when ready offered instead. <code>ctrl-x</code> withdraws whatever it was
-asking.</p>
+<p><strong>It posts and merges through the workspace's own menus.</strong> <code>review_menu</code> is the same <code>p</code> and <code>m</code>
+menus you press. It has the same items, it says why an item is off when the menu would grey it out,
+and it makes the same calls. <code>review_status</code> lists the menu for the agent. It only presses what
+you've asked for.</p>
+<p><strong>Each press asks you first, unless you tell it not to.</strong> The chat shows the workspace's question
+("approve owner/repo#12?"): <code>y</code> does it and <code>n</code> declines. If you've closed the chat, a toast says
+it's waiting. <code>ctrl-x</code> withdraws a pending question. Tell it you don't need to be asked and it
+stops asking for the rest of that conversation; the chat's title line says so while it's off. Tell
+it to ask again to turn asking back on. A new conversation always asks. The agent is told what
+GitHub said, not what it expected.</p>
+<p>For example: "you don't need to ask me. Review every open dependabot PR in owner/repo, post the
+reviews, and turn on merge when ready for the clean ones." To run that every morning without
+being there, make it a <a href="views/jobs/#a-hands-off-dependency-sweep">job</a>.</p>
 <p>Nothing else reaches GitHub. Its shell can't run <code>gh pr merge</code>, <code>gh pr review</code>, <code>gh pr comment</code>,
 <code>gh api</code> or <code>git push</code>, and it can't edit files. It runs under your <code>agentPermissionMode</code> and
 <code>denyTools</code>, on Claude Code.</p>

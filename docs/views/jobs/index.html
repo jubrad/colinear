@@ -1070,6 +1070,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="What a job may do">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#a-hands-off-dependency-sweep" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A hands-off dependency sweep
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1540,6 +1557,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="What a job may do">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#a-hands-off-dependency-sweep" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A hands-off dependency sweep
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1685,6 +1719,10 @@ It can read and report, and nothing else, until you grant more:</p>
 <td><code>comment_pr</code>: posts a review's findings to the PR as comments, the same as <code>p</code> in <code>:reviews</code>.</td>
 </tr>
 <tr>
+<td><code>merge</code></td>
+<td><code>merge_when_ready_pr</code>: turns on merge when ready, the same as <code>m w</code> in a PR's workspace. GitHub then merges the PR, or adds it to the merge queue, once its approvals and checks are met. <strong>Refused</strong> on the same terms as <code>approve</code>, and for a draft.</td>
+</tr>
+<tr>
 <td><code>user tools</code></td>
 <td>loads your user-level Claude settings into the session, which brings your own MCP servers with them. This is how a job gets Slack or Linear: connect those MCP servers in your Claude settings, then turn this on for the job.</td>
 </tr>
@@ -1704,6 +1742,18 @@ exactly what reached GitHub.</p>
 <p>Actions go through colinear rather than the agent's own <code>gh</code> because colinear records them and
 posts deterministically. That's why approving takes a colinear review first: the job can't approve
 anything colinear hasn't read.</p>
+<h3 id="a-hands-off-dependency-sweep">A hands-off dependency sweep<a class="headerlink" href="#a-hands-off-dependency-sweep" title="Permanent link">&para;</a></h3>
+<p>Grant <code>review</code>, <code>approve</code>, <code>comment</code> and <code>merge</code>, give it a schedule such as <code>0 9 * * 1-5</code>, and a
+prompt like:</p>
+<blockquote>
+<p>Find the open dependency PRs in owner/repo (<code>gh pr list -R owner/repo --author app/dependabot</code>,
+and Renovate's too). Review each with review_pr. If its review is clean, approve it and turn on
+merge when ready. If it has findings, post them with comment_pr and leave it.</p>
+</blockquote>
+<p>Each morning, the clean ones are approved and merge themselves once CI passes, or join the merge
+queue. The others get colinear's comments. The run's report lists what happened to each, and
+<em>through colinear</em> lists every action that reached GitHub. Nothing unreviewed is approved or merged:
+both refuse a PR without a clean colinear review of its current head.</p>
 <h2 id="schedules">Schedules<a class="headerlink" href="#schedules" title="Permanent link">&para;</a></h2>
 <p>The form takes a cron expression (minute, hour, day of month, month, weekday). It shows when the
 expression next fires as you type, and refuses one that doesn't parse:</p>
