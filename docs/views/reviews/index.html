@@ -2062,14 +2062,21 @@ left, and the preview on the right with the rest.</p>
                                                  │ src/ui/AnnotatedDiff.tsx    +88  -12  ▆▆▆▆    │
                                                  └───────────────────────────────────────────────┘
 </code></pre></div>
-<p>The preview holds <strong>every finding</strong>, ordered for reading from a list — the lead, then blocking down
-to praise, annotations last — and <strong>the files the PR changes</strong>, each with what it adds and removes
-and a bar to its scale. The file list comes from the review's checkout, read once the cursor
-settles on a row; a PR not checked out yet shows only its totals until <code>r</code> checks it out.</p>
+<p>The preview holds:
+- <strong>The author's description</strong> of the PR. Markdown that only decorates is stripped, and HTML comments
+  (what PR templates leave behind) are dropped. A long description gets whatever room the rest
+  doesn't need and ends with "… N more lines"; <code>o</code> opens the PR for the whole thing.
+- <strong>Every finding</strong>, ordered for reading from a list: the lead, then blocking down to praise,
+  annotations last.
+- <strong>The line summary</strong>, followed by <strong>the files the PR changes</strong>, each with what it adds and removes
+  and a bar to its scale.</p>
+<p>The description and file counts are read from GitHub when the workspace opens, and again when the PR
+gets new commits. They show before anything is checked out. Once the review has a checkout, the
+file list comes from its local diff instead.</p>
 <p><code>l</code> (or <code>→</code>) moves into the preview, where <code>i</code>/<code>k</code> walk the findings and <strong><code>enter</code> opens the
 annotated diff on the one you are on</strong>, not at the top. <code>j</code>, <code>←</code> or <code>esc</code> step back out of it. Every
 other key — <code>r</code>, <code>p</code>, <code>m</code>, <code>s</code>, <code>o</code> — acts on the PR from either side.</p>
-<p>Narrower than that, the detail pane stacks under the row.</p>
+<p>Narrower than that, the same preview stacks under the row, with the description and the files too.</p>
 <h2 id="what-wants-you">What wants you<a class="headerlink" href="#what-wants-you" title="Permanent link">&para;</a></h2>
 <p>:pulls decides that now, with its sections: <strong>Needs your review</strong> (asked of you by name, or added by
 you), <strong>Needs your team's review</strong> (it reached you through a team, so anyone on it can take it), and
