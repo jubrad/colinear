@@ -563,6 +563,13 @@ export interface ReviewFinding {
 }
 
 /** An LLM pre-review of someone else's PR; the operator decides what to post. */
+/** A file a PR changes, as GitHub counts it. */
+export interface PrFile {
+  path: string;
+  additions: number;
+  deletions: number;
+}
+
 export interface Review {
   /** stable key: "<owner>/<repo>#<number>" */
   id: string;
@@ -578,6 +585,10 @@ export interface Review {
   additions: number;
   deletions: number;
   changedFiles: number;
+  /** the author's description of the PR, as GitHub has it — read when its workspace opens */
+  description?: string;
+  /** each file the PR changes, with GitHub's counts: the breakdown before anything is checked out */
+  prFiles?: PrFile[];
   updatedAt: string;
   /** when the PR was opened */
   createdAt?: string;

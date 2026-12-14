@@ -10,6 +10,7 @@ import { log } from './log.js';
 import { notify } from './notify.js';
 import {
   deletePendingReviews,
+  aboutPr,
   fetchPrDetails,
   fetchReviewThread,
   formatThread,
@@ -326,13 +327,7 @@ export class Reviewer {
     try {
       store.addReviewActivity(id, `reading ${review.repository}#${review.number}`);
       const details = await fetchPrDetails(review);
-      store.updateReview(id, {
-        headRefName: details.headRefName,
-        baseRefName: details.baseRefName,
-        additions: details.additions,
-        deletions: details.deletions,
-        changedFiles: details.changedFiles,
-      });
+      store.updateReview(id, aboutPr(details));
 
       const worktree = await this.checkout(review, id, details.headRefName, details.baseRefName);
       store.updateReview(id, { worktree });
@@ -946,13 +941,7 @@ export class Reviewer {
       if (!review?.repo || (review.worktree && existsSync(review.worktree))) return;
       store.addReviewActivity(id, `checking out ${review.repository}#${review.number} to read — no agent runs`);
       const details = await fetchPrDetails(review);
-      store.updateReview(id, {
-        headRefName: details.headRefName,
-        baseRefName: details.baseRefName,
-        additions: details.additions,
-        deletions: details.deletions,
-        changedFiles: details.changedFiles,
-      });
+      store.updateReview(id, aboutPr(details));
       const worktree = await this.checkout(review, id, details.headRefName, details.baseRefName);
       store.updateReview(id, { worktree });
     })()

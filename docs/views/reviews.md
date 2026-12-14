@@ -33,16 +33,24 @@ left, and the preview on the right with the rest.
                                                  └───────────────────────────────────────────────┘
 ```
 
-The preview holds **every finding**, ordered for reading from a list — the lead, then blocking down
-to praise, annotations last — and **the files the PR changes**, each with what it adds and removes
-and a bar to its scale. The file list comes from the review's checkout, read once the cursor
-settles on a row; a PR not checked out yet shows only its totals until `r` checks it out.
+The preview holds:
+- **The author's description** of the PR. Markdown that only decorates is stripped, and HTML comments
+  (what PR templates leave behind) are dropped. A long description gets whatever room the rest
+  doesn't need and ends with "… N more lines"; `o` opens the PR for the whole thing.
+- **Every finding**, ordered for reading from a list: the lead, then blocking down to praise,
+  annotations last.
+- **The line summary**, followed by **the files the PR changes**, each with what it adds and removes
+  and a bar to its scale.
+
+The description and file counts are read from GitHub when the workspace opens, and again when the PR
+gets new commits. They show before anything is checked out. Once the review has a checkout, the
+file list comes from its local diff instead.
 
 `l` (or `→`) moves into the preview, where `i`/`k` walk the findings and **`enter` opens the
 annotated diff on the one you are on**, not at the top. `j`, `←` or `esc` step back out of it. Every
 other key — `r`, `p`, `m`, `s`, `o` — acts on the PR from either side.
 
-Narrower than that, the detail pane stacks under the row.
+Narrower than that, the same preview stacks under the row, with the description and the files too.
 
 ## What wants you
 

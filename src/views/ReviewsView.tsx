@@ -254,11 +254,15 @@ export function ReviewsView(props: { param?: string }) {
   // once the cursor settles rather than on every row it passes over: holding j
   // through twenty PRs should not be twenty `git diff`s.
   useEffect(() => {
-    if (!wide || !selected?.worktree || diffs[selected.id] !== undefined) return;
+    if (!selected?.worktree || diffs[selected.id] !== undefined) return;
     const id = selected.id;
     const t = setTimeout(() => ctx.dispatcher.reviewDiff(id, expanded[id]), 250);
     return () => clearTimeout(t);
-  }, [wide, selected?.id, selected?.worktree, selected ? diffs[selected.id] : undefined]);
+  }, [selected?.id, selected?.worktree, selected ? diffs[selected.id] : undefined]);
+  // what the author wrote and the files, from GitHub: on opening, and again when the PR moves
+  useEffect(() => {
+    if (selected) ctx.dispatcher.prAbout?.(selected.id);
+  }, [selected?.id, selected?.headSha]);
   const selectedDiff = selected ? diffs[selected.id] : undefined;
   const stats = useMemo(() => (selectedDiff ? fileStats(parseDiff(selectedDiff)) : undefined), [selectedDiff]);
 
@@ -569,6 +573,12 @@ export function ReviewsView(props: { param?: string }) {
   const visible = wide ? Math.max(3, splitHeight - 2) : Math.max(3, ctx.size.rows - 16);
   const start = Math.max(0, Math.min(at - Math.floor(visible / 2), rows.length - visible));
   const window = rows.slice(start, start + visible);
+  // stacked: the PR's pane takes what the list above it leaves — its margin,
+  // column header, rows and scroll line, and the prompts under it
+  const stackedHeight = Math.max(
+    8,
+    pane.height - 1 - (2 + Math.max(1, window.length) + (rows.length > visible ? 1 : 0)) - (noting ? 1 : 0) - (confirm ? 3 : 0),
+  );
 
   if (reading && selected && annotated) {
     return (
@@ -813,32 +823,21 @@ export function ReviewsView(props: { param?: string }) {
       </Box>
 
       {selected && (
-        <Detail
+        <Preview
           review={shown!}
           now={ctx.now}
+          width={pane.width - 1}
+          height={stackedHeight}
+          findings={ordered}
+          findIdx={findAt}
+          focused={false}
+          stats={stats}
+          loadingStats={Boolean(selected.worktree) && selectedDiff === undefined}
           resumeHint={(id) => {
             const owner = sessionRuntime(selected);
             return (owner ? agentNamed(ctx.cfg, owner) : agentFor(ctx.cfg)).resumeHint(id);
           }}
         />
-      )}
-
-      {selected?.question && (
-        <Box flexDirection="column" borderStyle="round" borderColor={theme.info} paddingX={1}>
-          {selected.question.questions.map((q, qi) => (
-            <Box key={`${qi}-${q.text.slice(0, 12)}`} flexDirection="column">
-              <Text color={theme.info} bold wrap="wrap">
-                ? {q.header ? `[${q.header}] ` : ''}{q.text}
-              </Text>
-              {q.options.map((opt, i) => (
-                <Text key={opt.label} color={theme.info} wrap="wrap">
-                  {'  '}{i + 1}. {opt.label}
-                  {opt.description ? <Text dimColor> — {opt.description}</Text> : null}
-                </Text>
-              ))}
-            </Box>
-          ))}
-        </Box>
       )}
         </>
       )}
@@ -1006,57 +1005,6 @@ function DetailHead(props: { review: Review; now: number; resumeHint: (id: strin
   );
 }
 
-function Detail(props: { review: Review; now: number; resumeHint: (id: string) => string | undefined }) {
-  const { review } = props;
-  const findings = (review.findings ?? []).filter((f) => !isFileNote(f));
-  const blocking = findings.filter((f) => f.severity === 'blocking').length;
-  return (
-    <Box flexDirection="column" flexGrow={1} marginTop={1} borderStyle="single" borderColor={theme.border} paddingX={1} overflow="hidden">
-      <DetailHead {...props} />
-
-      {review.summary ? (
-        <>
-          <Text> </Text>
-          <Text wrap="wrap">{`${review.summary.slice(0, 240)}${review.summary.length > 240 ? '…' : ''}`}</Text>
-          <Text> </Text>
-          <Text bold color={theme.header}>
-            {findings.length} finding{findings.length === 1 ? '' : 's'}
-            {blocking ? <Text color={theme.err}> · {blocking} blocking</Text> : null}
-            <Text dimColor> — enter reads the full review, p posts, A approves, X requests changes</Text>
-          </Text>
-          {findings.slice(0, 4).map((f, i) => (
-            <Text key={`${f.file}-${i}`} wrap="truncate">
-              <Text color={f.severity ? (SEVERITY_COLOR[f.severity] ?? theme.dim) : theme.accent}>
-                {(f.severity ?? 'lead').padEnd(9)}
-              </Text>
-              <Text dimColor>
-                {f.file ? `${f.file}${f.line ? `:${f.line}` : ''} ` : ''}
-              </Text>
-              {f.comment}
-            </Text>
-          ))}
-          {findings.length > 4 && <Text dimColor>… {findings.length - 4} more (enter)</Text>}
-        </>
-      ) : ACTIVE.includes(review.status) ? (
-        <>
-          <Text> </Text>
-          <Text dimColor>
-            {review.activity.length} step{review.activity.length === 1 ? '' : 's'} · s attaches to this session
-          </Text>
-          {review.activity.slice(-8).map((line, i) => (
-            <Text key={`${i}-${line.slice(0, 12)}`} dimColor wrap="truncate">
-              {line}
-            </Text>
-          ))}
-          {!review.activity.length && <Text dimColor>starting…</Text>}
-        </>
-      ) : (
-        <Text dimColor>no pre-review yet — r r checks the PR out and reads the diff</Text>
-      )}
-    </Box>
-  );
-}
-
 /** Narrower than this, the list and the preview stack — the list needs its title, the preview its findings. */
 const SPLIT_MIN = 140;
 
@@ -1127,7 +1075,10 @@ function Preview(props: {
   loadingStats: boolean;
   resumeHint: (id: string) => string | undefined;
 }) {
-  const { review, now, findings, findIdx, focused, stats } = props;
+  const { review, now, findings, findIdx, focused } = props;
+  // the local diff's counts once there is a checkout; GitHub's until then
+  const stats: FileStat[] | undefined =
+    props.stats ?? (review.prFiles?.length ? review.prFiles.map((f) => ({ file: f.path, added: f.additions, removed: f.deletions })) : undefined);
   // border and padding: two columns a side, a row top and bottom
   const w = Math.max(20, props.width - 4);
   const h = Math.max(4, props.height - 2);
@@ -1155,8 +1106,18 @@ function Preview(props: {
         return `others: ${people.slice(0, 4).join(', ')}${people.length > 4 ? ` +${people.length - 4}` : ''} · ${inline} inline${verdicts.length ? ` · ${verdicts.join(', ')}` : ''}`;
       })()
     : '';
+  // the author's description: what the PR says it does, before what colinear made of it
+  const described = review.description ? aboutLines(review.description, w) : [];
+  const roomBefore = h - headRows(review) - 1 - (othersLine ? 1 : 0) - questionRows;
+  // whatever the summary, findings and files don't want — and never less than
+  // a third of the pane (at least a few rows) when the description is long
+  const othersWant = (review.summary ? 4 : 2) + (findings.length ? 2 + findings.length : 0) + 2 + (props.stats ?? review.prFiles ?? []).length;
+  const descRows = described.length ? Math.min(described.length, Math.max(3, Math.floor(roomBefore / 3), roomBefore - 2 - othersWant)) : 0;
+  const description = described.slice(0, descRows);
+  if (described.length > descRows && descRows) description[descRows - 1] = `… ${described.length - descRows + 1} more lines — o opens the PR`;
   const used =
     headRows(review) +
+    (descRows ? 2 + descRows : 0) +
     1 +
     (othersLine ? 1 : 0) +
     questionRows +
@@ -1228,6 +1189,20 @@ function Preview(props: {
           ))}
         </Box>
       ))}
+
+      {description.length > 0 && (
+        <>
+          <Text> </Text>
+          <Text bold color={theme.header} wrap="truncate">
+            description <Text dimColor>— {review.author}</Text>
+          </Text>
+          {description.map((line, i) => (
+            <Text key={`d${i}`} wrap="truncate" dimColor={i === descRows - 1 && described.length > descRows}>
+              {line || ' '}
+            </Text>
+          ))}
+        </>
+      )}
 
       {summary.length > 0 && (
         <>
@@ -1314,6 +1289,30 @@ function Preview(props: {
       {filesMore ? <Text dimColor>… {fileCount - filesRows} more — enter, then ] and [ walk them</Text> : null}
     </Box>
   );
+}
+
+/**
+ * A PR description as rows of the pane: the author's line breaks kept, long
+ * lines wrapped, runs of blank lines down to one, and the markdown that only
+ * decorates — headings' hashes, bold, image tags — taken off.
+ */
+export function aboutLines(text: string, width: number): string[] {
+  const out: string[] = [];
+  for (const raw of text.replace(/\r/g, '').split('\n')) {
+    const line = raw
+      .replace(/^#{1,6}\s+/, '')
+      .replace(/\*\*(.+?)\*\*/g, '$1')
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, '[image]')
+      .replace(/<img[^>]*>/gi, '[image]')
+      .trimEnd();
+    if (!line.trim()) {
+      if (out.length && out[out.length - 1] !== '') out.push('');
+      continue;
+    }
+    out.push(...wrapText(line, width));
+  }
+  while (out.length && out[out.length - 1] === '') out.pop();
+  return out;
 }
 
 function statusGlyph(r: Review): string {

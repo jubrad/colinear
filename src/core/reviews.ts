@@ -105,6 +105,7 @@ export interface PrDetails {
   deletions: number;
   changedFiles: number;
   body: string;
+  files?: Array<{ path: string; additions: number; deletions: number }>;
 }
 
 export const reviewId = (repository: string, number: number) => `${repository}#${number}`;
@@ -747,6 +748,23 @@ export async function adoptReview(cfg: Config, spec: string): Promise<Review> {
   return review;
 }
 
+/**
+ * What a PR's workspace shows about it, from a details read: the author's
+ * description (HTML comments out — templates leave their instructions in
+ * them) and GitHub's per-file counts.
+ */
+export function aboutPr(d: PrDetails): Pick<Review, 'description' | 'prFiles' | 'additions' | 'deletions' | 'changedFiles' | 'headRefName' | 'baseRefName'> {
+  return {
+    description: d.body.replace(/<!--[\s\S]*?-->/g, '').trim() || undefined,
+    prFiles: (d.files ?? []).map((f) => ({ path: f.path, additions: f.additions, deletions: f.deletions })),
+    additions: d.additions,
+    deletions: d.deletions,
+    changedFiles: d.changedFiles,
+    headRefName: d.headRefName,
+    baseRefName: d.baseRefName,
+  };
+}
+
 /** Fields the search endpoint doesn't return; needed before checking out. */
 export async function fetchPrDetails(review: Review): Promise<PrDetails> {
   const { stdout } = await exec(
@@ -754,7 +772,7 @@ export async function fetchPrDetails(review: Review): Promise<PrDetails> {
     [
       'pr', 'view', String(review.number),
       '--repo', review.repository,
-      '--json', 'headRefName,baseRefName,additions,deletions,changedFiles,body',
+      '--json', 'headRefName,baseRefName,additions,deletions,changedFiles,body,files',
     ],
     { maxBuffer: 10 * 1024 * 1024 },
   );
