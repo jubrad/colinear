@@ -216,7 +216,8 @@ src/core/
                      fleet.check.ts holds the grouping and unread rules
   ask.ts             the `@` chat: AskChat (one resumable conversation whose tools read colinear and
                      add/start local reviews; review_menu presses a PR's p/m menus, waiting for the
-                     operator's y unless set_confirm turned that off), AskStore (every
+                     operator's y unless set_confirm turned that off; list/save/run jobs, save
+                     asked first too — jobPlan says what it would change), AskStore (every
                      conversation kept under ask/conversations)
   reviewmenu.ts      a PR workspace's p and m menus as data: items, why one is off, the action —
                      ReviewsView draws them and the @ chat's agent presses them

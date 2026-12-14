@@ -136,6 +136,7 @@ export async function runDaemon(): Promise<void> {
       }
       return said;
     },
+    runJob: (id) => void jobs.run(id, 'manual'),
     notify: (text) => broadcast({ t: 'toast', text, kind: 'info' }),
   });
   /** which sessions on disk are behind which PR — read whole, so kept and only re-read when a transcript changes */

@@ -3,10 +3,11 @@ import { join } from 'node:path';
 import { agentNamed } from './agent.js';
 import { log, STATE_DIR } from './log.js';
 import { modelsFor } from './models.js';
+import { newJob, nextRun } from './jobs.js';
 import { reviewMenu, type ReviewMenuAction, reviewMenuText } from './reviewmenu.js';
 import { adoptReview, parsePrSpec, reviewId } from './reviews.js';
 import { store } from './store.js';
-import type { Config, Review } from './types.js';
+import { type Config, type Job, JOB_ACTIONS, type JobAction, type Review } from './types.js';
 
 /**
  * What the `@` chat's agent may do through colinear. Reading anything, and
@@ -30,12 +31,33 @@ export interface AskTools {
   reviewMenu(pr: string, keys: string): Promise<string>;
   /** whether a press asks the operator first, for the rest of this conversation */
   setConfirm(ask: boolean): string;
+  /** the jobs: schedule, what each may do, how the last run went */
+  listJobs(filter?: string): string;
+  /** a job's last run, in full: its report and what it did through colinear */
+  jobReport(name: string): string;
+  /** create a job, or change the fields given on the one with that name — asked first, like a press */
+  saveJob(fields: JobSpec): Promise<string>;
+  /** run a job now, as `r` in :jobs does */
+  runJob(name: string): string;
+}
+
+/** A job as the chat's agent writes it; on an existing job, only what is given changes. */
+export interface JobSpec {
+  name: string;
+  prompt?: string;
+  /** a cron expression; empty for by hand */
+  schedule?: string;
+  actions?: string[];
+  model?: string;
+  paused?: boolean;
 }
 
 /** What the daemon does for a menu pick: the calls the workspace's keys make. */
 export interface AskActions {
   /** resolves to what happened, rejects with why nothing did */
   run(id: string, action: ReviewMenuAction): Promise<string>;
+  /** start a job now, as `r` in :jobs does */
+  runJob(id: string): void;
   /** tell a TUI that is not looking at the chat that it is waiting */
   notify(text: string): void;
 }
@@ -138,6 +160,70 @@ export class AskStore {
 
 const KEEP = 200;
 
+/** a job by name, case aside */
+const jobNamed = (name: string) => store.listJobs().find((j) => j.name.trim().toLowerCase() === name.trim().toLowerCase());
+
+/** a job on one line, as list_jobs gives it */
+function jobLine(j: Job): string {
+  const last = j.runs.at(-1);
+  return [
+    j.name,
+    j.schedule ? `${j.schedule}${j.paused ? ' (paused)' : ''}` : 'by hand',
+    j.schedule && !j.paused && j.nextRunAt ? `next ${new Date(j.nextRunAt).toLocaleString()}` : '',
+    `may: ${j.actions.length ? j.actions.join(', ') : 'read and report only'}`,
+    j.running ? 'running now' : last ? `last: ${last.status}${last.summary ? ` — ${last.summary}` : ''}` : 'never run',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/**
+ * What save_job would do, as the question the operator is asked and the
+ * patch it applies — or why it can't. A new job needs a prompt; a schedule
+ * has to be one cron understands; actions are the job form's own.
+ */
+export function jobPlan(spec: JobSpec, existing: Job | undefined): { ask: string; describe: string; patch: Partial<Job>; existing?: Job } | { refuse: string } {
+  const name = spec.name?.trim();
+  if (!name) return { refuse: 'a job needs a name' };
+  if (!existing && !spec.prompt?.trim()) return { refuse: `a new job needs a prompt: what ${name} should do, in the operator's words` };
+  const patch: Partial<Job> = {};
+  const said: string[] = [];
+  if (spec.prompt !== undefined && spec.prompt.trim() !== existing?.prompt) {
+    patch.prompt = spec.prompt.trim();
+    said.push(`prompt "${patch.prompt.length > 80 ? `${patch.prompt.slice(0, 79)}…` : patch.prompt}"`);
+  }
+  if (spec.schedule !== undefined) {
+    const schedule = spec.schedule.trim() || undefined;
+    if (schedule) {
+      const next = nextRun(schedule);
+      if (next.error) return { refuse: `${schedule} is not a schedule cron understands: ${next.error}` };
+      patch.nextRunAt = next.at;
+    } else patch.nextRunAt = undefined;
+    patch.schedule = schedule;
+    said.push(schedule ? `runs ${schedule}` : 'runs by hand');
+  }
+  if (spec.actions !== undefined) {
+    const bad = spec.actions.filter((a) => !(JOB_ACTIONS as string[]).includes(a));
+    if (bad.length) return { refuse: `no such job action: ${bad.join(', ')} — they are ${JOB_ACTIONS.join(', ')}` };
+    patch.actions = JOB_ACTIONS.filter((a) => spec.actions!.includes(a)) as JobAction[];
+    said.push(patch.actions.length ? `may ${patch.actions.join(', ')}` : 'may only read and report');
+  }
+  if (spec.model !== undefined) {
+    patch.model = spec.model.trim() || undefined;
+    said.push(`model ${patch.model ?? 'default'}`);
+  }
+  if (spec.paused !== undefined) {
+    patch.paused = spec.paused || undefined;
+    said.push(spec.paused ? 'paused' : 'not paused');
+  }
+  if (existing && !said.length) return { refuse: `nothing to change on ${existing.name}` };
+  // a new job says what it may do even when nothing was granted: that is the part that matters
+  if (!existing && spec.actions === undefined) said.push('may only read and report');
+  if (!existing && spec.schedule === undefined) said.push('runs by hand');
+  const describe = said.join(' · ');
+  return { ask: `${existing ? `change job ${existing.name}` : `create job ${name}`}: ${describe}?`, describe, patch, existing };
+}
+
 /** a review still being written: wait_for_reviews waits these out */
 const BUSY_REVIEW = ['reviewing', 'queued', 'posting'];
 
@@ -151,7 +237,9 @@ const PREFACE = `You are colinear's assistant, in a chat with the operator who r
 
 You act on their behalf through the colinear tools: list_reviews, list_tasks, review_status, add_review (put a PR on colinear's review list) start_review (start colinear's local pre-review of a PR; it runs in the background, so start several at once) and wait_for_reviews (wait for those to finish and read how each came out). A sweep — "review every dependency PR in owner/repo, post the reviews, and turn on merge when ready for the clean ones" — is start_review on each, wait_for_reviews, then review_menu on each as asked. You also have a shell with the GitHub CLI, \`gh\`, for finding things — PRs in a stack (follow each PR's base branch: \`gh pr view <n> -R owner/repo --json baseRefName,headRefName\`, \`gh pr list -R owner/repo --head <branch>\`), a PR's details, a search.
 
-One tool reaches GitHub as the operator: review_menu, which presses a key in the PR's colinear workspace exactly as the operator would — \`p p\` posts colinear's review comments, \`p a\` approves with the review, \`p x\` requests changes with it, \`m m\` merges now, \`m w\` turns merge when ready on (or off). review_status lists the menu and says why an item is off. Press only what the operator asked for in this conversation — never on your own initiative. By default each press shows the operator the question and waits for their y; if they say they don't need to be asked (or want to be asked again), call set_confirm. Tell them what happened from the tool's result, and if they declined, leave it. Nothing else you do may reach GitHub or the tracker: never post, comment, review, approve, merge or push through \`gh\` or \`git\`, and never edit issues. Do not edit files.
+One tool reaches GitHub as the operator: review_menu, which presses a key in the PR's colinear workspace exactly as the operator would — \`p p\` posts colinear's review comments, \`p a\` approves with the review, \`p x\` requests changes with it, \`m m\` merges now, \`m w\` turns merge when ready on (or off). review_status lists the menu and says why an item is off. Press only what the operator asked for in this conversation — never on your own initiative. By default each press shows the operator the question and waits for their y; if they say they don't need to be asked (or want to be asked again), call set_confirm. Tell them what happened from the tool's result, and if they declined, leave it.
+
+You can also manage colinear's jobs — work that runs by hand or on a cron schedule, unattended, and ends in a report the operator reads in :jobs: list_jobs, job_report (a job's last run), save_job (create one, or change the fields you give on an existing one; it asks the operator first, like a press, unless they turned asking off) and run_job. A job's prompt is its whole brief: write it for an agent nobody is watching. Its actions are what it may do through colinear — review, approve, comment, merge (merge when ready) — and nothing else; grant only what the operator asked for. A job with none can only read and report. Nothing else you do may reach GitHub or the tracker: never post, comment, review, approve, merge or push through \`gh\` or \`git\`, and never edit issues. Do not edit files.
 
 Keep replies short. Say what you did, as a list when it is a list (each PR as owner/repo#123), and anything you could not do and why. If you need something from the operator, ask it at the end of your reply; they will answer in their next message.`;
 
@@ -438,6 +526,46 @@ export class AskChat {
         } catch (err) {
           return `${pressed} on ${t.label} failed: ${String((err as { stderr?: string })?.stderr ?? (err as Error)?.message ?? err).trim().slice(0, 300)}`;
         }
+      },
+      listJobs: (filter) => {
+        const rows = store.listJobs().map(jobLine).filter((l) => matches(l, filter));
+        return rows.length ? rows.join('\n') : 'no jobs match';
+      },
+      jobReport: (name) => {
+        const job = jobNamed(name);
+        if (!job) return `no job named ${name} — list_jobs has them`;
+        const run = job.runs.at(-1);
+        if (!run) return `${job.name} has never run`;
+        return [
+          `${job.name} · ${run.status} · ${run.trigger} · started ${new Date(run.startedAt).toLocaleString()}`,
+          run.summary ?? '',
+          run.error ? `error: ${run.error}` : '',
+          run.actions.length ? `through colinear:\n${run.actions.map((a) => `- ${a}`).join('\n')}` : 'through colinear: nothing',
+          run.report ? `report:\n${run.report.slice(0, 6000)}` : '',
+        ]
+          .filter(Boolean)
+          .join('\n');
+      },
+      saveJob: async (spec) => {
+        const plan = jobPlan(spec, jobNamed(spec.name));
+        if ('refuse' in plan) return plan.refuse;
+        const conv = convId === this.conv.id ? this.conv : this.store.load(convId);
+        if (!conv?.noConfirm && !(await this.propose(plan.ask))) return `the operator said no — ${spec.name} was not ${plan.existing ? 'changed' : 'created'}`;
+        // a job edited by key or by the clock while it waited: apply to what is there now
+        const existing = plan.existing && store.getJob(plan.existing.id);
+        if (existing) {
+          store.updateJob(existing.id, plan.patch);
+          return `changed ${existing.name}: ${plan.describe} — it is in :jobs`;
+        }
+        store.upsertJob(newJob({ name: spec.name.trim(), prompt: '', ...plan.patch } as Partial<Job> & { name: string; prompt: string }));
+        return `created ${spec.name.trim()}: ${plan.describe} — it is in :jobs${plan.patch.schedule ? '' : '; it runs when run_job or r in :jobs starts it'}`;
+      },
+      runJob: (name) => {
+        const job = jobNamed(name);
+        if (!job) return `no job named ${name} — list_jobs has them`;
+        if (job.running) return `${job.name} is already running`;
+        this.actions.runJob(job.id);
+        return `started ${job.name} — job_report reads how it went once it ends`;
       },
       setConfirm: (ask) => {
         const conv = convId === this.conv.id ? this.conv : this.store.load(convId);

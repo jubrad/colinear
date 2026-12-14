@@ -81,6 +81,10 @@ queue. The others get colinear's comments. The run's report lists what happened 
 *through colinear* lists every action that reached GitHub. Nothing unreviewed is approved or merged:
 both refuse a PR without a clean colinear review of its current head.
 
+You can also ask for one in the [`@` chat](../README.md#asking-colinear) ("set this up as a job
+every weekday at 9"). It writes the job, shows you what it would create, including what it may do,
+and saves it on your `y`.
+
 ## Schedules
 
 The form takes a cron expression (minute, hour, day of month, month, weekday). It shows when the
