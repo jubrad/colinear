@@ -2391,7 +2391,9 @@ same. A press puts the item's own question on the chat's state and blocks until 
 <code>y</code> or <code>n</code>. The operator can tell it not to ask (<code>set_confirm</code>, kept on the conversation, shown in
 the chat's title). The daemon's <code>runReviewMenu</code> then calls <code>Reviewer.post</code>/<code>verdict</code>, or
 <code>mergeAction</code> (also behind :pulls' merges), and returns what GitHub said. An agent never reports a
-post it only believes happened. Its shell exists for <code>gh</code> lookups such as walking a stack. The <code>gh</code> and <code>git</code> calls that
+post it only believes happened. Jobs are the other thing it writes: <code>save_job</code> goes through the same proposal, its question built by
+<code>jobPlan</code> from exactly the fields that would change (grants included). The patch is applied to the job
+as it is when the operator says yes. Its shell exists for <code>gh</code> lookups such as walking a stack. The <code>gh</code> and <code>git</code> calls that
 would post, merge or push are in its deny list, on top of the prompt. Every
 conversation is kept under <code>ask/conversations/</code>, and <code>ctrl+o</code> reopens one.</p>
 <p><strong><code>:sessions</code> reads transcripts, not the registry.</strong> <code>core/disksessions.ts</code> lists every Claude

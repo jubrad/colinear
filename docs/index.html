@@ -1891,12 +1891,20 @@ It works it out with the GitHub CLI and colinear's own tools, then says what it 
   so a sweep can start them all, wait, then post;</li>
 <li><code>review_menu</code>, which presses a key in a PR's workspace, as you would: <code>p p</code> posts the comments,
   <code>p a</code> approves with the review, <code>p x</code> requests changes with it, <code>m m</code> merges now, and <code>m w</code> turns
-  merge when ready on or off.</li>
+  merge when ready on or off;</li>
+<li><code>list_jobs</code>, <code>job_report</code>, <code>save_job</code> and <code>run_job</code>, which manage <a href="views/jobs/">jobs</a>: list
+  them, read a job's last run, create one or change it, and run one now.</li>
 </ul>
 <p><strong>It posts and merges through the workspace's own menus.</strong> <code>review_menu</code> is the same <code>p</code> and <code>m</code>
 menus you press. It has the same items, it says why an item is off when the menu would grey it out,
 and it makes the same calls. <code>review_status</code> lists the menu for the agent. It only presses what
 you've asked for.</p>
+<p><strong>It can set up jobs.</strong> Ask for "a job that sweeps the dependabot PRs in owner/repo every weekday at
+9" and it writes the job's prompt, schedule and what it may do. <code>save_job</code> asks first, the same way
+a press does, and shows exactly what would be created or changed, e.g. "create job dep sweep: … ·
+runs 0 9 * * 1-5 · may review, approve, merge?". It only grants what you asked for. A job it can't
+create, such as one with a schedule cron doesn't understand, is refused with the reason. Running an
+existing job doesn't ask, because its permissions were approved when it was saved.</p>
 <p><strong>Each press asks you first, unless you tell it not to.</strong> The chat shows the workspace's question
 ("approve owner/repo#12?"): <code>y</code> does it and <code>n</code> declines. If you've closed the chat, a toast says
 it's waiting. <code>ctrl-x</code> withdraws a pending question. Tell it you don't need to be asked and it
