@@ -38,7 +38,11 @@ const reviewer = {
   start: async () => {},
   post: async () => {},
 } as unknown as Reviewer;
-const runner = new JobRunner({ denyTools: [] } as unknown as Config, reviewer);
+const autoMerged: string[] = [];
+const runner = new JobRunner({ denyTools: [] } as unknown as Config, reviewer, async (repository, number) => {
+  autoMerged.push(`${repository}#${number}`);
+  return `${repository}#${number} will be merged when ready`;
+});
 const recorded: string[] = [];
 const tools = (runner as unknown as { tools(job: Job, record: (l: string) => void): JobTools }).tools(
   { ...fresh, actions: ['review', 'approve'] },
@@ -65,6 +69,18 @@ check('garbage is not a PR', /not a pull request/.test(await tools.approve('plea
 const ok3 = await tools.approve('https://github.com/o/r/pull/3');
 check('praise and annotations do not stand in the way', ok3 === 'approved o/r#3' && verdicts.includes('o/r#3'), ok3);
 check('the approval is recorded on the run', recorded.includes('approved o/r#3'), recorded.join(' | '));
+
+// merge when ready: the approval's bar, then m w's call
+const m1 = await tools.mergeWhenReady('o/r#1');
+check('a finding asking for a change refuses merge when ready', /refused/.test(m1) && !autoMerged.length, m1);
+check('so do new commits since the review', /new commits/.test(await tools.mergeWhenReady('o/r#2')) && !autoMerged.length);
+store.upsertReview(review(5, { isDraft: true }));
+check('and a draft', /draft/.test(await tools.mergeWhenReady('o/r#5')) && !autoMerged.length);
+const m3 = await tools.mergeWhenReady('o/r#3');
+check('a clean review turns it on', m3 === 'o/r#3 will be merged when ready' && autoMerged.join() === 'o/r#3', m3);
+check('and it is recorded on the run', recorded.includes('merge when ready: o/r#3'));
+check('once', /already merges when ready/.test(await tools.mergeWhenReady('o/r#3')) && autoMerged.length === 1);
+check('a merge grant is named in the prompt', /merge_when_ready_pr/.test(jobPrompt({ ...fresh, actions: ['merge'] })));
 
 // the clock
 const started: string[] = [];

@@ -111,7 +111,11 @@ export function AskPopup(props: {
         <Text bold color={theme.key}>
           ask colinear
         </Text>
-        <Text dimColor> — it finds PRs, adds them to reviews and starts local reviews; it posts or merges only when you say y</Text>
+        {state.confirmOff ? (
+          <Text color={theme.warn}> — posts and merges without asking in this conversation (tell it to ask again)</Text>
+        ) : (
+          <Text dimColor> — it finds PRs, reviews them, and posts or merges with the p and m menus once you say y</Text>
+        )}
       </Text>
       {history ? (
         <Box flexDirection="column" height={room + 4}>
@@ -154,7 +158,7 @@ export function AskPopup(props: {
       )}
       {asking && (
       <Text wrap="truncate">
-        <Text bold color={theme.warn}>{`it wants to ${asking.text}`}</Text>
+        <Text bold color={theme.warn}>{asking.text}</Text>
         <Text color={theme.key}> y</Text>
         <Text dimColor> does it · </Text>
         <Text color={theme.key}>n</Text>

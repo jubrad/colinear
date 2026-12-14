@@ -1,6 +1,7 @@
 import { agentFor, agentNamed, pickableModels } from '../core/agent.js';
 import { modelsFor } from '../core/models.js';
-import { mergeWhenReadyStep, taskForPr } from '../core/myprs.js';
+import { taskForPr } from '../core/myprs.js';
+import { reviewMenu, type ReviewMenuItem } from '../core/reviewmenu.js';
 import type { PrAction } from '../core/protocol.js';
 import { handoffPlan } from '../core/prhandoff.js';
 import { KeyMenu, type KeyMenuDef } from '../ui/KeyMenu.js';
@@ -353,6 +354,13 @@ export function ReviewsView(props: { param?: string }) {
   }, [props.param, rows.length, reviews.length]);
 
   type Confirm = NonNullable<typeof confirm>;
+  /** a shared menu item as this view's confirm */
+  const asConfirm = (r: Review, i: ReviewMenuItem): Confirm => {
+    const a = i.action;
+    if (a.kind === 'merge') return { pr: { kind: 'merge', repository: r.repository, number: r.number }, ask: i.ask };
+    if (a.kind === 'auto-merge') return { autoMerge: a.enable, ask: i.ask };
+    return a.kind;
+  };
   /** run what a confirm (or a menu pick, with confirmMenuActions off) stands for */
   const runConfirm = (confirm: Confirm) => {
     if (typeof confirm === 'object' && 'pr' in confirm) {
@@ -504,15 +512,17 @@ export function ReviewsView(props: { param?: string }) {
       if (input === 'x' && ACTIVE.includes(selected.status)) ctx.dispatcher.cancelReview(selected.id);
       // what goes to GitHub is one menu, `p`: comments, a verdict, the note
       // that rides along — each a deliberate key away, each asking first
+      // the items are core/reviewmenu.ts's, which the @ chat's agent presses too
+      const items = (prefix: string) =>
+        reviewMenu(selected)
+          .filter((i) => i.keys.startsWith(`${prefix} `))
+          .map((i) => ({ key: i.keys.slice(2), label: i.label, disabled: i.disabled, run: () => confirmOr(asConfirm(selected, i)) }));
       if (input === 'p') {
-        const written = Boolean(selected.summary || selected.doc);
         setMenu({
           key: 'p',
           title: `post to ${pr}`,
           items: [
-            { key: 'p', label: `post the comments (${selected.findings?.length ?? 0})`, disabled: written ? undefined : 'nothing written to post yet — r r pre-reviews it', run: () => confirmOr('post') },
-            { key: 'a', label: 'approve, with the review', run: () => confirmOr('approve') },
-            { key: 'x', label: 'request changes, with the review', run: () => confirmOr('request-changes') },
+            ...items('p'),
             { key: 'n', label: `${selected.note ? 'edit the' : 'write a'} note that rides along with what you post`, run: () => setNoting(true) },
           ],
         });
@@ -520,25 +530,7 @@ export function ReviewsView(props: { param?: string }) {
       }
       // merging, as in :pulls: `m m` now, `m w` when it is ready
       if (input === 'm') {
-        const when = mergeWhenReadyStep(selected);
-        setMenu({
-          key: 'm',
-          title: `merge ${pr}`,
-          items: [
-            {
-              key: 'm',
-              label: 'merge it now',
-              disabled: selected.isDraft ? `${pr} is a draft — it has to be ready for review first` : undefined,
-              run: () => confirmOr({ pr: { kind: 'merge', repository: selected.repository, number: selected.number }, ask: `merge ${pr}${selected.reviewDecision === 'APPROVED' ? '' : ' — it is not approved'}?` }),
-            },
-            {
-              key: 'w',
-              label: when.enable === false ? 'merge when ready: turn it off' : 'merge when ready',
-              disabled: when.toast,
-              run: () => confirmOr({ autoMerge: when.enable!, ask: when.ask! }),
-            },
-          ],
-        });
+        setMenu({ key: 'm', title: `merge ${pr}`, items: items('m') });
         return;
       }
       if (input === 'o') {

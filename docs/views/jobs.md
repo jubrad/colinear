@@ -54,6 +54,7 @@ It can read and report, and nothing else, until you grant more:
 | `review` | `review_pr`: runs colinear's [pre-review](reviews.md) of a pull request and returns its findings. A PR already reviewed at its current head isn't reviewed again. Reads only. |
 | `approve` | `approve_pr`: submits an approval through colinear, using the same deterministic post as `a` in `:reviews`. **Refused** unless the PR has a finished colinear review of its current head with no finding that asks for a change (blocking, consider, comment or nit; praise and annotations are fine). |
 | `comment` | `comment_pr`: posts a review's findings to the PR as comments, the same as `p` in `:reviews`. |
+| `merge` | `merge_when_ready_pr`: turns on merge when ready, the same as `m w` in a PR's workspace. GitHub then merges the PR, or adds it to the merge queue, once its approvals and checks are met. **Refused** on the same terms as `approve`, and for a draft. |
 | `user tools` | loads your user-level Claude settings into the session, which brings your own MCP servers with them. This is how a job gets Slack or Linear: connect those MCP servers in your Claude settings, then turn this on for the job. |
 | `mode` | the permission mode for its session. The default is the config's `agentPermissionMode`. Nobody is there to approve a prompt, so anything the mode would have asked about is refused. |
 | `deny` | tools refused on top of the config's `denyTools`, using the same patterns: `Bash(git push:*), WebFetch`. |
@@ -65,6 +66,20 @@ exactly what reached GitHub.
 Actions go through colinear rather than the agent's own `gh` because colinear records them and
 posts deterministically. That's why approving takes a colinear review first: the job can't approve
 anything colinear hasn't read.
+
+### A hands-off dependency sweep
+
+Grant `review`, `approve`, `comment` and `merge`, give it a schedule such as `0 9 * * 1-5`, and a
+prompt like:
+
+> Find the open dependency PRs in owner/repo (`gh pr list -R owner/repo --author app/dependabot`,
+> and Renovate's too). Review each with review_pr. If its review is clean, approve it and turn on
+> merge when ready. If it has findings, post them with comment_pr and leave it.
+
+Each morning, the clean ones are approved and merge themselves once CI passes, or join the merge
+queue. The others get colinear's comments. The run's report lists what happened to each, and
+*through colinear* lists every action that reached GitHub. Nothing unreviewed is approved or merged:
+both refuse a PR without a clean colinear review of its current head.
 
 ## Schedules
 

@@ -5,6 +5,7 @@ import { runtimeFor } from './agent.js';
 import { isDemo } from './demo.js';
 import { STATE_DIR, log } from './log.js';
 import { modelsFor } from './models.js';
+import { mergeWhenReady } from './myprs.js';
 import type { Reviewer } from './reviewer.js';
 import { adoptReview, parsePrSpec, reviewId } from './reviews.js';
 import { store } from './store.js';
@@ -31,6 +32,7 @@ export interface JobTools {
   review(pr: string, instructions?: string): Promise<string>;
   approve(pr: string): Promise<string>;
   comment(pr: string): Promise<string>;
+  mergeWhenReady(pr: string): Promise<string>;
 }
 
 /** How many runs a job keeps: enough to see a pattern, not a log file. */
@@ -77,7 +79,7 @@ const REPORT_SCHEMA = {
 export function jobPrompt(job: Job): string {
   const granted = job.actions.length
     ? `You can act through colinear with these tools, and only these: ${job.actions
-        .map((a) => ({ review: 'review_pr', approve: 'approve_pr', comment: 'comment_pr' })[a])
+        .map((a) => ({ review: 'review_pr', approve: 'approve_pr', comment: 'comment_pr', merge: 'merge_when_ready_pr' })[a])
         .join(', ')}. Use them rather than doing the same thing yourself with gh — colinear records what they did and posts deterministically.`
     : 'You have no colinear actions: read, gather and report. Do not post, comment, approve, push or file anything.';
   return `You are running a job for the operator of colinear, an agent orchestrator. Nobody is watching this session live; what you return is read later.
@@ -102,6 +104,8 @@ export class JobRunner {
   constructor(
     private cfg: Config,
     private reviewer: Reviewer,
+    /** `m w`'s gh call — the one :pulls and a PR's workspace make */
+    private autoMerge: (repository: string, number: number) => Promise<string> = (repository, number) => mergeWhenReady(repository, number, true),
   ) {}
 
   onToast?: (text: string, kind: 'info' | 'ok' | 'err') => void;
@@ -267,14 +271,8 @@ export class JobRunner {
       approve: async (spec) => {
         const target = resolve(spec);
         if (typeof target === 'string') return target;
-        const review = store.getReview(target.id);
-        if (!review || !(review.doc || review.summary)) return `${target.label} has no colinear review — call review_pr first`;
-        if (review.status === 'reviewing' || review.status === 'posting') return `${target.label} is still ${review.status}`;
-        if (review.reviewedSha && review.headSha && review.reviewedSha !== review.headSha) {
-          return `${target.label} has new commits since it was reviewed — review it again before approving`;
-        }
-        const asks = (review.findings ?? []).filter((f) => f.severity && ASKS_FOR_CHANGE.has(f.severity));
-        if (asks.length) return `refused: ${target.label} has ${asks.length} finding(s) asking for a change — colinear approves only a clean review`;
+        const refused = unclean(store.getReview(target.id), target.label, 'approving', 'approves');
+        if (refused) return refused;
         await this.reviewer.verdict(target.id, 'approve');
         const after = store.getReview(target.id);
         if (after?.status !== 'approved') return `${target.label}: approval failed — ${after?.error ?? 'unknown error'}`;
@@ -292,8 +290,42 @@ export class JobRunner {
         record(`posted ${after.findings?.length ?? 0} comment(s) on ${target.label}`);
         return `posted the findings on ${target.label}`;
       },
+      mergeWhenReady: async (spec) => {
+        const target = resolve(spec);
+        if (typeof target === 'string') return target;
+        const review = store.getReview(target.id);
+        // the approval's bar: nothing merges that colinear has not read clean at its current head
+        const refused = unclean(review, target.label, 'merging', 'merges');
+        if (refused) return refused;
+        if (review!.isDraft) return `${target.label} is a draft — it has to be ready for review first`;
+        if (review!.autoMerge) return `${target.label} already merges when ready`;
+        try {
+          const said = await this.autoMerge(review!.repository, review!.number);
+          store.updateReview(target.id, { autoMerge: true });
+          record(`merge when ready: ${target.label}`);
+          return said;
+        } catch (err) {
+          return `${target.label}: merge when ready failed — ${String((err as { stderr?: string })?.stderr ?? (err as Error)?.message ?? err).trim().slice(0, 300)}`;
+        }
+      },
     };
   }
+}
+
+/**
+ * Why a PR may not be approved or merged by a job, or nothing: it needs a
+ * finished colinear review of its current head with no finding that asks
+ * for a change.
+ */
+function unclean(review: Review | undefined, label: string, doing: string, does: string): string | undefined {
+  if (!review || !(review.doc || review.summary)) return `${label} has no colinear review — call review_pr first`;
+  if (review.status === 'reviewing' || review.status === 'posting') return `${label} is still ${review.status}`;
+  if (review.reviewedSha && review.headSha && review.reviewedSha !== review.headSha) {
+    return `${label} has new commits since it was reviewed — review it again before ${doing}`;
+  }
+  const asks = (review.findings ?? []).filter((f) => f.severity && ASKS_FOR_CHANGE.has(f.severity));
+  if (asks.length) return `refused: ${label} has ${asks.length} finding(s) asking for a change — colinear ${does} only a clean review`;
+  return undefined;
 }
 
 /** A review as a job's agent reads it: summary, then each finding on a line. */

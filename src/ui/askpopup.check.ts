@@ -67,9 +67,9 @@ check('typing with an arrow in it is not a scroll', arrowSteps('a\x1b[A') === 0 
 
 // a proposal
 {
-  const h = harness({ id: 'c', messages, busy: true, queued: 0, confirm: { id: 'p1', text: 'merge o/r#2 now (approved) — Fix it' }, confirmQueued: 1 });
+  const h = harness({ id: 'c', messages, busy: true, queued: 0, confirm: { id: 'p1', text: 'merge o/r#2?' }, confirmQueued: 1 });
   await wait();
-  check('what it wants to do is on screen', h.plain().includes('it wants to merge o/r#2 now (approved)') && h.plain().includes('1 more after this'), h.plain());
+  check('what it wants to do is on screen', h.plain().includes('merge o/r#2? y does it') && h.plain().includes('1 more after this'), h.plain());
   h.stdin.write('n');
   await wait();
   check('n declines it, and is not typed', h.calls.join() === 'confirm p1 false' && !h.plain().includes('\nn'), h.calls.join());
@@ -79,6 +79,14 @@ check('typing with an arrow in it is not a scroll', arrowSteps('a\x1b[A') === 0 
   h.stdin.write('\x1b[A');
   await wait();
   check('↑ still scrolls while it waits', !h.plain().includes('LINE-39') && h.plain().includes('LINE-38'), h.plain());
+  h.app.unmount();
+}
+
+// told not to ask: the header says so, so it is never a surprise
+{
+  const h = harness({ id: 'c', messages, busy: false, queued: 0, confirmOff: true });
+  await wait();
+  check('asking off is on screen', h.plain().includes('posts and merges without asking'), h.plain());
   h.app.unmount();
 }
 

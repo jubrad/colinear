@@ -215,9 +215,11 @@ src/core/
                      Plus the seen-map that makes one "new". :agents and the rail both read it;
                      fleet.check.ts holds the grouping and unread rules
   ask.ts             the `@` chat: AskChat (one resumable conversation whose tools read colinear and
-                     add/start local reviews; post_review and merge_pr propose and wait for the
-                     operator's y — postStep/mergeStep say what is refused), AskStore (every
+                     add/start local reviews; review_menu presses a PR's p/m menus, waiting for the
+                     operator's y unless set_confirm turned that off), AskStore (every
                      conversation kept under ask/conversations)
+  reviewmenu.ts      a PR workspace's p and m menus as data: items, why one is off, the action —
+                     ReviewsView draws them and the @ chat's agent presses them
   disksessions.ts    :sessions — every Claude Code and Codex transcript on disk, described from
                      its first lines (project, branch, title), newest first
   staleness.ts       hideStaleDays: per-view thresholds, and what "quiet" means for a task or review

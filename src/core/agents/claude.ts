@@ -270,8 +270,18 @@ function colinearServer(opts: {
         ),
       );
     }
+    if (job.actions.includes('merge')) {
+      tools.push(
+        tool(
+          'merge_when_ready_pr',
+          "Turn on GitHub's merge when ready for a pull request colinear has reviewed: GitHub merges it, or adds it to the merge queue, once its approvals and checks are met. Refused unless its review has finished at its current head with no findings that ask for a change.",
+          { pr },
+          async ({ pr: spec }) => text(await job.mergeWhenReady(spec)),
+        ),
+      );
+    }
   }
-  // the @ chat: read anything, add and start local reviews; post and merge only on the operator's y
+  // the @ chat: read anything, add and start local reviews; press the workspace's p and m menus
   const ask = opts.askTools;
   if (ask) {
     const pr = z.string().min(1).describe('the pull request: owner/repo#123 or its URL');
@@ -289,16 +299,22 @@ function colinearServer(opts: {
         async ({ pr: spec, instructions }) => text(await ask.startReview(spec, instructions)),
       ),
       tool(
-        'post_review',
-        "Post colinear's review of a PR to GitHub as the operator: its comments, as a comment review, an approval or a request for changes. Only when the operator asked for it in this conversation. The operator sees what would be posted and confirms or declines; this waits for that, then returns what GitHub said.",
-        { pr, verdict: z.enum(['comment', 'approve', 'request_changes']).default('comment').describe('comment: post the findings; approve / request_changes: the verdict, carrying the findings if there are any') },
-        async ({ pr: spec, verdict }) => text(await ask.postReview(spec, verdict)),
+        'wait_for_reviews',
+        "Wait until colinear's reviews of these PRs have finished (start_review starts them in the background), then return how each came out: status, findings, and how many ask for a change. Waits up to `minutes` (default 30); call again if some are still running.",
+        { prs: z.array(z.string().min(1)).min(1).max(50).describe('owner/repo#123 or URLs'), minutes: z.number().int().min(1).max(120).optional() },
+        async ({ prs, minutes }) => text(await ask.waitForReviews(prs, minutes)),
       ),
       tool(
-        'merge_pr',
-        "Merge an approved PR now, or (when_ready) turn on GitHub's merge when ready so it merges or joins the merge queue once approved and green. Only when the operator asked for it in this conversation. Refuses a PR that is not approved, is a draft, conflicts or is blocked; the operator confirms or declines, and this returns what GitHub said.",
-        { pr, when_ready: z.boolean().optional().describe('let GitHub merge it once its requirements are met, instead of now') },
-        async ({ pr: spec, when_ready }) => text(await ask.mergePr(spec, when_ready)),
+        'review_menu',
+        "Press a key in a PR's colinear workspace, as the operator would: 'p p' posts colinear's review comments, 'p a' approves with the review, 'p x' requests changes with it, 'm m' merges now, 'm w' turns merge when ready on (or off). These reach GitHub as the operator: only what they asked for. Unless they turned it off with set_confirm, the operator is shown the question and this waits for their y; it returns what GitHub said, or why the item is off.",
+        { pr, keys: z.enum(['p p', 'p a', 'p x', 'm m', 'm w']).describe('the menu keys') },
+        async ({ pr: spec, keys }) => text(await ask.reviewMenu(spec, keys)),
+      ),
+      tool(
+        'set_confirm',
+        'Whether a review_menu press asks the operator first, for the rest of this conversation. Only when the operator says so: false when they say they do not need to be asked, true when they want it back.',
+        { ask: z.boolean() },
+        async ({ ask: on }) => text(ask.setConfirm(on)),
       ),
     );
   }

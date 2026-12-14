@@ -307,11 +307,14 @@ rule, with no `crossSessionInbound` override, and a message can never grant a pe
 **The `@` chat is a session in the daemon** (`core/ask.ts`), so it outlives the TUI. Each message
 resumes the same conversation, and messages typed mid-turn wait for it. Most of its colinear tools
 read or start local work: list reviews and tasks, a review's status, add a PR to the list, start a
-pre-review. Two reach GitHub, `post_review` and `merge_pr`, and neither acts on its own. The tool
-puts a proposal on the chat's state and blocks until the operator presses `y` or `n` in the popup.
-On `y` the daemon runs the deterministic call the keys make (`Reviewer.post`/`verdict`, `mergePr`,
-`mergeWhenReady`) and returns what GitHub said. An agent never reports a post it only believes
-happened. Its shell exists for `gh` lookups such as walking a stack. The `gh` and `git` calls that
+pre-review. One reaches GitHub: `review_menu`, which presses the PR workspace's `p` and `m` menus by
+key. Those menus are data (`core/reviewmenu.ts`), and `ReviewsView` draws its key menus from the
+same items, so the agent can't do anything a key can't, and the reasons an item is disabled are the
+same. A press puts the item's own question on the chat's state and blocks until the operator presses
+`y` or `n`. The operator can tell it not to ask (`set_confirm`, kept on the conversation, shown in
+the chat's title). The daemon's `runReviewMenu` then calls `Reviewer.post`/`verdict`, or
+`mergeAction` (also behind :pulls' merges), and returns what GitHub said. An agent never reports a
+post it only believes happened. Its shell exists for `gh` lookups such as walking a stack. The `gh` and `git` calls that
 would post, merge or push are in its deny list, on top of the prompt. Every
 conversation is kept under `ask/conversations/`, and `ctrl+o` reopens one.
 
@@ -595,7 +598,7 @@ definition and its last 20 runs together, and a run's report travels with it, so
 like any other row. The daemon's `JobRunner` (`core/jobs.ts`) owns the clock and the runs. The view
 writes definitions through the store like any mirror, and asks the daemon to run or cancel.
 
-**The security profile is the tool list.** A job's colinear actions (`review`, `approve`, `comment`)
+**The security profile is the tool list.** A job's colinear actions (`review`, `approve`, `comment`, `merge`)
 are tools in the in-process `colinear` MCP server, which the coordinator's family tools also use.
 Only granted ones are built, so an ungranted action doesn't exist in the session rather than being
 refused at call time. They're closed over the job and its run, so every call is recorded on the run
@@ -604,7 +607,8 @@ with no parameter for the agent to misreport.
 **Through colinear, not around it.** `approve_pr` calls `reviewer.verdict`, the same deterministic
 `gh api` post `a` makes, and refuses unless the PR has a finished colinear review of its *current
 head* with no finding asking for a change. That's why the dependabot job has to review first: there
-is no path to an approval colinear hasn't read. `review_pr` adopts the PR into `:reviews` (it
+is no path to an approval colinear hasn't read. `merge_when_ready_pr` is held to the same bar and
+then makes `m w`'s `mergeWhenReady` call; GitHub still enforces the repo's approvals and checks. `review_pr` adopts the PR into `:reviews` (it
 usually isn't asking for your review) and awaits `reviewer.start`, which resolves when the session
 ends.
 
