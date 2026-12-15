@@ -4,7 +4,7 @@ import { agentNamed } from './agent.js';
 import { log, STATE_DIR } from './log.js';
 import { modelsFor } from './models.js';
 import { newJob, nextRun } from './jobs.js';
-import { reviewMenu, type ReviewMenuAction, reviewMenuText } from './reviewmenu.js';
+import { reviewedAtHead, reviewMenu, type ReviewMenuAction, reviewMenuText } from './reviewmenu.js';
 import { adoptReview, parsePrSpec, reviewId } from './reviews.js';
 import { store } from './store.js';
 import { type Config, type Job, JOB_ACTIONS, type JobAction, type Review } from './types.js';
@@ -24,11 +24,13 @@ export interface AskTools {
   listTasks(filter?: string): string;
   reviewStatus(pr: string): string;
   addReview(pr: string): Promise<string>;
-  startReview(pr: string, instructions?: string): Promise<string>;
+  /** force: review again even if it was reviewed at its current head */
+  startReview(pr: string, instructions?: string, force?: boolean): Promise<string>;
   /** wait until these PRs' reviews have finished, then say how each came out */
   waitForReviews(prs: string[], minutes?: number): Promise<string>;
   /** press `p p`, `p a`, `p x`, `m m` or `m w` on a PR, as in its workspace */
-  reviewMenu(pr: string, keys: string): Promise<string>;
+  /** force: send again what already went up at this head */
+  reviewMenu(pr: string, keys: string, force?: boolean): Promise<string>;
   /** whether a press asks the operator first, for the rest of this conversation */
   setConfirm(ask: boolean): string;
   /** the jobs: schedule, what each may do, how the last run went */
@@ -235,7 +237,7 @@ const ASK_DENY = ['Edit', 'Write', 'NotebookEdit', 'Bash(gh pr merge:*)', 'Bash(
 
 const PREFACE = `You are colinear's assistant, in a chat with the operator who runs colinear: a terminal tool that dispatches coding agents to issues and runs local pre-reviews of pull requests.
 
-You act on their behalf through the colinear tools: list_reviews, list_tasks, review_status, add_review (put a PR on colinear's review list) start_review (start colinear's local pre-review of a PR; it runs in the background, so start several at once) and wait_for_reviews (wait for those to finish and read how each came out). A sweep — "review every dependency PR in owner/repo, post the reviews, and turn on merge when ready for the clean ones" — is start_review on each, wait_for_reviews, then review_menu on each as asked. You also have a shell with the GitHub CLI, \`gh\`, for finding things — PRs in a stack (follow each PR's base branch: \`gh pr view <n> -R owner/repo --json baseRefName,headRefName\`, \`gh pr list -R owner/repo --head <branch>\`), a PR's details, a search.
+You act on their behalf through the colinear tools: list_reviews, list_tasks, review_status, add_review (put a PR on colinear's review list) start_review (start colinear's local pre-review of a PR; it runs in the background, so start several at once) and wait_for_reviews (wait for those to finish and read how each came out). A sweep — "review every dependency PR in owner/repo, post the reviews, and turn on merge when ready for the clean ones" — is start_review on each, wait_for_reviews, then review_menu on each as asked. Each PR is reviewed and sent once per head: start_review on a PR already reviewed at its current head says so and doesn't review it again (send what it has), and a review_menu press of a review already sent at this head sends nothing and says so. Pass force only when the operator asks to re-review or to send again. You also have a shell with the GitHub CLI, \`gh\`, for finding things — PRs in a stack (follow each PR's base branch: \`gh pr view <n> -R owner/repo --json baseRefName,headRefName\`, \`gh pr list -R owner/repo --head <branch>\`), a PR's details, a search.
 
 One tool reaches GitHub as the operator: review_menu, which presses a key in the PR's colinear workspace exactly as the operator would — \`p p\` posts colinear's review comments, \`p a\` approves with the review, \`p x\` requests changes with it, \`m m\` merges now, \`m w\` turns merge when ready on (or off). review_status lists the menu and says why an item is off. Press only what the operator asked for in this conversation — never on your own initiative. By default each press shows the operator the question and waits for their y; if they say they don't need to be asked (or want to be asked again), call set_confirm. Tell them what happened from the tool's result, and if they declined, leave it.
 
@@ -468,7 +470,7 @@ export class AskChat {
           return String((err as Error)?.message ?? err).slice(0, 300);
         }
       },
-      startReview: async (spec, instructions) => {
+      startReview: async (spec, instructions, force) => {
         const t = target(spec);
         if (!t) return `${spec} is not a pull request — use owner/repo#123 or its URL`;
         let r: Review;
@@ -478,6 +480,10 @@ export class AskChat {
           return String((err as Error)?.message ?? err).slice(0, 300);
         }
         if (['reviewing', 'queued', 'posting'].includes(r.status)) return `${t.label} is already ${r.status}`;
+        // nothing new to read: the review there is the one to send
+        if (!force && reviewedAtHead(r)) {
+          return `${t.label} was already reviewed at its current head — not reviewing it again; its review is ready to send with review_menu (force re-reviews):\n${line(r)}`;
+        }
         // in the background: a review takes minutes, and the point is to start several
         this.start(t.id, instructions ? { instructions } : undefined);
         return r.repo
@@ -502,7 +508,7 @@ export class AskChat {
         const still = busy().length;
         return `${still ? `${still} still running after ${minutes} min — call again to keep waiting\n` : ''}${lines.join('\n')}`;
       },
-      reviewMenu: async (spec, keys) => {
+      reviewMenu: async (spec, keys, force) => {
         const t = target(spec);
         if (!t) return `${spec} is not a pull request — use owner/repo#123 or its URL`;
         let r = store.getReview(t.id);
@@ -518,11 +524,18 @@ export class AskChat {
         const item = reviewMenu(r).find((i) => i.keys === pressed);
         if (!item) return `no ${pressed} in ${t.label}'s menu:\n${reviewMenuText(r)}`;
         if (item.disabled) return `${pressed} (${item.label}) is off: ${item.disabled}`;
+        // the menu offers an already-sent review as "again"; the agent resends only when told to
+        const a = item.action;
+        const sends = a.kind === 'post' || a.kind === 'approve' || a.kind === 'request-changes';
+        if (sends && a.force && !force) {
+          return `${t.label}: that was already sent at its current head${r.posted?.url ? ` (${r.posted.url})` : ''} — nothing sent. If the operator wants it sent again (or the review was edited since), press with force.`;
+        }
+        const action: ReviewMenuAction = sends && force ? { kind: a.kind, force: true } : a;
         // asked in the conversation the press came from, even if you have moved on
         const conv = convId === this.conv.id ? this.conv : this.store.load(convId);
         if (!conv?.noConfirm && !(await this.propose(item.ask))) return `the operator said no — ${pressed} on ${t.label} did nothing`;
         try {
-          return await this.actions.run(t.id, item.action);
+          return await this.actions.run(t.id, action);
         } catch (err) {
           return `${pressed} on ${t.label} failed: ${String((err as { stderr?: string })?.stderr ?? (err as Error)?.message ?? err).trim().slice(0, 300)}`;
         }

@@ -79,7 +79,9 @@ prompt like:
 Each morning, the clean ones are approved and merge themselves once CI passes, or join the merge
 queue. The others get colinear's comments. The run's report lists what happened to each, and
 *through colinear* lists every action that reached GitHub. Nothing unreviewed is approved or merged:
-both refuse a PR without a clean colinear review of its current head.
+both refuse a PR without a clean colinear review of its current head. A re-run does no harm: a PR
+already reviewed at its current head isn't reviewed again, and an approval or comments already sent
+at that head aren't sent twice.
 
 You can also ask for one in the [`@` chat](../README.md#asking-colinear) ("set this up as a job
 every weekday at 9"). It writes the job, shows you what it would create, including what it may do,

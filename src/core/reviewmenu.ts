@@ -10,9 +10,9 @@ import type { Review } from './types.js';
  * them. `p n` (the note) is the workspace's alone: it opens an editor.
  */
 export type ReviewMenuAction =
-  | { kind: 'post' }
-  | { kind: 'approve' }
-  | { kind: 'request-changes' }
+  | { kind: 'post'; force?: boolean }
+  | { kind: 'approve'; force?: boolean }
+  | { kind: 'request-changes'; force?: boolean }
   | { kind: 'merge' }
   | { kind: 'auto-merge'; enable: boolean };
 
@@ -27,6 +27,28 @@ export interface ReviewMenuItem {
   action: ReviewMenuAction;
 }
 
+/**
+ * Whether this kind of review has already gone up at the PR's current state:
+ * colinear's record of the last send, at the commit it would be sent at now.
+ * Sending it again is a no-op unless forced, so the menu offers it as "again".
+ */
+export function sentAtHead(r: Review, kind: 'post' | 'approve' | 'request-changes'): boolean {
+  const event = kind === 'post' ? 'COMMENT' : kind === 'approve' ? 'APPROVE' : 'REQUEST_CHANGES';
+  const sha = r.summary || r.doc ? (r.reviewedSha ?? r.headSha) : r.headSha;
+  return Boolean(r.posted && sha && r.posted.sha === sha && r.posted.event === event);
+}
+
+/**
+ * A finished colinear review of the PR's current head: running it again would
+ * read the same code to say the same thing, so a sweep goes straight to
+ * sending. Forced (or `r r` in the workspace), it runs anyway.
+ */
+export function reviewedAtHead(r: Review): boolean {
+  if (!(r.summary || r.doc) || !r.headSha) return false;
+  if (!['ready', 'commented', 'approved', 'changes_requested'].includes(r.status)) return false;
+  return r.reviewedSha === r.headSha || r.posted?.sha === r.headSha;
+}
+
 /** a review being written or posted: nothing goes up from under it */
 const BUSY = ['reviewing', 'queued', 'posting'];
 
@@ -36,16 +58,19 @@ export function reviewMenu(r: Review): ReviewMenuItem[] {
   const comments = r.findings?.length ?? 0;
   const busy = BUSY.includes(r.status) ? `${pr} is ${r.status} — wait for it to finish` : undefined;
   const when = mergeWhenReadyStep(r);
+  // already sent at this head: the same keys send it again, said as such
+  const again = (kind: 'post' | 'approve' | 'request-changes', label: string, ask: string) =>
+    sentAtHead(r, kind)
+      ? { label: `${label} — sent already; again resends`, ask: `already sent at this head — ${ask.replace(/\?$/, '')} again?`, action: { kind, force: true } }
+      : { label, ask, action: { kind } };
   return [
     {
       keys: 'p p',
-      label: `post the comments (${comments})`,
+      ...again('post', `post the comments (${comments})`, `post ${comments} comment(s) to ${pr}?`),
       disabled: busy ?? (written ? undefined : 'nothing written to post yet — r r pre-reviews it'),
-      ask: `post ${comments} comment(s) to ${pr}?`,
-      action: { kind: 'post' },
     },
-    { keys: 'p a', label: 'approve, with the review', disabled: busy, ask: `approve ${pr}?`, action: { kind: 'approve' } },
-    { keys: 'p x', label: 'request changes, with the review', disabled: busy, ask: `request changes on ${pr}?`, action: { kind: 'request-changes' } },
+    { keys: 'p a', ...again('approve', 'approve, with the review', `approve ${pr}?`), disabled: busy },
+    { keys: 'p x', ...again('request-changes', 'request changes, with the review', `request changes on ${pr}?`), disabled: busy },
     {
       keys: 'm m',
       label: 'merge it now',

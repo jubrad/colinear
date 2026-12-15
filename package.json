@@ -46,6 +46,7 @@
     "check:menu": "tsx src/views/reviewmenu.check.ts",
     "check:menus": "tsx src/views/menus.check.ts",
     "check:prabout": "tsx src/views/prabout.check.ts",
+    "check:resend": "tsx src/core/resend.check.ts",
     "check:queued": "tsx src/views/queued.check.ts",
     "check:handoffs": "tsx src/views/handoffs.check.ts",
     "check:pullsections": "tsx src/views/pullsections.check.ts"

@@ -244,9 +244,9 @@ function colinearServer(opts: {
       tools.push(
         tool(
           'review_pr',
-          "Run colinear's pre-review of a pull request and wait for it to finish (minutes, not seconds). Returns the summary and every finding with its severity. A PR reviewed before is re-reviewed only if it changed.",
-          { pr, instructions: z.string().max(2000).optional().describe('what to look for, on top of the standing review guidance') },
-          async ({ pr: spec, instructions }) => text(await job.review(spec, instructions)),
+          "Run colinear's pre-review of a pull request and wait for it to finish (minutes, not seconds). Returns the summary and every finding with its severity. A PR already reviewed at its current head is not reviewed again — its review comes back at once; act on it.",
+          { pr, instructions: z.string().max(2000).optional().describe('what to look for, on top of the standing review guidance'), force: z.boolean().optional().describe('review it again even though it was already reviewed at its current head — only when the operator asks for a re-review') },
+          async ({ pr: spec, instructions, force }) => text(await job.review(spec, instructions, force)),
         ),
       );
     }
@@ -294,9 +294,9 @@ function colinearServer(opts: {
       tool('add_review', "Put a pull request on colinear's review list without reviewing it.", { pr }, async ({ pr: spec }) => text(await ask.addReview(spec))),
       tool(
         'start_review',
-        "Add a pull request to colinear's review list if needed and start colinear's local pre-review of it. Returns at once; the review runs in the background and shows in :reviews.",
-        { pr, instructions: z.string().max(2000).optional().describe('what to look for, on top of the standing review guidance') },
-        async ({ pr: spec, instructions }) => text(await ask.startReview(spec, instructions)),
+        "Add a pull request to colinear's review list if needed and start colinear's local pre-review of it. Returns at once; the review runs in the background and shows in :reviews. A PR already reviewed at its current head is not reviewed again: it says so, and that review is ready to send with review_menu.",
+        { pr, instructions: z.string().max(2000).optional().describe('what to look for, on top of the standing review guidance'), force: z.boolean().optional().describe('review it again even though it was already reviewed at its current head — only when the operator asks for a re-review') },
+        async ({ pr: spec, instructions, force }) => text(await ask.startReview(spec, instructions, force)),
       ),
       tool(
         'wait_for_reviews',
@@ -306,9 +306,13 @@ function colinearServer(opts: {
       ),
       tool(
         'review_menu',
-        "Press a key in a PR's colinear workspace, as the operator would: 'p p' posts colinear's review comments, 'p a' approves with the review, 'p x' requests changes with it, 'm m' merges now, 'm w' turns merge when ready on (or off). These reach GitHub as the operator: only what they asked for. Unless they turned it off with set_confirm, the operator is shown the question and this waits for their y; it returns what GitHub said, or why the item is off.",
-        { pr, keys: z.enum(['p p', 'p a', 'p x', 'm m', 'm w']).describe('the menu keys') },
-        async ({ pr: spec, keys }) => text(await ask.reviewMenu(spec, keys)),
+        "Press a key in a PR's colinear workspace, as the operator would: 'p p' posts colinear's review comments, 'p a' approves with the review, 'p x' requests changes with it, 'm m' merges now, 'm w' turns merge when ready on (or off). These reach GitHub as the operator: only what they asked for. Unless they turned it off with set_confirm, the operator is shown the question and this waits for their y; it returns what GitHub said, or why the item is off. A review already sent at the PR's current head is not sent twice: the press says so and does nothing.",
+        {
+          pr,
+          keys: z.enum(['p p', 'p a', 'p x', 'm m', 'm w']).describe('the menu keys'),
+          force: z.boolean().optional().describe('send it again even though it was already sent at this head — only when the operator asks for a resend'),
+        },
+        async ({ pr: spec, keys, force }) => text(await ask.reviewMenu(spec, keys, force)),
       ),
       tool('list_jobs', "colinear's jobs: schedule, next run, what each may do, how its last run went.", { filter }, async ({ filter: f }) => text(ask.listJobs(f))),
       tool('job_report', "A job's last run in full: status, summary, every action it took through colinear, and its report.", { name: z.string().min(1) }, async ({ name }) => text(ask.jobReport(name))),

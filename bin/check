@@ -189,6 +189,11 @@ echo "── a PR's workspace"
 npm run check:prabout
 
 echo
+echo '── a review goes up once per head'
+# sent already is a no-op unless forced; a head already reviewed is sent, not reviewed again
+npm run check:resend
+
+echo
 echo '── queued messages'
 # a task's waiting messages: edited only where the operator saw them, sent now past the queue; and the M list, rendered
 npm run check:queued

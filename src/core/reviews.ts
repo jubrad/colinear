@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -808,6 +809,28 @@ export async function deletePendingReviews(review: Review): Promise<number> {
   return ids.length;
 }
 
+/**
+ * Your review of this kind on GitHub at commit `sha`, if there is one: what
+ * makes sending again a no-op even when colinear lost its own record — the
+ * review was posted from github.com, another machine, or before a restore.
+ */
+export async function sentReview(review: Review, event: ReviewEvent, sha: string): Promise<string | undefined> {
+  const login = await viewerLogin();
+  const state = { COMMENT: 'COMMENTED', APPROVE: 'APPROVED', REQUEST_CHANGES: 'CHANGES_REQUESTED' }[event];
+  const { stdout } = await exec(
+    'gh',
+    [
+      'api',
+      `/repos/${review.repository}/pulls/${review.number}/reviews`,
+      '--paginate',
+      '--jq',
+      `.[] | select(.user.login == "${login}" and .commit_id == "${sha}" and .state == "${state}") | .html_url`,
+    ],
+    { maxBuffer: 10 * 1024 * 1024 },
+  );
+  return stdout.split('\n').map((l) => l.trim()).filter(Boolean).pop();
+}
+
 export interface PostedReview {
   id: number;
   url: string;
@@ -932,6 +955,11 @@ export function reviewPayload(event: ReviewEvent, body: string, comments: Review
       };
     }),
   };
+}
+
+/** what a review sends, hashed: the same review at the same head is sent once */
+export function reviewDigest(event: ReviewEvent, body: string, comments: ReviewFinding[], signing: Signing): string {
+  return createHash('sha256').update(JSON.stringify(reviewPayload(event, body, comments, signing))).digest('hex').slice(0, 16);
 }
 
 export async function submitReview(

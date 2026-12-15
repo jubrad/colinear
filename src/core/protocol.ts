@@ -72,8 +72,8 @@ export type Command =
   | { name: 'suspendReview'; id: string }
   | { name: 'reviewChat'; id: string; text: string }
   | { name: 'reloadReviewDoc'; id: string }
-  | { name: 'postReview'; id: string }
-  | { name: 'reviewVerdict'; id: string; verdict: 'approve' | 'request-changes' }
+  | { name: 'postReview'; id: string; force?: boolean }
+  | { name: 'reviewVerdict'; id: string; verdict: 'approve' | 'request-changes'; force?: boolean }
   | { name: 'startPlan'; projectId: string }
   | { name: 'planChat'; projectId: string; text: string }
   | { name: 'reloadPlanDoc'; projectId: string }

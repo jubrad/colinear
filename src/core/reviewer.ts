@@ -17,6 +17,8 @@ import {
   notConfigured,
   fetchOthers,
   formatOthers,
+  reviewDigest,
+  sentReview,
   submitReview,
   viewerLogin,
   type ReviewEvent,
@@ -185,6 +187,12 @@ export function parseDoc(text: string): { summary: string; findings: ReviewFindi
  * reaches GitHub until the operator asks for it — posting and the
  * approve/request-changes verdicts are separate, explicit steps.
  */
+/** what a send did: went up, or was already there (a no-op), with its URL either way */
+export interface SendOutcome {
+  sent: boolean;
+  url: string;
+}
+
 export class Reviewer {
   private aborts = new Map<string, AbortController>();
   /** one per review with a worktree: the doc is live while anything writes it */
@@ -313,7 +321,8 @@ export class Reviewer {
     // clean slate: the author has your comments, and re-raising what they
     // already fixed or argued about is worse than saying nothing. The existing
     // document is the baseline to revise, so it is deliberately not cleared.
-    const roundTwo = Boolean(review.posted);
+    // (a bare verdict is recorded as posted too, but has no document to revise)
+    const roundTwo = Boolean(review.posted && (review.doc || review.summary));
     const controller = new AbortController();
     this.aborts.set(id, controller);
     store.updateReview(id, {
@@ -413,7 +422,7 @@ export class Reviewer {
    * tokens, can't drift from the document, and can't claim a success it
    * didn't have.
    */
-  async post(id: string, event: ReviewEvent = 'COMMENT') {
+  async post(id: string, event: ReviewEvent = 'COMMENT', opts: { force?: boolean } = {}): Promise<SendOutcome | void> {
     if (this.refuseInDemo(id, 'posting')) return;
     const review = store.getReview(id);
     if (!review) return;
@@ -440,6 +449,13 @@ export class Reviewer {
       return;
     }
     const body = reviewBody(review, loose, event);
+    const signing = { signoff: this.cfg.prSignoff, scope: this.cfg.prSignoffScope, bodyByAgent: bodyByAgent(review, loose) };
+    const sha = review.reviewedSha ?? review.headSha;
+    const digest = reviewDigest(event, body, anchored, signing);
+    if (!opts.force) {
+      const already = await this.alreadySent(id, event, sha, digest, anchored.length);
+      if (already) return already;
+    }
 
     store.updateReview(id, { status: 'posting', error: undefined });
     try {
@@ -448,11 +464,7 @@ export class Reviewer {
 
       let posted;
       try {
-        posted = await submitReview(review, event, body, anchored, {
-          signoff: this.cfg.prSignoff,
-          scope: this.cfg.prSignoffScope,
-          bodyByAgent: bodyByAgent(review, loose),
-        });
+        posted = await submitReview(review, event, body, anchored, signing);
       } catch (err) {
         // Anchors that no longer match the diff are a fixable review, not a
         // failed post. This used to fall back to putting every finding in the
@@ -472,17 +484,66 @@ export class Reviewer {
         status: event === 'APPROVE' ? 'approved' : event === 'REQUEST_CHANGES' ? 'changes_requested' : 'commented',
         // the commit the author is now holding feedback on: round two diffs
         // from here, not from wherever the branch has drifted to
-        posted: { at: Date.now(), event, url: posted.url, comments: anchored.length, sha: review.reviewedSha },
+        posted: { at: Date.now(), event, url: posted.url, comments: anchored.length, sha, digest },
         error: undefined,
       });
       store.addReviewActivity(id, `posted ${event.toLowerCase()} review: ${posted.url}`);
       this.toast(`posted to ${review.repository}#${review.number}`, 'ok');
+      return { sent: true, url: posted.url };
     } catch (err) {
       const message = String(err).slice(0, 300);
       store.updateReview(id, { status: 'ready', error: `post failed: ${message}` });
       store.addReviewActivity(id, `post failed: ${message}`);
       this.toast(`post failed for ${review.repository}#${review.number} — p retries`, 'err');
     }
+  }
+
+  /**
+   * Has this exact review already gone up at this head? Then sending it again
+   * is a no-op — a second approval, or the same comments twice, is noise on
+   * the author's PR. Asked of colinear's own record first (same event, same
+   * commit, same hashed payload), then of GitHub (your review of the same
+   * kind at that commit), so a review sent from github.com or another machine
+   * counts too, and is recorded here once found. A review edited since it went
+   * up is not the same review: it skips GitHub's answer and sends. `force`
+   * (the menu's "again", or the agent's `force`) never asks.
+   */
+  private async alreadySent(
+    id: string,
+    event: ReviewEvent,
+    sha: string | undefined,
+    digest: string,
+    comments: number,
+  ): Promise<SendOutcome | undefined> {
+    const review = store.getReview(id);
+    if (!review || !sha) return undefined;
+    const label = `${review.repository}#${review.number}`;
+    const what = event === 'APPROVE' ? 'approval' : event === 'REQUEST_CHANGES' ? 'request for changes' : 'review';
+    const say = (url: string) => {
+      store.updateReview(id, { error: undefined });
+      store.addReviewActivity(id, `not sent: this ${what} is already on GitHub at ${sha.slice(0, 7)} — ${url}`);
+      this.toast(`${label}: this ${what} was already sent at this head — nothing sent (press again to resend)`, 'info');
+      return { sent: false, url };
+    };
+    const mine = review.posted;
+    if (mine && mine.sha === sha && mine.event === event) {
+      if (!mine.digest || mine.digest === digest) return say(mine.url);
+      return undefined; // edited since it went up: a new review
+    }
+    let url: string | undefined;
+    try {
+      url = await sentReview(review, event, sha);
+    } catch (err) {
+      // can't tell: sending is what was asked, and it fails loudly on its own
+      log(`review ${id}: could not read the PR's reviews (${String(err).slice(0, 200)})`);
+      return undefined;
+    }
+    if (!url) return undefined;
+    store.updateReview(id, {
+      status: event === 'APPROVE' ? 'approved' : event === 'REQUEST_CHANGES' ? 'changes_requested' : 'commented',
+      posted: { at: Date.now(), event, url, comments, sha, digest },
+    });
+    return say(url);
   }
 
   /**
@@ -642,7 +703,7 @@ export class Reviewer {
   }
 
   /** Approve / request changes — the same deterministic post, with an event. */
-  async verdict(id: string, verdict: 'approve' | 'request-changes') {
+  async verdict(id: string, verdict: 'approve' | 'request-changes', opts: { force?: boolean } = {}): Promise<SendOutcome | void> {
     if (this.refuseInDemo(id, 'approve / request changes')) return;
     const review = store.getReview(id);
     if (!review) return;
@@ -659,22 +720,26 @@ export class Reviewer {
     }
     // with a review written, the verdict carries it; without one it's a bare
     // approval, which GitHub still wants a body for on request-changes
-    if (review.doc || review.summary) return this.post(id, event);
+    if (review.doc || review.summary) return this.post(id, event, opts);
+    const body = review.note?.trim() || (event === 'APPROVE' ? '' : 'Requesting changes.');
+    // a bare verdict is yours alone: no review was written to attribute
+    const signing = { signoff: this.cfg.prSignoff, scope: this.cfg.prSignoffScope, bodyByAgent: false };
+    const sha = review.headSha;
+    const digest = reviewDigest(event, body, [], signing);
+    if (!opts.force) {
+      const already = await this.alreadySent(id, event, sha, digest, 0);
+      if (already) return already;
+    }
     try {
-      await submitReview(
-        review,
-        event,
-        review.note?.trim() || (event === 'APPROVE' ? '' : 'Requesting changes.'),
-        [],
-        // a bare verdict is yours alone: no review was written to attribute
-        { signoff: this.cfg.prSignoff, scope: this.cfg.prSignoffScope, bodyByAgent: false },
-      );
+      const posted = await submitReview(review, event, body, [], signing);
       store.updateReview(id, {
         status: verdict === 'approve' ? 'approved' : 'changes_requested',
+        posted: { at: Date.now(), event, url: posted.url, comments: 0, sha, digest },
         error: undefined,
       });
       store.addReviewActivity(id, verdict === 'approve' ? 'approved' : 'requested changes');
       this.toast(`${verdict === 'approve' ? 'approved' : 'requested changes on'} ${review.repository}#${review.number}`, 'ok');
+      return { sent: true, url: posted.url };
     } catch (err) {
       const message = String(err).slice(0, 200);
       store.updateReview(id, { error: message });

@@ -709,6 +709,11 @@ export interface Review {
     comments: number;
     /** what the author actually received feedback on */
     sha?: string;
+    /**
+     * what went up, hashed — the event, the body and the inline comments. The
+     * same review sent again at the same head is a no-op; an edited one is not.
+     */
+    digest?: string;
   };
   startedAt?: number;
   endedAt?: number;

@@ -1,7 +1,7 @@
 import { agentFor, agentNamed, pickableModels } from '../core/agent.js';
 import { modelsFor } from '../core/models.js';
 import { taskForPr } from '../core/myprs.js';
-import { reviewMenu, type ReviewMenuItem } from '../core/reviewmenu.js';
+import { reviewMenu, sentAtHead, type ReviewMenuItem } from '../core/reviewmenu.js';
 import type { PrAction } from '../core/protocol.js';
 import { handoffPlan } from '../core/prhandoff.js';
 import { KeyMenu, type KeyMenuDef } from '../ui/KeyMenu.js';
@@ -108,7 +108,7 @@ export function ReviewsView(props: { param?: string }) {
   const [menu, setMenu] = useState<KeyMenuDef>();
   /** the hand-off history of the selected PR, open over the list */
   const [history, setHistory] = useState<string>();
-  const [confirm, setConfirm] = useState<'post' | 'approve' | 'request-changes' | { autoMerge: boolean; ask: string } | { toAgent: true; ask: string } | { pr: PrAction; ask: string }>();
+  const [confirm, setConfirm] = useState<{ send: 'post' | 'approve' | 'request-changes'; force?: boolean; ask: string } | { autoMerge: boolean; ask: string } | { toAgent: true; ask: string } | { pr: PrAction; ask: string }>();
   const [reading, setReading] = useState(false);
   const [diffs, setDiffs] = useState<Record<string, string>>({});
   /** per review: files widened to the whole file, or opened from a search */
@@ -363,7 +363,7 @@ export function ReviewsView(props: { param?: string }) {
     const a = i.action;
     if (a.kind === 'merge') return { pr: { kind: 'merge', repository: r.repository, number: r.number }, ask: i.ask };
     if (a.kind === 'auto-merge') return { autoMerge: a.enable, ask: i.ask };
-    return a.kind;
+    return { send: a.kind, force: a.force, ask: i.ask };
   };
   /** run what a confirm (or a menu pick, with confirmMenuActions off) stands for */
   const runConfirm = (confirm: Confirm) => {
@@ -375,7 +375,7 @@ export function ReviewsView(props: { param?: string }) {
       void ctx.dispatcher
         .prAction({ kind: 'reviewToAgent', repository: selected!.repository, number: selected!.number })
         .then((r) => ctx.toast(r.text, r.ok ? 'info' : 'err'));
-    } else if (typeof confirm === 'object') {
+    } else if ('autoMerge' in confirm) {
       // merge when ready: a deterministic gh call, the same one :pulls makes
       const pr = `${selected!.repository}#${selected!.number}`;
       ctx.toast(`${confirm.autoMerge ? 'turning on' : 'turning off'} merge when ready for ${pr}…`, 'info');
@@ -385,9 +385,11 @@ export function ReviewsView(props: { param?: string }) {
     } else {
       // said at once: with no confirm in between, this is the only sign the key did something
       const pr = `${selected!.repository}#${selected!.number}`;
-      ctx.toast(confirm === 'post' ? `posting to ${pr}…` : confirm === 'approve' ? `approving ${pr}…` : `requesting changes on ${pr}…`, 'info');
-      if (confirm === 'post') ctx.dispatcher.postReview(selected!.id);
-      else ctx.dispatcher.reviewVerdict(selected!.id, confirm);
+      const { send, force } = confirm;
+      const again = force ? ' again' : '';
+      ctx.toast(send === 'post' ? `posting to ${pr}${again}…` : send === 'approve' ? `approving ${pr}${again}…` : `requesting changes on ${pr}${again}…`, 'info');
+      if (send === 'post') ctx.dispatcher.postReview(selected!.id, force);
+      else ctx.dispatcher.reviewVerdict(selected!.id, send, force);
     }
   };
   /**
@@ -630,8 +632,10 @@ export function ReviewsView(props: { param?: string }) {
         onSearch={(mode, query) => ctx.dispatcher.codeSearch(selected.id, mode, query)}
         startAt={startAt}
         onPost={() => {
-          ctx.dispatcher.postReview(selected.id);
-          ctx.toast(`posting ${selected.repository}#${selected.number}…`, 'info');
+          // already sent at this head: the press is the resend the "already sent" toast offered
+          const again = sentAtHead(selected, 'post');
+          ctx.dispatcher.postReview(selected.id, again);
+          ctx.toast(`posting ${selected.repository}#${selected.number}${again ? ' again' : ''}…`, 'info');
         }}
         toAuthor={toAuthor(selected)}
         note={handoffNote(selected, ctx.now)}
@@ -649,8 +653,10 @@ export function ReviewsView(props: { param?: string }) {
         busy={Boolean(selected.chatting) || ACTIVE.includes(selected.status)}
         onSend={(text) => ctx.dispatcher.reviewChat(selected.id, text)}
         onPost={() => {
-          ctx.dispatcher.postReview(selected.id);
-          ctx.toast(`posting ${selected.repository}#${selected.number}…`, 'info');
+          // already sent at this head: the press is the resend the "already sent" toast offered
+          const again = sentAtHead(selected, 'post');
+          ctx.dispatcher.postReview(selected.id, again);
+          ctx.toast(`posting ${selected.repository}#${selected.number}${again ? ' again' : ''}…`, 'info');
         }}
         onEdit={() => {
           if (!selected.worktree) {
@@ -860,11 +866,7 @@ export function ReviewsView(props: { param?: string }) {
       {confirm && selected && (
         <Box borderStyle="double" borderColor={theme.key} paddingX={1}>
           <Text>
-            {typeof confirm === 'object'
-              ? confirm.ask
-              : confirm === 'post'
-              ? `post ${selected.findings?.length ?? 0} comment(s) to ${selected.repository}#${selected.number}?`
-              : `${confirm === 'approve' ? 'approve' : 'request changes on'} ${selected.repository}#${selected.number}?`}{' '}
+            {confirm.ask}{' '}
             <Text color={theme.key}>y</Text>
             <Text dimColor> / any other key cancels</Text>
           </Text>

@@ -113,6 +113,11 @@ menus you press. It has the same items, it says why an item is off when the menu
 and it makes the same calls. `review_status` lists the menu for the agent. It only presses what
 you've asked for.
 
+**It reviews and sends once per head.** `start_review` on a PR already reviewed at its current head
+doesn't review it again: the review there is the one to send. A press that would send what already
+went up at this head sends nothing and says so. Both take `force`, which the agent sets only when you
+ask it to re-review or to send again.
+
 **It can set up jobs.** Ask for "a job that sweeps the dependabot PRs in owner/repo every weekday at
 9" and it writes the job's prompt, schedule and what it may do. `save_job` asks first, the same way
 a press does, and shows exactly what would be created or changed, e.g. "create job dep sweep: … ·

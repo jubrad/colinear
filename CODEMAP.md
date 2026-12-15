@@ -220,7 +220,9 @@ src/core/
                      asked first too — jobPlan says what it would change), AskStore (every
                      conversation kept under ask/conversations)
   reviewmenu.ts      a PR workspace's p and m menus as data: items, why one is off, the action —
-                     ReviewsView draws them and the @ chat's agent presses them
+                     ReviewsView draws them and the @ chat's agent presses them. sentAtHead and
+                     reviewedAtHead: a review goes up once per head, and a head reviewed is sent,
+                     not reviewed again, unless forced — resend.check.ts holds that
   disksessions.ts    :sessions — every Claude Code and Codex transcript on disk, described from
                      its first lines (project, branch, title), newest first
   staleness.ts       hideStaleDays: per-view thresholds, and what "quiet" means for a task or review
