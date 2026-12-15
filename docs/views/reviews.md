@@ -1,7 +1,8 @@
 # `:reviews` — one PR's review workspace
 
-Aliases: `rev`, `pr`. Opened on a PR: `enter` on any row of [`:pulls`](pulls.md), `w` on someone
-else's PR there, or `:reviews owner/repo#123`. **There is no list here any more**: [`:pulls`](pulls.md)
+Aliases: `rev`, `pr`. Opened on a PR: `enter` on any row of [`:pulls`](pulls.md), or `w` on someone
+else's PR there. `:reviews owner/repo#123` (or its URL) opens :pulls searched for that PR, adding it
+to the list if nothing holds it; `enter` from there opens it here. **There is no list here any more**: [`:pulls`](pulls.md)
 is the one list of every PR, the reviews asked of you and your team at the top, and a bare `:reviews`
 opens it. This is where a PR is read and reviewed: its annotated diff, the review document, colinear's
 pre-review, posting, merging, and the conversation with the reviewing agent.
@@ -450,8 +451,8 @@ exactly as before.
 
 ## Adopting a pull request
 
-`:reviews owner/repo#123` (or the URL) opens a pull request nobody asked you to review, and puts it
-in :pulls' Needs your review. It stays there until the PR settles, rather than being dropped by the next sweep the way an
+`I` in [`:pulls`](pulls.md), `:reviews owner/repo#123` or the URL adds a pull request nobody asked
+you to review to :pulls' Needs your review, with the list searched for it. It stays there until the PR settles, rather than being dropped by the next sweep the way an
 unasked-for one would be.
 
 Adopting one that is **already held and settled brings it back**. The sweep marks a review

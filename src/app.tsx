@@ -104,6 +104,9 @@ export function App(props: {
   const size = useTerminalSize();
   const tasks = useTasks();
   const reviews = useReviews();
+  /** what navigate() reads to tell a held PR from one to find */
+  const reviewsRef = useRef(reviews);
+  reviewsRef.current = reviews;
   // nothing on screen is timing/spinning -> stop ticking, so an idle board
   // writes zero frames (matters for unfocused panes)
   // a review an agent is working on counts too: its elapsed time is on screen
@@ -246,7 +249,17 @@ export function App(props: {
 
   const navigate = useCallback((to: string, param?: string) => {
     // :reviews is one PR's workspace; with no PR named it is the inbox, :pulls
-    const name = to === 'reviews' && !param ? 'pulls' : to;
+    let name = to === 'reviews' && !param ? 'pulls' : to;
+    // and a PR it does not hold — typed, pasted as a URL, or new — is the
+    // inbox searched for it, which adds it to the list if nothing holds it.
+    // The workspace opened on a PR it has no record of was an empty page.
+    if (name === 'reviews' && param && !/^(diff|doc):/.test(param)) {
+      const want = param.trim().toLowerCase();
+      if (!reviewsRef.current.some((r) => r.id.toLowerCase() === want)) {
+        name = 'pulls';
+        param = `find:${param.trim()}`;
+      }
+    }
     setStack((s) => {
       // replace if navigating to the same view type to avoid stack spam
       const next = s.filter((e) => e.name !== name || e.param !== param);
@@ -456,7 +469,10 @@ export function App(props: {
                       return;
                     }
                     const target = findView(name || '');
-                    if (target) navigate(target.name, rest.join(' ') || undefined);
+                    const arg = rest.join(' ') || undefined;
+                    // typed, `:reviews owner/repo#123` is the inbox searched for it, held or not
+                    if (target?.name === 'reviews' && arg && !/^(diff|doc):/.test(arg)) navigate('pulls', `find:${arg}`);
+                    else if (target) navigate(target.name, arg);
                     else if (value.trim()) ctx.toast(`unknown view: ${typed}`, 'err');
                   }}
                 />
@@ -545,11 +561,11 @@ export function App(props: {
                   <PromptInput
                     value={prSpec}
                     onChange={setPrSpec}
-                    placeholder="owner/repo#123 or its URL — opens it in :reviews, adding it if it is new"
+                    placeholder="owner/repo#123 or its URL — finds it in :pulls, adding it if it is new"
                     onSubmit={(v) => {
                       setPrPrompt(false);
                       setPrSpec('');
-                      if (v.trim()) navigate('reviews', v.trim());
+                      if (v.trim()) navigate('pulls', `find:${v.trim()}`);
                     }}
                     onCancel={() => {
                       setPrPrompt(false);
