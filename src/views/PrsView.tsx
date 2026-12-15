@@ -59,6 +59,9 @@ const decisionColor = (pr: MyPr) =>
  * the PR (`d`, `!`). Replies, promoting and merging are gh calls you confirm;
  * nothing here is done by an agent on GitHub.
  */
+/** The :pulls filter, kept for this run of the TUI so it survives leaving the view and coming back. */
+let lastQuery = '';
+
 export function PrsView(props: { param?: string }) {
   const ctx = useColinear();
   const pane = useViewSize();
@@ -74,7 +77,13 @@ export function PrsView(props: { param?: string }) {
   const [cursor, setCursor] = useState(0);
   const [focus, setFocus] = useState<'list' | 'threads'>('list');
   const [threadIdx, setThreadIdx] = useState(0);
-  const [query, setQuery] = useState('');
+  // the filter outlives the view: enter on a PR leaves :pulls for its diff and
+  // workspace, and esc back should land on the same search, not the whole list
+  const [query, setQueryState] = useState(() => lastQuery);
+  const setQuery = (q: string) => {
+    lastQuery = q;
+    setQueryState(q);
+  };
   const [filtering, setFiltering] = useState(false);
   /** `I`: the import prompt — a PR by owner/repo#123 or its URL */
   const [importing, setImporting] = useState(false);
