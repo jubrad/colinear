@@ -53,7 +53,9 @@ already reviewed, and colinear's own review of it (`LOCAL`). On it:
 | key | does |
 |---|---|
 | `enter` | its annotated diff; `esc` lands in its workspace, `esc` again back here |
-| `w` (or `p`, `m`) | its [workspace](reviews.md): the post menu (`p`), the merge menu (`m`), chat, every review key |
+| `p` | the post menu, right here: `p p` post the comments · `p a` approve · `p x` request changes · `p n` the note (in its workspace). The same menu as the [workspace](reviews.md)'s, and [`confirmMenuActions`](../configuration.md) makes each ask first |
+| `m` | the merge menu: `m m` merge now · `m w` merge when ready |
+| `w` | its [workspace](reviews.md): the note, chat, every review key |
 | `d` | the review document |
 | `r` | `r r` have colinear pre-review it · `r c` with a model and instructions · `r h` the hand-off history |
 | `x` | cancel a review that is running |
@@ -70,7 +72,7 @@ already reviewed, and colinear's own review of it (`LOCAL`). On it:
 - a tally of its review feedback (`FEEDBACK`);
 - colinear's own local review of it (`LOCAL`), the way [`:reviews`](reviews.md) shows it: a spinner
   while it runs, and after `r l` while its findings are with the agent (`with agent`). Then how it
-  came out: `◆ reviewed` with its finding count, `✓ sent` with the comments handed over, `◆ clean`
+  came out: `◆ reviewed` with its finding count (blockers and considerations; nits and praise are not counted), `✓ sent` with the comments handed over, `◆ clean`
   when there was nothing to act on, `✖ failed`, or `↑` once posted. The header counts the reviews
   still running, and the preview shows the latest step and who the findings are for.
 

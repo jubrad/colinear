@@ -5,7 +5,7 @@ import { useReviews, useTasks } from '../core/hooks.js';
 import { lastReviewed, reviewId } from '../core/reviews.js';
 import { reviewIsStale } from '../core/staleness.js';
 import { store } from '../core/store.js';
-import type { Review, Task } from '../core/types.js';
+import { weightyFindings, type Review, type Task } from '../core/types.js';
 import { repoExcluded } from '../core/repofilter.js';
 import { feedbackTally, isLocalDraft, isOpenRequest, isReviewedByYou, mergeWhenReadyStep, PULLS_FOLDED_BY_DEFAULT, needsAction, prSection, PULLS_SECTIONS, PULLS_STACK_SECTIONS, taskForPr, type PullsSection, type MyPr, type MyPrsState, type PrThread, type ThreadState } from '../core/myprs.js';
 import type { PrAction } from '../core/protocol.js';
@@ -26,6 +26,7 @@ import { SessionChat } from '../ui/SessionChat.js';
 import { TextArea } from '../ui/TextArea.js';
 import { SortBar } from '../ui/SortBar.js';
 import { freshness } from './ReviewsView.js';
+import { reviewMenu, type ReviewMenuItem } from '../core/reviewmenu.js';
 import { useTaskActions } from './taskActions.js';
 import { authorSession, authorSessions, handoffPlan, sessionTag } from '../core/prhandoff.js';
 import type { PrSession } from '../core/prsessions.js';
@@ -94,7 +95,8 @@ export function PrsView(props: { param?: string }) {
     const out = [...list].sort(cmp);
     return sortDesc ? out.reverse() : out;
   };
-  const [confirm, setConfirm] = useState<{ action: PrAction; text: string }>();
+  // a gh call through the daemon (action), or a review send that has its own call (run)
+  const [confirm, setConfirm] = useState<{ action?: PrAction; run?: () => void; text: string }>();
   const [replying, setReplying] = useState<{ pr: MyPr; thread: PrThread }>();
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState<string>();
@@ -275,7 +277,7 @@ export function PrsView(props: { param?: string }) {
   }, [selected?.id]);
 
   /** a menu pick: run it, or — with `confirmMenuActions` on — ask first */
-  const confirmOr = (c: { action: PrAction; text: string }) => (ctx.cfg.confirmMenuActions ? setConfirm(c) : act(c.action));
+  const confirmOr = (c: { action?: PrAction; run?: () => void; text: string }) => (ctx.cfg.confirmMenuActions ? setConfirm(c) : c.run ? c.run() : act(c.action!));
   const act = (action: PrAction) => {
     setBusy(`${action.kind === 'reply' ? 'replying' : action.kind === 'ready' ? 'marking ready' : action.kind === 'merge' ? 'merging' : action.kind === 'auto-merge' ? (action.enable ? 'turning on merge when ready' : 'turning off merge when ready') : action.kind === 'reviewToAgent' ? 'starting the review' : action.kind === 'review' ? 'starting the pre-review' : 'handing the feedback over'}…`);
     void ctx.dispatcher.prAction(action).then((r) => {
@@ -285,10 +287,21 @@ export function PrsView(props: { param?: string }) {
     });
   };
 
+  /** a post or merge menu pick on someone else's PR: the same calls the workspace makes */
+  const sendFromMenu = (r: Review, i: ReviewMenuItem) => {
+    const a = i.action;
+    if (a.kind === 'merge') return act({ kind: 'merge', repository: r.repository, number: r.number });
+    if (a.kind === 'auto-merge') return act({ kind: 'auto-merge', repository: r.repository, number: r.number, enable: a.enable });
+    const again = a.force ? ' again' : '';
+    ctx.toast(a.kind === 'post' ? `posting to ${r.id}${again}…` : a.kind === 'approve' ? `approving ${r.id}${again}…` : `requesting changes on ${r.id}${again}…`, 'info');
+    if (a.kind === 'post') ctx.dispatcher.postReview(r.id, a.force);
+    else ctx.dispatcher.reviewVerdict(r.id, a.kind, a.force);
+  };
+
   useInput(
     (input, key) => {
       if (confirm) {
-        if (input === 'y' || key.return) act(confirm.action);
+        if (input === 'y' || key.return) (confirm.run ? confirm.run() : act(confirm.action!));
         setConfirm(undefined);
         return;
       }
@@ -360,8 +373,22 @@ export function PrsView(props: { param?: string }) {
           });
           return;
         }
-        // the review's own page: its document, the post and merge menus, chat — everything but the list
-        if (input === 'w' || input === 'p' || input === 'm') return ctx.navigate('reviews', request.id);
+        // the post and merge menus, right here: the PR is already under the
+        // cursor, so `p p` posts — no detour through its workspace first. The
+        // items are core/reviewmenu.ts's, the same the workspace and @ press
+        if (input === 'p' || input === 'm') {
+          const items = reviewMenu(request)
+            .filter((i) => i.keys.startsWith(`${input} `))
+            .map((i) => ({ key: i.keys.slice(2), label: i.label, disabled: i.disabled, run: () => confirmOr({ text: i.ask, run: () => sendFromMenu(request, i) }) }));
+          setMenu(
+            input === 'p'
+              ? { key: 'p', title: `post to ${request.id}`, items: [...items, { key: 'n', label: `${request.note ? 'edit the' : 'write a'} note that rides along (in its workspace)`, run: () => ctx.navigate('reviews', request.id) }] }
+              : { key: 'm', title: `merge ${request.id}`, items },
+          );
+          return;
+        }
+        // the review's own page: its document, the menus, chat — everything but the list
+        if (input === 'w') return ctx.navigate('reviews', request.id);
         if (input === 'd') return ctx.navigate('reviews', `doc:${request.id}`);
         if (input === 'x') {
           if (!localState(request, ctx.now)?.live) return ctx.toast(`no review of ${request.id} is running`, 'info');
@@ -443,7 +470,7 @@ export function PrsView(props: { param?: string }) {
         return (live ? setConfirm : confirmOr)({
           action: { kind: 'reviewToAgent', ...ref, session: task ? undefined : { runtime: agent!.runtime, id: agent!.id } },
           text: plan === 'send'
-            ? `send the review colinear already made of ${selected.id} (${local?.findings?.length ?? 0} findings) to ${to}${live}?`
+            ? `send the review colinear already made of ${selected.id} (${plural(weightyFindings(local?.findings).length, 'finding')}) to ${to}${live}?`
             : `review ${selected.id} locally, then send the findings to ${to}${live}?`,
         });
       };
@@ -928,6 +955,8 @@ function PrStackHeader(props: { line: StackLine<MyPr>; lit: boolean; bold: boole
   );
 }
 
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
 /** The LOCAL column: colinear's own review of the PR. */
 const LOCAL_W = 14;
 /** FEEDBACK: `2 open · 1 resolved`. */
@@ -1041,14 +1070,14 @@ function RequestPreview(props: { review: Review; width: number; height: number; 
       </Text>
       <Text color={local?.color} wrap="truncate">
         {local ? `colinear's review: ${local.text}` : 'colinear has not reviewed it'}
-        {r.findings?.length ? ` · ${r.findings.length} finding${r.findings.length === 1 ? '' : 's'}` : ''}
+        {weightyFindings(r.findings).length ? ` · ${plural(weightyFindings(r.findings).length, 'finding')}` : ''}
       </Text>
       <Text dimColor wrap="truncate">
         updated {ago(Date.parse(r.updatedAt), props.now)} · colinear last ran {ran ? ago(ran, props.now) : 'never'}
         {moved ? <Text color={moved.color}> · {moved.why}</Text> : null}
       </Text>
       <Text dimColor wrap="truncate">
-        enter reads the diff · r r pre-reviews it · w its workspace (p post, m merge) · d the document · H hide · o on GitHub
+        enter reads the diff · r r pre-reviews it · p p posts · m merge · w its workspace · d the document · H hide · o on GitHub
       </Text>
       <Text> </Text>
       {summary.map((l, i) => (
@@ -1079,7 +1108,7 @@ function DraftPreview(props: { task: Task; width: number; height: number; now: n
       </Text>
       <Text color={draftState(task).color} wrap="truncate">
         {draftState(task).text}
-        {task.findings?.length ? ` · latest review: ${task.findings.length} finding${task.findings.length === 1 ? '' : 's'}` : ''}
+        {task.findings?.length ? ` · latest review: ${plural(weightyFindings(task.findings).length, 'finding')}` : ''}
       </Text>
       <Text dimColor wrap="truncate">
         enter reads the diff · r h the hand-offs · M message its agent · s session menu · t the task
@@ -1107,7 +1136,7 @@ export function localState(r: Review | undefined, now: number): { text: string; 
   if (h?.state === 'sent') return { text: `✓ sent ${h.count ?? ''}`.trim(), color: theme.ok, live: false };
   if (h?.state === 'nothing') return { text: '◆ clean', color: theme.ok, live: false };
   if (h?.state === 'failed') return { text: '✖ failed', color: theme.err, live: false };
-  if (r.status === 'ready') return { text: `◆ reviewed ${r.findings?.length ?? 0}`, color: REVIEW_COLORS.ready, live: false };
+  if (r.status === 'ready') return { text: `◆ reviewed ${weightyFindings(r.findings).length}`, color: REVIEW_COLORS.ready, live: false };
   if (r.status === 'error') return { text: '✖ error', color: theme.err, live: false };
   if (r.status === 'commented' || r.status === 'approved' || r.status === 'changes_requested') return { text: `↑ ${r.status === 'changes_requested' ? 'changes' : r.status}`, color: REVIEW_COLORS[r.status], live: false };
   return undefined;
@@ -1126,7 +1155,8 @@ export const prsKeys: Array<[string, string]> = [
   ['o t', 'open on GitHub · the task'],
   ['z', 'fold the PR stack under the cursor, else its section (enter on a header folds or opens it)'],
   ['enter', 'any PR: its diff, with annotations — esc lands in its workspace (document, p post, r review, m merge), esc again back here'],
-  ['w p m', "someone else's PR: its workspace, where p posts and m merges · d the review document"],
+  ['p m', "someone else's PR: the post menu (p p comments · p a approve · p x request changes) · the merge menu, right here"],
+  ['w d', "someone else's PR: its workspace (the note, chat, every review key) · the review document"],
   ['r', "someone else's PR: r pre-review · c custom · h hand-off history"],
   ['x H', "someone else's PR: cancel a running review · hide it until it moves (h shows hidden)"],
   [',', 'sort within each section: updated · repo · each section its own (S too). Remembered'],

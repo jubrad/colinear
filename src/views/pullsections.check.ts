@@ -55,7 +55,12 @@ const review = (n: number, extra: Partial<Review>): Review =>
 store.upsertReview(review(1, { requestedVia: 'you', reviewedSha: 'a', headSha: 'b', summary: 'looked', endedAt: Date.now() - 2 * 3_600_000 })); // pushed since colinear reviewed it
 store.upsertReview(review(2, { requestedVia: 'team' }));
 store.upsertReview(review(3, { requestedVia: 'you', requested: false })); // already answered: not asking any more
-store.upsertReview(review(5, { requested: false, adopted: true, createdAt: new Date(Date.now() - 86_400_000).toISOString() })); // added by you
+store.upsertReview(
+  review(5, {
+    requested: false, adopted: true, createdAt: new Date(Date.now() - 86_400_000).toISOString(), summary: 'read it',
+    findings: [{ file: 'a.ts', line: 1, severity: 'consider', comment: 'c' }, { file: 'a.ts', line: 2, severity: 'nit', comment: 'n' }, { file: 'a.ts', line: 3, severity: 'praise', comment: 'p' }],
+  } as never),
+); // added by you, pre-reviewed: one consideration, a nit and some praise
 store.upsertReview(review(6, { requested: false, posted: { sha: 's', at: now } } as never)); // you posted on it
 store.upsert({
   issue: { id: 'T1', identifier: 'APP-1', title: 'LOCAL-ONE', url: 'u' }, status: 'working', worktree: '/w', holdPush: true,
@@ -110,6 +115,19 @@ check('enter on a request reads its diff (oldest request first)', calls.includes
 stdin.write('w');
 await wait();
 check('w opens its workspace, to post and merge', calls.includes('navigate ["reviews","x/lib#5"]'), calls.join(' | '));
+check('the count is blockers and considerations only, not nits or praise', /· 1 finding\b/.test(plain()) && !/3 findings/.test(plain()), plain().slice(0, 2500));
+calls.length = 0;
+stdin.write('p');
+await wait();
+check('p on a request opens the post menu right here', /post to x\/lib#5/.test(plain()) && !calls.some((c) => c.startsWith('navigate')), plain().slice(-1500));
+stdin.write('p');
+await wait();
+check('and p p posts its comments, without leaving :pulls', calls.some((c) => c.startsWith('postReview ["x/lib#5"')) && !calls.some((c) => c.startsWith('navigate')), calls.join(' | '));
+stdin.write('m');
+await wait();
+check('m opens the merge menu right here', /merge x\/lib#5/.test(plain()) && !calls.some((c) => c.startsWith('navigate')), plain().slice(-1500));
+stdin.write('\x1b');
+await wait();
 stdin.write('z');
 await wait();
 check('z folds the section it is in, to its header', /▸ Needs your review 2/.test(plain()) && !/REQ-1/.test(plain()), plain().slice(0, 1500));

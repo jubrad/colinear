@@ -38,7 +38,9 @@ The preview holds:
   (what PR templates leave behind) are dropped. A long description gets whatever room the rest
   doesn't need and ends with "… N more lines"; `o` opens the PR for the whole thing.
 - **Every finding**, ordered for reading from a list: the lead, then blocking down to praise,
-  annotations last.
+  annotations last. The count over them (`2 findings · 1 blocking`) is blockers and considerations
+  only, here and everywhere colinear gives one; nits, praise and notes are listed and counted apart
+  (`· 3 nits and notes`).
 - **The line summary**, followed by **the files the PR changes**, each with what it adds and removes
   and a bar to its scale.
 

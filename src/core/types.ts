@@ -516,6 +516,15 @@ export type Severity = 'blocking' | 'consider' | 'nit' | 'praise' | 'comment' | 
  * never in the PR-wide comments (it has a file), and drawn once at the top
  * of the margin while the cursor is in that file.
  */
+/**
+ * The findings worth a count: blockers and considerations. A "3 findings"
+ * that was two nits and a word of praise read as work to do; nits, praise,
+ * plain comments and notes stay in the diff and the list, but are not counted.
+ */
+export function weightyFindings<F extends { severity?: string }>(findings: F[] | undefined): F[] {
+  return (findings ?? []).filter((f) => f.severity === 'blocking' || f.severity === 'consider');
+}
+
 export function isFileNote(f: { severity?: string; file?: string; line?: number }): boolean {
   return f.severity === 'info' && Boolean(f.file) && typeof f.line !== 'number';
 }
