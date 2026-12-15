@@ -52,7 +52,7 @@ const review = (n: number, extra: Partial<Review>): Review =>
     id: `x/lib#${n}`, number: n, repository: 'x/lib', title: `REQ-${n}`, url: `r${n}`, author: 'alice', headRefName: 'f', baseRefName: 'main',
     isDraft: false, additions: 1, deletions: 1, changedFiles: 1, updatedAt: now, createdAt: now, activity: [], status: 'pending', requested: true, ...extra,
   }) as Review;
-store.upsertReview(review(1, { requestedVia: 'you' }));
+store.upsertReview(review(1, { requestedVia: 'you', reviewedSha: 'a', headSha: 'b', summary: 'looked', endedAt: Date.now() - 2 * 3_600_000 })); // pushed since colinear reviewed it
 store.upsertReview(review(2, { requestedVia: 'team' }));
 store.upsertReview(review(3, { requestedVia: 'you', requested: false })); // already answered: not asking any more
 store.upsertReview(review(5, { requested: false, adopted: true, createdAt: new Date(Date.now() - 86_400_000).toISOString() })); // added by you
@@ -98,6 +98,7 @@ await wait(800);
   check('every section, in order, with its count', where.every((i, n) => i !== -1 && (n === 0 || i > where[n - 1])), `${where.join(',')}\n${f.slice(0, 2500)}`);
   check('each row under its own section', f.indexOf('REQ-1') < f.indexOf("Needs your team's") && f.indexOf('REQ-2') > f.indexOf("Needs your team's") && f.indexOf('PR-12') > f.indexOf('Needs action') && f.indexOf('PR-13') > f.indexOf('Ready to merge'));
   check('a request already answered is not asking any more', !/REQ-3/.test(f));
+  check('UPD and RAN say whether the PR moved since colinear ran, and ↻ flags a push since its review', /UPD\s+RAN/.test(f) && /↻ lib#1\s+now\s+2h/.test(f) && /● lib#2|○ lib#2/.test(f) && /\+ lib#5\s+now\s+—/.test(f), f.slice(0, 1500));
   check('a PR in an excluded repo is left out, and the header counts it', !/app#15/.test(f) && /1 in excluded repos/.test(f), f.slice(0, 400));
   check('the cursor opens on the first PR, not a header', /asked of you/.test(f), f.slice(0, 2500));
   check('a PR you added yourself wants your review too', f.indexOf('REQ-5') !== -1 && f.indexOf('REQ-5') < f.indexOf("Needs your team's"));

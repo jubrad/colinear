@@ -2,7 +2,7 @@ import { Box, Text, useInput } from 'ink';
 import { execFile } from 'node:child_process';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useReviews, useTasks } from '../core/hooks.js';
-import { reviewId } from '../core/reviews.js';
+import { lastReviewed, reviewId } from '../core/reviews.js';
 import { reviewIsStale } from '../core/staleness.js';
 import { store } from '../core/store.js';
 import type { Review, Task } from '../core/types.js';
@@ -25,6 +25,7 @@ import { Popup } from '../ui/Popup.js';
 import { SessionChat } from '../ui/SessionChat.js';
 import { TextArea } from '../ui/TextArea.js';
 import { SortBar } from '../ui/SortBar.js';
+import { freshness } from './ReviewsView.js';
 import { useTaskActions } from './taskActions.js';
 import { authorSession, authorSessions, handoffPlan, sessionTag } from '../core/prhandoff.js';
 import type { PrSession } from '../core/prsessions.js';
@@ -518,14 +519,14 @@ export function PrsView(props: { param?: string }) {
   );
 
   const wide = pane.width >= SPLIT_MIN;
-  const listWidth = wide ? Math.min(112, Math.floor(pane.width * 0.55)) : pane.width;
+  const listWidth = wide ? Math.min(124, Math.floor(pane.width * 0.6)) : pane.width;
   const bodyHeight = Math.max(6, pane.height - 2 - (filtering || sorting ? 1 : 0) - (confirm || busy ? 1 : 0));
   const listHeight = wide ? bodyHeight : Math.max(4, Math.min(rows.length + 1, Math.floor(bodyHeight / 2)));
   const previewHeight = wide ? bodyHeight : bodyHeight - listHeight;
   const visible = Math.max(1, listHeight - 1);
   const top = Math.max(0, Math.min(at - Math.floor(visible / 2), rows.length - visible));
   onScreen.current = rows.slice(top, top + visible).flatMap((l) => (l.kind === 'pr' ? [l.item.id] : l.kind === 'stack' && l.collapsed ? l.members.map((m) => m.id) : []));
-  const titleWidth = Math.max(10, listWidth - 2 - 20 - 9 - 6 - 10 - 22 - LOCAL_W);
+  const titleWidth = Math.max(10, listWidth - 2 - FLAG_W - 20 - AGE_W - AGE_W - 9 - 6 - 10 - FEEDBACK_W - LOCAL_W);
   const running = matched.filter((pr) => localState(localOf(pr), ctx.now)?.live).length;
 
   return (
@@ -581,11 +582,14 @@ export function PrsView(props: { param?: string }) {
       <Box flexDirection={wide ? 'row' : 'column'} marginTop={1} height={bodyHeight}>
         <Box flexDirection="column" width={listWidth} height={listHeight} flexShrink={0} overflow="hidden">
           <Text bold color={theme.header} wrap="truncate">
+            {cell('', FLAG_W)}
             {cell('PR', 20)}
+            {cell('UPD', AGE_W)}
+            {cell('RAN', AGE_W)}
             {cell('BY', 9)}
             {cell('CI', 6)}
             {cell('REVIEW', 10)}
-            {cell('FEEDBACK', 22)}
+            {cell('FEEDBACK', FEEDBACK_W)}
             {cell('LOCAL', LOCAL_W)}
             TITLE
           </Text>
@@ -608,13 +612,16 @@ export function PrsView(props: { param?: string }) {
               const local = localState(r, ctx.now);
               const asked = r.requestedAt ?? r.createdAt ?? r.updatedAt;
               const others = r.othersReviewed?.length ?? 0;
+              const flag = freshness(r);
               return (
                 <Text key={line.key} wrap="truncate" inverse={lit} bold={on && !lit}>
+                  <Text color={lit ? undefined : flag?.color}>{cell(flag?.glyph ?? '', FLAG_W)}</Text>
                   <Text color={lit ? undefined : r.isDraft ? theme.dim : undefined}>{cell(`${r.repository.split('/')[1]}#${r.number}`, 20)}</Text>
+                  <AgeCells updated={r.updatedAt} review={r} now={ctx.now} lit={lit} />
                   <Text color={lit ? undefined : theme.dim}>{cell(r.author, 9)}</Text>
                   <Text color={lit ? undefined : theme.dim}>{cell('', 6)}</Text>
                   <Text color={lit ? undefined : theme.dim}>{cell(`asked ${age(Date.parse(asked), ctx.now)}`, 10)}</Text>
-                  <Text color={lit ? undefined : theme.dim}>{cell(others ? `${others} other${others === 1 ? '' : 's'} reviewed` : '—', 22)}</Text>
+                  <Text color={lit ? undefined : theme.dim}>{cell(others ? `${others} other${others === 1 ? '' : 's'} reviewed` : '—', FEEDBACK_W)}</Text>
                   <Text color={lit ? undefined : local?.color}>{cell(local?.text ?? '', LOCAL_W)}</Text>
                   <Text>{cell(r.title, titleWidth)}</Text>
                 </Text>
@@ -626,11 +633,13 @@ export function PrsView(props: { param?: string }) {
               const st = draftState(d);
               return (
                 <Text key={line.key} wrap="truncate" inverse={lit} bold={on && !lit}>
+                  {cell('', FLAG_W)}
                   <Text color={lit ? undefined : theme.dim}>{cell(`local → ${draftBase(d)}`, 20)}</Text>
+                  {cell('', AGE_W * 2)}
                   <Text color={lit ? undefined : theme.accent}>{cell(d.issue.identifier, 9)}</Text>
                   <Text color={lit ? undefined : theme.dim}>{cell('—', 6)}</Text>
                   <Text color={lit ? undefined : theme.dim}>{cell('unpushed', 10)}</Text>
-                  <Text color={lit ? undefined : theme.dim}>{cell(roundsText(d), 22)}</Text>
+                  <Text color={lit ? undefined : theme.dim}>{cell(roundsText(d), FEEDBACK_W)}</Text>
                   <Text color={lit ? undefined : st.color}>{cell(st.text, LOCAL_W)}</Text>
                   <Text>{cell(d.issue.title, titleWidth)}</Text>
                 </Text>
@@ -642,16 +651,21 @@ export function PrsView(props: { param?: string }) {
             // own column, so every column after it stays put
             const mark = line.mark ?? '';
             const by = authorSession(pr.sessions);
-            const local = localState(localOf(pr), ctx.now);
+            const mine = localOf(pr);
+            const local = localState(mine, ctx.now);
+            // the head comes from this read of the PR, fresher than the review's own poll
+            const flag = mine && freshness({ ...mine, headSha: pr.headSha ?? mine.headSha });
             return (
               <Text key={pr.id} wrap="truncate" inverse={lit} bold={on && !lit}>
+                <Text color={lit ? undefined : flag?.color}>{cell(flag?.glyph ?? '', FLAG_W)}</Text>
                 {mark && <Text color={lit ? undefined : theme.dim}>{mark}</Text>}
                 <Text color={lit ? undefined : pr.isDraft ? theme.dim : undefined}>{cell(`${pr.repository.split('/')[1]}#${pr.number}`, Math.max(6, 20 - mark.length))}</Text>
+                <AgeCells updated={pr.updatedAt} review={mine} now={ctx.now} lit={lit} />
                 <Text color={lit ? undefined : t ? theme.accent : theme.dim}>{cell(t?.issue.identifier ?? by?.runtime ?? '', 9)}</Text>
                 <Text color={lit ? undefined : ciColor(pr.ci)}>{cell(ciText(pr.ci), 6)}</Text>
                 <Text color={lit ? undefined : decisionColor(pr)}>{cell(decisionText(pr), 10)}</Text>
                 <Text color={lit ? undefined : pr.threads.some((th) => th.state === 'open') ? theme.warn : theme.dim}>
-                  {cell(feedbackTally(pr.threads) || '—', 22)}
+                  {cell(feedbackTally(pr.threads) || '—', FEEDBACK_W)}
                 </Text>
                 <Text color={lit ? undefined : local?.color}>{cell(local?.text ?? '', LOCAL_W)}</Text>
                 <Text>{cell(pr.title, titleWidth)}</Text>
@@ -804,6 +818,9 @@ function PrPreview(props: {
   const h = Math.max(4, props.height - 2);
   const verdicts = pr.verdicts.map((v) => `${v.author} ${v.state.toLowerCase().replace('_', ' ')}`).join(', ');
   const local = localState(props.local, props.now);
+  const ran = lastRan(props.local, props.now);
+  const flag = props.local && freshness({ ...props.local, headSha: pr.headSha ?? props.local.headSha });
+  const moved = flag?.glyph === '↻' ? flag : undefined;
   const head = (task ? 4 : 5) + (local ? 1 : 0);
   const sel = threads[threadIdx];
   // the selected thread's conversation, wrapped; the list above it gets what is left
@@ -819,7 +836,7 @@ function PrPreview(props: {
         {pr.id} {pr.title}
       </Text>
       <Text dimColor wrap="truncate">
-        {pr.headRefName} → {pr.baseRefName} · {pr.isDraft ? 'draft' : 'ready'} · {decisionText(pr)}
+        {pr.headRefName} → {pr.baseRefName} · {pr.isDraft ? 'draft' : 'ready'} · {decisionText(pr)} · updated {ago(Date.parse(pr.updatedAt), props.now)}
         {pr.mergeable === 'CONFLICTING' ? ' · conflicts' : ''}
         {!pr.isDraft && needsAction(pr) ? <Text color={theme.warn}> · needs action: {needsAction(pr)}</Text> : null}
         {pr.queued ? ' · in the merge queue' : pr.autoMerge ? ' · merges when ready (w turns it off)' : ''}
@@ -843,6 +860,8 @@ function PrPreview(props: {
       {local && props.local && (
         <Text wrap="truncate">
           <Text color={local.color}>local review {local.text}</Text>
+          {ran ? <Text dimColor> · ran {ago(ran, props.now)}</Text> : null}
+          {moved ? <Text color={moved.color}> · {moved.why}</Text> : null}
           <Text dimColor>
             {props.local.handoff ? ` · for ${props.local.handoff.to}` : ''}
             {props.local.activity.length ? ` · ${props.local.activity.at(-1)}` : ''}
@@ -911,6 +930,40 @@ function PrStackHeader(props: { line: StackLine<MyPr>; lit: boolean; bold: boole
 
 /** The LOCAL column: colinear's own review of the PR. */
 const LOCAL_W = 14;
+/** FEEDBACK: `2 open · 1 resolved`. */
+const FEEDBACK_W = 18;
+/** The flag before the PR: ↻ pushed since colinear's review, ● / ○ asked of you / a team, + added by you. */
+const FLAG_W = 2;
+/** UPD and RAN: `3h`, `2d`. */
+const AGE_W = 4;
+
+/**
+ * When colinear last ran on it: a review running now, the end of the last one
+ * that left a document, or the last hand-off of its findings to the PR's
+ * author, whichever is latest.
+ */
+export function lastRan(r: Review | undefined, now: number): number | undefined {
+  if (!r) return undefined;
+  const at = Math.max(lastReviewed(r, now) ?? 0, r.handoff?.at ?? 0, r.posted?.at ?? 0);
+  return at || undefined;
+}
+
+/**
+ * UPD, when the PR last moved on GitHub (what the `updated` sort orders by),
+ * and RAN, when colinear last ran on it — the two side by side say whether
+ * there is anything new since.
+ */
+function AgeCells(props: { updated: string; review: Review | undefined; now: number; lit: boolean }) {
+  const at = Date.parse(props.updated);
+  const ran = lastRan(props.review, props.now);
+  const running = props.review && (ACTIVE_REVIEW.includes(props.review.status) || props.review.handoff?.state === 'reviewing');
+  return (
+    <Text color={props.lit ? undefined : theme.dim}>
+      {cell(Number.isFinite(at) ? age(at, props.now) : '', AGE_W)}
+      {cell(running ? 'now' : ran ? age(ran, props.now) : '—', AGE_W)}
+    </Text>
+  );
+}
 
 /** a :pulls line: a PR, a stack's header, or a task's local draft */
 type PullsLine =
@@ -970,7 +1023,10 @@ function RequestPreview(props: { review: Review; width: number; height: number; 
   const w = Math.max(20, props.width - 4);
   const local = localState(r, props.now);
   const asked = r.requestedAt ?? r.createdAt ?? r.updatedAt;
-  const summary = r.summary ? wrapText(r.summary.trim(), w).slice(0, Math.max(0, props.height - 9)) : [];
+  const ran = lastRan(r, props.now);
+  const flag = freshness(r);
+  const moved = flag?.glyph === '↻' ? flag : undefined;
+  const summary = r.summary ? wrapText(r.summary.trim(), w).slice(0, Math.max(0, props.height - 10)) : [];
   return (
     <Box flexDirection="column" width={props.width} height={props.height} marginLeft={1} borderStyle="single" borderColor={theme.border} paddingX={1} overflow="hidden">
       <Text bold wrap="truncate">
@@ -986,6 +1042,10 @@ function RequestPreview(props: { review: Review; width: number; height: number; 
       <Text color={local?.color} wrap="truncate">
         {local ? `colinear's review: ${local.text}` : 'colinear has not reviewed it'}
         {r.findings?.length ? ` · ${r.findings.length} finding${r.findings.length === 1 ? '' : 's'}` : ''}
+      </Text>
+      <Text dimColor wrap="truncate">
+        updated {ago(Date.parse(r.updatedAt), props.now)} · colinear last ran {ran ? ago(ran, props.now) : 'never'}
+        {moved ? <Text color={moved.color}> · {moved.why}</Text> : null}
       </Text>
       <Text dimColor wrap="truncate">
         enter reads the diff · r r pre-reviews it · w its workspace (p post, m merge) · d the document · H hide · o on GitHub
