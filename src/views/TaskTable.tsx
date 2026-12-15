@@ -23,6 +23,7 @@ import {
 } from './taskLens.js';
 import { DetailPane } from './DetailPane.js';
 import { TASK_ACTION_KEYS, useTaskActions } from './taskActions.js';
+import { useKeptQuery } from '../ui/keptquery.js';
 
 /**
  * `:agents` as a table (`t`): every task, searchable and sortable — the
@@ -50,7 +51,7 @@ export function TaskTable(props: { onToggle: () => void }) {
   const tasks = useTasks();
   const actions = useTaskActions();
   const [cursor, setCursor] = useState(0);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useKeptQuery('tasks');
   const [bar, setBar] = useState<'fuzzy' | 'sort' | null>(null);
   const [sortKey, setSortKey] = useState(BOARD_SORT);
   const [sortDesc, setSortDesc] = useState(false);

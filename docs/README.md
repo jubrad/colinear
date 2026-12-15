@@ -60,7 +60,7 @@ step through the options. The arrow keys always work too.
 | `` ` `` | the keys for the view you're on, and the global ones, in a popup. `` ` ``, `esc` or `q` closes it |
 | `@` | [ask colinear](#asking-colinear) to do something |
 | `?` | help |
-| `esc` | clear filters, then go back |
+| `esc` | clear filters, then go back. A view's `/` filter is otherwise kept: leave the view (enter on a row, `:` elsewhere) and come back, and it is still on, until you clear it or quit |
 | `q` | back, or quit at the root |
 | `R` | reload the frontend on new code — agents keep running |
 | `\` | the [agent rail](views/agents.md#beside-every-view) beside every view |

@@ -14,6 +14,7 @@ import { NewProjectModal, type NewProject } from '../ui/NewProjectModal.js';
 import { Popup, formHeight, popupPlacement } from '../ui/Popup.js';
 import { theme } from '../theme.js';
 import { PRIORITY_COLORS, PRIORITY_LABELS } from './IssuesView.js';
+import { useKeptQuery } from '../ui/keptquery.js';
 
 /** module cache so ProjectView/ChatView can resolve a param without refetching */
 export let projectCache: Project[] = [];
@@ -27,7 +28,7 @@ export function ProjectsView(_props: { param?: string }) {
   const [loading, setLoading] = useState(projectCache.length === 0);
   const [error, setError] = useState<string>();
   const [cursor, setCursor] = useState(0);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useKeptQuery('projects');
   const [teamFilter, setTeamFilter] = useState<string>();
   const [bar, setBar] = useState<BarMode | null>(null);
   const [sortKey, setSortKey] = useState('name');

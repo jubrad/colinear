@@ -13,6 +13,7 @@ import { palette, STATUS_COLORS, theme } from '../theme.js';
 import { DetailPane } from './DetailPane.js';
 import { TASK_ACTION_KEYS, useTaskActions } from './taskActions.js';
 import { BOARD_SORT, compareTasks, matchesQuery, SORT_KEYS } from './taskLens.js';
+import { useKeptQuery } from '../ui/keptquery.js';
 
 interface BoardColumn {
   title: string;
@@ -95,7 +96,7 @@ export function BoardView(_props: { param?: string }) {
   const ctx = useColinear();
   const tasks = useTasks();
   const [pos, setPos] = useState({ col: 0, row: 0 });
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useKeptQuery('board');
   /** `h`: the cards hidden for going quiet (hideStaleDays.board) back on the board */
   const [showStale, setShowStale] = useState(false);
   const [bar, setBar] = useState<'fuzzy' | 'sort' | null>(null);

@@ -8,6 +8,7 @@ import { SortBar } from '../ui/SortBar.js';
 import { useColinear } from '../ui/context.js';
 import { cell, formatDuration, formatTokens } from '../ui/format.js';
 import { REVIEW_COLORS, STATUS_COLORS, theme } from '../theme.js';
+import { useKeptQuery } from '../ui/keptquery.js';
 
 type SortKey = 'cost' | 'tokens' | 'recent';
 
@@ -66,7 +67,7 @@ export function CostsView(_props: { param?: string }) {
   const ctx = useColinear();
   const tasks = useTasks();
   const reviews = useReviews();
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useKeptQuery('costs');
   const [filtering, setFiltering] = useState(false);
   const [sort, setSort] = useState<SortKey>('cost');
   const [desc, setDesc] = useState(false);
