@@ -2493,6 +2493,13 @@ the new head — which refetches <code>pull/&lt;n&gt;/head</code>, resets the ch
 <strong>deterministic, not agentic</strong>: the findings are already structured, so colinear clears any leftover
 pending review of yours and makes the <code>gh api</code> call itself. It costs no tokens and either works or
 says why.</p>
+<p><strong>A review goes up once per head.</strong> Sending what is already on GitHub at the PR's current head does
+nothing and says so in a toast and in the activity. Before any call, colinear checks its own record
+of the last send: same event, same commit and the same payload. Then it asks GitHub whether you have
+a review of that kind at that commit, so one sent from github.com or another machine counts too.
+A review edited since it went up is a different review and is sent. Once sent, the menu item reads
+"sent already; again resends", and pressing it then sends it again. In the annotated diff and the
+document, a second <code>p</code> does the same.</p>
 <p>What actually gets sent is deliberately small:</p>
 <ul>
 <li><strong>inline comments</strong> — one per finding with a file and a line, opening with its severity in bold

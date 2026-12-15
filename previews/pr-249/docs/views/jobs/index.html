@@ -1753,7 +1753,9 @@ merge when ready. If it has findings, post them with comment_pr and leave it.</p
 <p>Each morning, the clean ones are approved and merge themselves once CI passes, or join the merge
 queue. The others get colinear's comments. The run's report lists what happened to each, and
 <em>through colinear</em> lists every action that reached GitHub. Nothing unreviewed is approved or merged:
-both refuse a PR without a clean colinear review of its current head.</p>
+both refuse a PR without a clean colinear review of its current head. A re-run does no harm: a PR
+already reviewed at its current head isn't reviewed again, and an approval or comments already sent
+at that head aren't sent twice.</p>
 <p>You can also ask for one in the <a href="../../#asking-colinear"><code>@</code> chat</a> ("set this up as a job
 every weekday at 9"). It writes the job, shows you what it would create, including what it may do,
 and saves it on your <code>y</code>.</p>
