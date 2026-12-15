@@ -47,6 +47,7 @@
     "check:menus": "tsx src/views/menus.check.ts",
     "check:prabout": "tsx src/views/prabout.check.ts",
     "check:pullsfind": "tsx src/views/pullsfind.check.ts",
+    "check:pullswork": "tsx src/views/pullswork.check.ts",
     "check:queued": "tsx src/views/queued.check.ts",
     "check:handoffs": "tsx src/views/handoffs.check.ts",
     "check:pullsections": "tsx src/views/pullsections.check.ts"

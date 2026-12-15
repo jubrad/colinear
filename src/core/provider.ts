@@ -1,7 +1,7 @@
 import { linearProvider } from './providers/linear.js';
 import { sqliteProvider } from './providers/sqlite.js';
 import { ALL_SCOPES, safeBranch, stateTypeOf } from './providers/shared.js';
-import type { Config, Issue, Project, Scope, WorkflowState } from './types.js';
+import type { Config, Issue, Project, PrRef, PrWork, Scope, WorkflowState } from './types.js';
 
 export { ALL_SCOPES, safeBranch, stateTypeOf };
 
@@ -160,6 +160,14 @@ export interface IssueProvider {
   setState(issueId: string, stateId: string): Promise<void>;
 
   viewer(): Promise<{ id: string; displayName: string }>;
+
+  /**
+   * Where each PR sits in the plan — issue, parent, project, initiative —
+   * keyed by PR id; a PR the tracker knows nothing of is left out. Optional:
+   * without it, colinear looks up the issue an identifier in the branch or
+   * title names (core/prwork.ts), and there are no initiatives.
+   */
+  workForPrs?(prs: PrRef[]): Promise<Record<string, PrWork>>;
 
   /**
    * A git branch for this issue. Providers that supply one return it; the rest

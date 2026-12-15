@@ -26,7 +26,7 @@ import { openTunnel } from './core/tunnel.js';
 import type { AgentSession } from './core/sessions.js';
 import type { ProjectBrief } from './core/newproject.js';
 import type { CodeSearchResult, SearchMode } from './core/symbols.js';
-import type { Config, Issue, RepoConfig, TaskEdits, UiState } from './core/types.js';
+import type { Config, Issue, PrRef, PrWork, RepoConfig, TaskEdits, UiState } from './core/types.js';
 
 /**
  * What the views call. The daemon implements it for real; the client just
@@ -85,6 +85,8 @@ export interface DispatcherApi {
   codeSearch(id: string, mode: SearchMode, query: string): Promise<CodeSearchResult>;
   /** every Claude Code and Codex conversation on the daemon's disk — :sessions */
   diskSessions(): Promise<DiskSession[]>;
+  /** where each PR sits in the tracker's plan, by PR id (null: linked to nothing); fresh skips the daemon's 15-minute hold */
+  prWork(prs: PrRef[], fresh?: boolean): Promise<{ work: Record<string, PrWork | null>; error?: string }>;
   /** :pulls — your open PRs; `refresh` reads GitHub again */
   /** the held list now; `refresh` starts a read behind it, `first` (PR ids) read before the rest */
   myPrs(refresh: boolean, first?: string[]): Promise<MyPrsState>;
@@ -329,6 +331,7 @@ export async function connectToDaemon(): Promise<Connection> {
   /** :pulls requests in flight */
   const prLists = new Map<number, (state: MyPrsState) => void>();
   const prActions = new Map<number, (r: { ok: boolean; text: string }) => void>();
+  const prWorks = new Map<number, (r: { work: Record<string, PrWork | null>; error?: string }) => void>();
   /** @ chat history lists in flight */
   const histories = new Map<number, (list: AskSummary[]) => void>();
 
@@ -506,6 +509,19 @@ export async function connectToDaemon(): Promise<Connection> {
               });
               command({ name: 'prAction', reqId, action });
             }),
+          prWork: (prs, fresh) =>
+            new Promise<{ work: Record<string, PrWork | null>; error?: string }>((resolve) => {
+              const reqId = nextSearch++;
+              const timer = setTimeout(() => {
+                prWorks.delete(reqId);
+                resolve({ work: {}, error: 'no answer from the daemon' });
+              }, 120_000);
+              prWorks.set(reqId, (r) => {
+                clearTimeout(timer);
+                resolve(r);
+              });
+              command({ name: 'prWork', reqId, prs, fresh });
+            }),
           diskSessions: () =>
             new Promise<DiskSession[]>((resolve) => {
               const reqId = nextSearch++;
@@ -574,6 +590,10 @@ export async function connectToDaemon(): Promise<Connection> {
         const done = prActions.get(msg.reqId);
         prActions.delete(msg.reqId);
         done?.({ ok: msg.ok, text: msg.text });
+      } else if (msg.t === 'prWork') {
+        const done = prWorks.get(msg.reqId);
+        prWorks.delete(msg.reqId);
+        done?.({ work: msg.work, error: msg.error });
       } else if (msg.t === 'diskSessions') {
         const done = sessionLists.get(msg.reqId);
         sessionLists.delete(msg.reqId);

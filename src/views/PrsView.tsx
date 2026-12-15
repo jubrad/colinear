@@ -5,7 +5,8 @@ import { useReviews, useTasks } from '../core/hooks.js';
 import { parsePrSpec, reviewId } from '../core/reviews.js';
 import { reviewIsStale } from '../core/staleness.js';
 import { store } from '../core/store.js';
-import type { Review, Task } from '../core/types.js';
+import type { PrRef, PrWork, Review, Task } from '../core/types.js';
+import { workTree, type WorkGroup } from './pullswork.js';
 import { repoExcluded } from '../core/repofilter.js';
 import { feedbackTally, isLocalDraft, isOpenRequest, isReviewedByYou, mergeWhenReadyStep, PULLS_FOLDED_BY_DEFAULT, needsAction, prSection, PULLS_SECTIONS, PULLS_STACK_SECTIONS, taskForPr, type PullsSection, type MyPr, type MyPrsState, type PrThread, type ThreadState } from '../core/myprs.js';
 import type { PrAction } from '../core/protocol.js';
@@ -94,6 +95,8 @@ export function PrsView(props: { param?: string }) {
    */
   /** `v`: your own PRs in one section with each stack whole, or split by state (the default) */
   const stacked = ctx.ui.pullsLayout === 'stacks';
+  /** `v` again: every PR under its initiative, project and parent issue */
+  const byWork = ctx.ui.pullsLayout === 'work';
   const sortKey = ctx.ui.pullsSort;
   const sortDesc = Boolean(ctx.ui.pullsSortDesc);
   const ordered = <T extends { repository: string; number: number; updatedAt: string }>(list: T[]): T[] => {
@@ -202,10 +205,55 @@ export function PrsView(props: { param?: string }) {
    * stacks under it, as in :reviews; a stack whose PRs are in different states
    * is drawn in each section it touches.
    */
+  /** the by-work layout's groups folded to their header, kept across visits */
+  const workFolded = new Set<string>(ctx.ui.pullsWorkFolded ?? []);
+  const foldWork = (key: string) => ctx.setUi({ pullsWorkFolded: [...toggled(workFolded, key)] });
+  /**
+   * Where each PR sits in the plan, asked of the tracker (through the daemon,
+   * which holds the answers for a while) whenever the by-work layout is up
+   * and the set of PRs changes. Undefined for a PR not read yet.
+   */
+  const [work, setWork] = useState<Record<string, PrWork | null>>({});
+  const [workError, setWorkError] = useState<string>();
+  const [workReading, setWorkReading] = useState(false);
+  const workRefs = useMemo<PrRef[]>(() => {
+    if (!byWork) return [];
+    return [
+      ...requests.map((r) => ({ id: r.id, url: r.url, branch: r.headRefName, title: r.title })),
+      ...matched.map((pr) => ({ id: pr.id, url: pr.url, branch: pr.headRefName, title: pr.title })),
+      ...reviewed.map((r) => ({ id: r.id, url: r.url, branch: r.headRefName, title: r.title })),
+    ];
+  }, [byWork, requests, matched, reviewed]);
+  const workKey = workRefs.map((r) => r.id).sort().join(' ');
+  const readWork = (fresh: boolean) => {
+    if (!workRefs.length || !ctx.dispatcher.prWork) return;
+    setWorkReading(true);
+    void ctx.dispatcher.prWork(workRefs, fresh).then((r) => {
+      setWork((w) => ({ ...w, ...r.work }));
+      setWorkError(r.error);
+      setWorkReading(false);
+    });
+  };
+  useEffect(() => {
+    if (byWork) readWork(false);
+  }, [byWork, workKey]);
   const { rows, sectionAt, totals } = useMemo(() => {
     const out: PullsLine[] = [];
     const at: PullsSection[] = [];
     const counts = {} as Record<PullsSection, number>;
+    if (byWork) {
+      // what was asked of you first, then your own, then what you reviewed — the
+      // order each group lists its PRs in; local drafts go under their own issue
+      const entries = [
+        ...requests.map((r) => ({ work: work[r.id], line: { kind: 'req' as const, key: `req:${r.id}`, review: r } })),
+        ...ordered(matched).map((pr) => ({ work: work[pr.id], line: { kind: 'pr' as const, item: pr } })),
+        ...drafts.map((t) => ({ work: draftWork(t), line: { kind: 'draft' as const, key: `draft:${t.issue.id}`, task: t } })),
+        ...reviewed.map((r) => ({ work: work[r.id], line: { kind: 'req' as const, key: `req:${r.id}`, review: r } })),
+      ];
+      // a search shows every match: folded groups open while one is typed
+      const lines = workTree<PullsLine>(entries, query.trim() ? new Set() : workFolded);
+      return { rows: lines, sectionAt: [] as PullsSection[], totals: counts };
+    }
     // sorted before stacking: a stack keeps its PRs together at its bottom PR's place
     const mine = (s: PullsSection) => ordered(matched.filter((pr) => prSection(pr) === s));
     const members: Record<PullsSection, PullsLine[]> = {
@@ -234,7 +282,7 @@ export function PrsView(props: { param?: string }) {
       }
     }
     return { rows: out, sectionAt: at, totals: counts };
-  }, [requests, reviewed, drafts, matched, collapsed, ctx.ui.pullsFolded, sortKey, sortDesc, stacked, query]);
+  }, [requests, reviewed, drafts, matched, collapsed, ctx.ui.pullsFolded, sortKey, sortDesc, stacked, query, byWork, work, ctx.ui.pullsWorkFolded]);
   const quietCount = state.prs.filter((pr) => !excluded(pr.repository) && quiet(pr)).length;
   /** left out by the context's `excludeRepos`: counted in the header, so a missing PR has an explanation */
   const excludedCount = state.prs.filter((pr) => excluded(pr.repository)).length + reviews.filter((r) => isOpenRequest(r) && excluded(r.repository)).length;
@@ -246,7 +294,7 @@ export function PrsView(props: { param?: string }) {
   const placed = useRef(false);
   useEffect(() => {
     if (placed.current || props.param) return;
-    const first = rows.findIndex((l) => l.kind !== 'section');
+    const first = rows.findIndex((l) => l.kind !== 'section' && l.kind !== 'group');
     if (first === -1) return;
     placed.current = true;
     setCursor(first);
@@ -359,8 +407,21 @@ export function PrsView(props: { param?: string }) {
         if ((input === 'l' || key.rightArrow) && threads.length) return setFocus('threads');
       }
       // a stack folds to its header and back: enter on the header, z anywhere in it
-      if (focus === 'list' && (input === 'z' || (key.return && (atLine?.kind === 'stack' || atLine?.kind === 'section')))) {
+      if (focus === 'list' && (input === 'z' || (key.return && (atLine?.kind === 'stack' || atLine?.kind === 'section' || atLine?.kind === 'group')))) {
         if (atLine?.kind === 'section') return fold(atLine.section);
+        if (atLine?.kind === 'group') return foldWork(atLine.key);
+        if (byWork) {
+          // z on a PR folds the group it is in, and the cursor goes to its header
+          for (let i = at - 1; i >= 0; i--) {
+            const l = rows[i];
+            if (l.kind === 'group') {
+              setCursor(i);
+              foldWork(l.key);
+              break;
+            }
+          }
+          return;
+        }
         const stack = atLine?.kind === 'stack' ? atLine : atLine?.kind === 'pr' ? atLine.stack : undefined;
         if (stack) {
           // folding from inside it leaves the cursor on the header
@@ -380,11 +441,20 @@ export function PrsView(props: { param?: string }) {
       if (input === 'I') return setImporting(true);
       if (input === ',' || input === 'S') return setSorting(true);
       if (input === 'v') {
-        ctx.setUi({ pullsLayout: stacked ? undefined : 'stacks' });
-        return ctx.toast(stacked ? 'your PRs by state: drafts, waiting, needs action, ready' : 'your PRs in one list, each stack whole');
+        // by state → stacks → by work → by state
+        const next = byWork ? undefined : stacked ? 'work' : 'stacks';
+        ctx.setUi({ pullsLayout: next });
+        return ctx.toast(
+          next === 'work'
+            ? 'every PR under its initiative, project and parent issue'
+            : next === 'stacks'
+              ? 'your PRs in one list, each stack whole'
+              : 'your PRs by state: drafts, waiting, needs action, ready',
+        );
       }
       if (input === 'u') {
         load(true);
+        if (byWork) readWork(true);
         ctx.dispatcher.pollReviews();
         return ctx.toast('reading your PRs again', 'info');
       }
@@ -607,7 +677,10 @@ export function PrsView(props: { param?: string }) {
           {quietCount ? ` · ${quietCount} quiet ${ctx.cfg.hideStaleDays.reviews}d+ ${showQuiet ? 'shown (h hides)' : 'hidden (h shows)'}` : ''}
         </Text>
         {state.error ? <Text color={theme.err}> · {state.error}</Text> : null}
-        <Text dimColor> · {stacked ? 'stacks' : 'by state'} (v) · sort: </Text>
+        <Text dimColor> · {byWork ? 'by work' : stacked ? 'stacks' : 'by state'} (v)</Text>
+        {byWork && workReading ? <Text dimColor> · reading their issues…</Text> : null}
+        {byWork && workError ? <Text color={theme.err}> · {workError}</Text> : null}
+        <Text dimColor> · sort: </Text>
         <Text color={sortKey ? theme.accent : theme.dim}>{sortKey ? `${sortKey} ${sortDesc ? '↓' : '↑'}` : 'each section its own (,)'}</Text>
         {query ? <Text color={theme.accent}> /{query}</Text> : null}
       </Text>
@@ -660,6 +733,17 @@ export function PrsView(props: { param?: string }) {
           {rows.slice(top, top + visible).map((line, i) => {
             const on = top + i === at;
             const lit = on && focus === 'list';
+            if (line.kind === 'group') {
+              const color = line.depth === 0 ? theme.key : line.depth === 1 ? theme.accent : theme.header;
+              return (
+                <Text key={line.key} wrap="truncate" inverse={lit} bold={line.depth < 2}>
+                  {'  '.repeat(line.depth)}
+                  <Text color={lit ? undefined : theme.key}>{line.collapsed ? '▸ ' : '▾ '}</Text>
+                  <Text color={lit ? undefined : line.level === 'unlinked' || line.level === 'reading' ? theme.dim : color}>{line.title}</Text>
+                  <Text dimColor={!lit}> {line.count}</Text>
+                </Text>
+              );
+            }
             if (line.kind === 'section') {
               const color = line.section === 'action' ? theme.warn : line.section === 'ready' ? theme.ok : line.section.startsWith('review') ? theme.key : theme.header;
               return (
@@ -729,6 +813,7 @@ export function PrsView(props: { param?: string }) {
           {!state.at && state.loading && <Text dimColor>reading your PRs — the first read takes a while, later ones open on it at once…</Text>}
         </Box>
         {request && <RequestPreview review={request} width={wide ? pane.width - listWidth - 1 : pane.width} height={previewHeight} now={ctx.now} />}
+        {atLine?.kind === 'group' && <GroupPreview group={atLine} width={wide ? pane.width - listWidth - 1 : pane.width} height={previewHeight} />}
         {atLine?.kind === 'section' && <SectionPreview section={atLine.section} count={atLine.count} width={wide ? pane.width - listWidth - 1 : pane.width} height={previewHeight} />}
         {localDraft && <DraftPreview task={localDraft} width={wide ? pane.width - listWidth - 1 : pane.width} height={previewHeight} now={ctx.now} />}
         {selected && (
@@ -986,7 +1071,43 @@ type PullsLine =
   | { kind: 'draft'; key: string; task: Task }
   /** a review someone asked of you (or your team) */
   | { kind: 'req'; key: string; review: Review }
-  | { kind: 'section'; key: string; section: PullsSection; title: string; count: number; collapsed: boolean };
+  | { kind: 'section'; key: string; section: PullsSection; title: string; count: number; collapsed: boolean }
+  /** the by-work layout's initiative, project and parent-issue headers */
+  | WorkGroup;
+
+/** a local draft's place in the plan, from its own issue: no initiative, and its parent by identifier alone */
+function draftWork(t: Task): PrWork {
+  const i = t.issue;
+  return {
+    issue: { identifier: i.identifier, title: i.title, url: i.url },
+    parent: i.parent ? { identifier: i.parent.identifier, title: '' } : undefined,
+    project: i.projectId ? { id: i.projectId, name: i.projectName ?? i.projectId } : undefined,
+  };
+}
+
+const LEVEL_HELP: Record<WorkGroup['level'], string> = {
+  initiative: 'An initiative in the tracker, with every PR whose issue is in one of its projects.',
+  project: 'A project, with every PR whose issue (or its parent) is in it: grouped under each parent issue, then the ones with none.',
+  parent: 'A parent issue, with the PRs of its sub-issues.',
+  unlinked: "PRs the tracker has no issue for: no link from its GitHub integration, and no issue identifier in the branch or title.",
+  reading: 'Asking the tracker which issue each of these PRs is for.',
+};
+
+function GroupPreview(props: { group: WorkGroup; width: number; height: number }) {
+  const g = props.group;
+  return (
+    <Box flexDirection="column" width={props.width} height={props.height} marginLeft={1} borderStyle="single" borderColor={theme.border} paddingX={1} overflow="hidden">
+      <Text bold wrap="truncate">
+        {g.title} · {g.count}
+      </Text>
+      {g.path.length > 1 ? <Text dimColor wrap="truncate">{g.path.join(' › ')}</Text> : null}
+      <Text> </Text>
+      <Text wrap="wrap">{LEVEL_HELP[g.level]}</Text>
+      <Text> </Text>
+      <Text dimColor>enter or z folds it · z on a PR folds the group it is in · u reads the links again</Text>
+    </Box>
+  );
+}
 
 /** where its PR will go: the repo's PR base, else its default branch */
 const draftBase = (t: Task) => t.repo?.prBase ?? t.repo?.defaultBranch ?? 'base';
@@ -1138,7 +1259,7 @@ export const prsKeys: Array<[string, string]> = [
   ['r', "someone else's PR: r pre-review · c custom · h hand-off history"],
   ['x H', "someone else's PR: cancel a running review · hide it until it moves (h shows hidden)"],
   [',', 'sort within each section: updated · repo · each section its own (S too). Remembered'],
-  ['v', 'layout: your PRs split by state, or in one section with every stack whole. Remembered'],
+  ['v', 'layout: your PRs split by state · in one section with every stack whole · every PR by work (initiative › project › parent issue). Remembered'],
   ['/ h u', 'filter · quiet PRs · read again'],
   ['I', 'import a PR by owner/repo#123 or its URL: the list is searched for it, and it is added to the review list if nothing holds it'],
 ];
