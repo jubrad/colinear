@@ -1899,6 +1899,10 @@ It works it out with the GitHub CLI and colinear's own tools, then says what it 
 menus you press. It has the same items, it says why an item is off when the menu would grey it out,
 and it makes the same calls. <code>review_status</code> lists the menu for the agent. It only presses what
 you've asked for.</p>
+<p><strong>It reviews and sends once per head.</strong> <code>start_review</code> on a PR already reviewed at its current head
+doesn't review it again: the review there is the one to send. A press that would send what already
+went up at this head sends nothing and says so. Both take <code>force</code>, which the agent sets only when you
+ask it to re-review or to send again.</p>
 <p><strong>It can set up jobs.</strong> Ask for "a job that sweeps the dependabot PRs in owner/repo every weekday at
 9" and it writes the job's prompt, schedule and what it may do. <code>save_job</code> asks first, the same way
 a press does, and shows exactly what would be created or changed, e.g. "create job dep sweep: … ·
