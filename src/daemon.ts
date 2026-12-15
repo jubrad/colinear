@@ -103,8 +103,11 @@ export async function runDaemon(): Promise<void> {
     if (!before) throw new Error(`${id} is not on the review list`);
     const label = `${before.repository}#${before.number}`;
     if (action.kind === 'merge' || action.kind === 'auto-merge') return mergeAction(before.repository, before.number, action.kind === 'merge' ? 'merge' : action.enable);
-    if (action.kind === 'post') await reviewer.post(id);
-    else await reviewer.verdict(id, action.kind);
+    const force = { force: action.force };
+    const outcome = action.kind === 'post' ? await reviewer.post(id, 'COMMENT', force) : await reviewer.verdict(id, action.kind, force);
+    if (outcome && !outcome.sent) {
+      return `${label}: that was already sent at its current head — nothing sent (${outcome.url}). Pass force to send it again.`;
+    }
     // the reviewer keeps what happened on the review, not in a return value
     const after = store.getReview(id);
     if (after?.error) throw new Error(after.error);
@@ -340,10 +343,10 @@ export async function runDaemon(): Promise<void> {
         reviewer.reloadDoc(cmd.id);
         break;
       case 'postReview':
-        void reviewer.post(cmd.id);
+        void reviewer.post(cmd.id, 'COMMENT', { force: cmd.force });
         break;
       case 'reviewVerdict':
-        void reviewer.verdict(cmd.id, cmd.verdict);
+        void reviewer.verdict(cmd.id, cmd.verdict, { force: cmd.force });
         break;
       case 'pollReviews':
         if (!isDemo(cfg)) void pollReviewRequests(cfg);

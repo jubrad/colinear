@@ -57,8 +57,9 @@ export interface DispatcherApi {
   suspendReview(id: string): void;
   reviewChat(id: string, text: string): void;
   reloadReviewDoc(id: string): void;
-  postReview(id: string): void;
-  reviewVerdict(id: string, verdict: 'approve' | 'request-changes'): void;
+  /** force: send it even if this review already went up at this head */
+  postReview(id: string, force?: boolean): void;
+  reviewVerdict(id: string, verdict: 'approve' | 'request-changes', force?: boolean): void;
   pollReviews(): void;
   /** rebuild :todo — with the ranking agent, or with colinear's scoring alone */
   refreshTodo(agent: boolean): void;
@@ -438,8 +439,8 @@ export async function connectToDaemon(): Promise<Connection> {
             suspendReview: (id) => command({ name: 'suspendReview', id }),
             reviewChat: (id, text) => command({ name: 'reviewChat', id, text }),
             reloadReviewDoc: (id) => command({ name: 'reloadReviewDoc', id }),
-            postReview: (id) => command({ name: 'postReview', id }),
-            reviewVerdict: (id, verdict) => command({ name: 'reviewVerdict', id, verdict }),
+            postReview: (id, force) => command({ name: 'postReview', id, force }),
+            reviewVerdict: (id, verdict, force) => command({ name: 'reviewVerdict', id, verdict, force }),
             pollReviews: () => command({ name: 'pollReviews' }),
             refreshTodo: (agent) => command({ name: 'refreshTodo', agent }),
             cancelTodo: () => command({ name: 'cancelTodo' }),

@@ -6,6 +6,7 @@ import { isDemo } from './demo.js';
 import { STATE_DIR, log } from './log.js';
 import { modelsFor } from './models.js';
 import { mergeWhenReady } from './myprs.js';
+import { reviewedAtHead } from './reviewmenu.js';
 import type { Reviewer } from './reviewer.js';
 import { adoptReview, parsePrSpec, reviewId } from './reviews.js';
 import { store } from './store.js';
@@ -29,7 +30,8 @@ import type { Config, Job, JobAction, JobRun, Review } from './types.js';
 /** A job's colinear actions, as its session sees them. */
 export interface JobTools {
   actions: JobAction[];
-  review(pr: string, instructions?: string): Promise<string>;
+  /** force: review again even if it was reviewed at its current head */
+  review(pr: string, instructions?: string, force?: boolean): Promise<string>;
   approve(pr: string): Promise<string>;
   comment(pr: string): Promise<string>;
   mergeWhenReady(pr: string): Promise<string>;
@@ -247,7 +249,7 @@ export class JobRunner {
     };
     return {
       actions: job.actions,
-      review: async (spec, instructions) => {
+      review: async (spec, instructions, force) => {
         const target = resolve(spec);
         if (typeof target === 'string') return target;
         let review: Review;
@@ -256,9 +258,8 @@ export class JobRunner {
         } catch (err) {
           return String((err as Error)?.message ?? err);
         }
-        const settled = ['ready', 'commented', 'approved', 'changes_requested'].includes(review.status);
-        if (settled && review.reviewedSha && review.reviewedSha === review.headSha) {
-          return `${target.label} was already reviewed at its current head — not re-reviewing.\n\n${describe(review)}`;
+        if (!force && reviewedAtHead(review)) {
+          return `${target.label} was already reviewed at its current head — not re-reviewing; act on this review.\n\n${describe(review)}`;
         }
         record(`reviewing ${target.label}`);
         await this.reviewer.start(target.id, instructions ? { instructions } : undefined);
@@ -273,7 +274,8 @@ export class JobRunner {
         if (typeof target === 'string') return target;
         const refused = unclean(store.getReview(target.id), target.label, 'approving', 'approves');
         if (refused) return refused;
-        await this.reviewer.verdict(target.id, 'approve');
+        const outcome = await this.reviewer.verdict(target.id, 'approve');
+        if (outcome && !outcome.sent) return `${target.label} was already approved at its current head — nothing sent (${outcome.url})`;
         const after = store.getReview(target.id);
         if (after?.status !== 'approved') return `${target.label}: approval failed — ${after?.error ?? 'unknown error'}`;
         record(`approved ${target.label}`);
@@ -284,7 +286,8 @@ export class JobRunner {
         if (typeof target === 'string') return target;
         const review = store.getReview(target.id);
         if (!review?.findings?.length) return `${target.label} has no findings to post`;
-        await this.reviewer.post(target.id);
+        const outcome = await this.reviewer.post(target.id);
+        if (outcome && !outcome.sent) return `${target.label}'s findings were already posted at its current head — nothing sent (${outcome.url})`;
         const after = store.getReview(target.id);
         if (after?.status !== 'commented') return `${target.label}: posting failed — ${after?.error ?? 'unknown error'}`;
         record(`posted ${after.findings?.length ?? 0} comment(s) on ${target.label}`);

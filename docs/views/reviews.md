@@ -481,6 +481,14 @@ the new head — which refetches `pull/<n>/head`, resets the checkout and reads 
 pending review of yours and makes the `gh api` call itself. It costs no tokens and either works or
 says why.
 
+**A review goes up once per head.** Sending what is already on GitHub at the PR's current head does
+nothing and says so in a toast and in the activity. Before any call, colinear checks its own record
+of the last send: same event, same commit and the same payload. Then it asks GitHub whether you have
+a review of that kind at that commit, so one sent from github.com or another machine counts too.
+A review edited since it went up is a different review and is sent. Once sent, the menu item reads
+"sent already; again resends", and pressing it then sends it again. In the annotated diff and the
+document, a second `p` does the same.
+
 What actually gets sent is deliberately small:
 
 - **inline comments** — one per finding with a file and a line, opening with its severity in bold
