@@ -10,7 +10,7 @@ import { STATE_DIR } from './log.js';
 import type { AgentSession } from './sessions.js';
 import type { CodeSearchResult, SearchMode } from './symbols.js';
 import type { ProjectBrief } from './newproject.js';
-import type { Config, Issue, RepoConfig, TaskEdits, UiState } from './types.js';
+import type { Config, Issue, PrRef, PrWork, RepoConfig, TaskEdits, UiState } from './types.js';
 
 /** What :pulls asks the daemon to do to one of your PRs. Each is a deterministic gh call, or a message to the task's agent. */
 export type PrAction =
@@ -115,6 +115,8 @@ export type Command =
   | { name: 'askConfirm'; id: string; yes: boolean }
   /** every Claude Code and Codex conversation on the daemon's disk, newest first — :sessions */
   | { name: 'diskSessions'; reqId: number }
+  /** where each PR sits in the tracker's plan — :pulls' by-work layout */
+  | { name: 'prWork'; reqId: number; prs: PrRef[]; fresh?: boolean }
   /** :pulls — your open PRs (read again when `refresh`), and an action on one */
   | { name: 'myPrs'; reqId: number; refresh: boolean; /** read these PRs before the rest — the rows on screen */ first?: string[] }
   | { name: 'prAction'; reqId: number; action: PrAction }
@@ -173,6 +175,7 @@ export type ServerMsg =
   | { t: 'taskDiff'; id: string; diff: string; against?: DiffAgainst }
   | { t: 'codeSearch'; id: string; reqId: number; result: CodeSearchResult }
   | { t: 'diskSessions'; reqId: number; list: DiskSession[] }
+  | { t: 'prWork'; reqId: number; work: Record<string, PrWork | null>; error?: string }
   | { t: 'myPrs'; reqId: number; state: MyPrsState }
   /** :pulls' list changed: a step of a read landed */
   | { t: 'myPrsState'; state: MyPrsState }

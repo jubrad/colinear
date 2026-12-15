@@ -1,6 +1,6 @@
 import type { IssueProvider } from '../provider.js';
-import { safeBranch, stateTypeOf } from './shared.js';
-import type { Project, Config, Issue, Scope } from '../types.js';
+import { identifiersIn, safeBranch, stateTypeOf } from './shared.js';
+import type { Project, Config, Issue, PrRef, PrWork, Scope } from '../types.js';
 
 const API = 'https://api.linear.app/graphql';
 
@@ -558,6 +558,7 @@ export function linearProvider(cfg: Config): IssueProvider {
     filteredIssues: (filter) => fetchFilteredIssues(cfg, { ...filter, team: filter.scope }),
     issuesByIds: (ids) => fetchIssuesByIds(cfg, ids),
     search: (text) => searchIssues(cfg, text),
+    workForPrs: (prs) => workForPrs(cfg, prs),
     subIssues: (parentId) => fetchSubIssues(cfg, parentId),
     blockers: (id) => fetchBlockers(cfg, id),
     scopes: () => fetchTeams(cfg),
@@ -613,4 +614,94 @@ export async function searchIssues(cfg: Config, text: string): Promise<Issue[]> 
     },
   );
   return data.issues.nodes.map(toIssue);
+}
+
+const PROJECT_WORK = `project { id name initiatives(first: 1) { nodes { id name } } }`;
+const WORK_FIELDS = `identifier title url ${PROJECT_WORK} parent { identifier title ${PROJECT_WORK} }`;
+
+interface WorkProject {
+  id: string;
+  name: string;
+  initiatives?: { nodes: Array<{ id: string; name: string }> } | null;
+}
+interface WorkNode {
+  identifier: string;
+  title: string;
+  url: string;
+  project?: WorkProject | null;
+  parent?: { identifier: string; title: string; project?: WorkProject | null } | null;
+}
+
+function toWork(n: WorkNode): PrWork {
+  // an issue outside any project is still part of its parent's
+  const project = n.project ?? n.parent?.project ?? undefined;
+  const initiative = project?.initiatives?.nodes[0];
+  return {
+    issue: { identifier: n.identifier, title: n.title, url: n.url },
+    parent: n.parent ? { identifier: n.parent.identifier, title: n.parent.title } : undefined,
+    project: project ? { id: project.id, name: project.name } : undefined,
+    initiative: initiative ? { id: initiative.id, name: initiative.name } : undefined,
+  };
+}
+
+const normalUrl = (u: string) => u.trim().replace(/\/+$/, '').toLowerCase();
+
+/**
+ * Where each PR sits in the plan. First the links Linear's GitHub
+ * integration records — an attachment whose URL is the PR's — in one query;
+ * then, for PRs with none, an issue identifier in the branch or title
+ * (`eng-123-fix-it`), which is how most get linked in the first place.
+ */
+async function workForPrs(cfg: Config, prs: PrRef[]): Promise<Record<string, PrWork>> {
+  const out: Record<string, PrWork> = {};
+  const byUrl = new Map(prs.map((p) => [normalUrl(p.url), p.id]));
+  const linked = (nodes: Array<{ url: string; issue?: WorkNode | null }>) => {
+    for (const a of nodes) {
+      const id = byUrl.get(normalUrl(a.url));
+      if (id && a.issue && !out[id]) out[id] = toWork(a.issue);
+    }
+  };
+  for (let i = 0; i < prs.length; i += 50) {
+    const urls = prs.slice(i, i + 50).map((p) => p.url);
+    try {
+      const data = await gql<{ attachments: { nodes: Array<{ url: string; issue?: WorkNode | null }> } }>(
+        cfg,
+        `query ($urls: [String!]) { attachments(first: 250, filter: { url: { in: $urls } }) { nodes { url issue { ${WORK_FIELDS} } } } }`,
+        { urls },
+      );
+      linked(data.attachments.nodes);
+    } catch {
+      // the batch filter refused: one URL at a time, the query made for exactly this
+      for (const url of urls) {
+        const data = await gql<{ attachmentsForURL: { nodes: Array<{ url: string; issue?: WorkNode | null }> } }>(
+          cfg,
+          `query ($url: String!) { attachmentsForURL(url: $url) { nodes { url issue { ${WORK_FIELDS} } } } }`,
+          { url },
+        );
+        linked(data.attachmentsForURL.nodes.map((n) => ({ ...n, url })));
+      }
+    }
+  }
+
+  // the rest: identifiers in the branch or title, all looked up in one query
+  const rest = prs.filter((p) => !out[p.id]).map((p) => ({ id: p.id, candidates: identifiersIn(p.branch, p.title) })).filter((p) => p.candidates.length);
+  const wanted = [...new Set(rest.flatMap((p) => p.candidates))];
+  const found = new Map<string, WorkNode>();
+  for (let i = 0; i < wanted.length; i += 40) {
+    const or = wanted.slice(i, i + 40).map((id) => {
+      const [key, number] = id.split('-');
+      return { team: { key: { eqIgnoreCase: key } }, number: { eq: Number(number) } };
+    });
+    const data = await gql<{ issues: { nodes: WorkNode[] } }>(
+      cfg,
+      `query ($filter: IssueFilter) { issues(first: 100, filter: $filter) { nodes { ${WORK_FIELDS} } } }`,
+      { filter: { or } },
+    );
+    for (const n of data.issues.nodes) found.set(n.identifier.toUpperCase(), n);
+  }
+  for (const p of rest) {
+    const hit = p.candidates.map((c) => found.get(c)).find(Boolean);
+    if (hit) out[p.id] = toWork(hit);
+  }
+  return out;
 }

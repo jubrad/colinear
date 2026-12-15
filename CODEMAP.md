@@ -104,6 +104,10 @@ src/core/
   taskreview.ts      the review loop around a task's work: actionable findings, the hand-back
                      text, and sweepTaskReviews — after-push reviews of a task's PR, driven by
                      the review poll. The before-push cycle lives in Dispatcher.reviewBeforePublishing
+  prwork.ts          where each PR sits in the tracker's plan (issue, parent, project, initiative)
+                     for :pulls' by-work layout: the provider's workForPrs (Linear: GitHub-link
+                     attachments, then an identifier in the branch or title), else the issue an
+                     identifier names; held 15 minutes
   myprs.ts           :pulls, the daemon half: one paged GraphQL search for every open PR you
                      authored (CI, verdicts, review threads, auto-merge and queue state),
                      threadState (open / answered / outdated / resolved), taskForPr, and the
@@ -268,7 +272,7 @@ src/views/           registry.ts maps names/aliases → components + hotkey help
                      down a column, windowLane windows cards across a row.
                      ChannelView tails a coordination channel (experimental). TaskTable.tsx is
                      :tasks (the board as a list, families folded under parents) and :agents'
-                     table; DetailPane.tsx the task pane beside them. reviewparam.check.ts, prabout.check.ts (a PR workspace shows its description and files before a checkout), pullsfind.check.ts (a PR asked for by name is :pulls searched for it),
+                     table; DetailPane.tsx the task pane beside them. reviewparam.check.ts, prabout.check.ts (a PR workspace shows its description and files before a checkout), pullsfind.check.ts (a PR asked for by name is :pulls searched for it), pullswork.check.ts (:pulls by work: pullswork.ts groups every PR by initiative › project › parent issue),
                      reviewmenu.check.ts and menus.check.ts render views (and the whole app): :reviews
                      applies its param once, and every key menu works
 src/tools/gen-docs.ts the docs generator behind bin/gen-docs: the views table from registry.ts,

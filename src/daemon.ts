@@ -41,6 +41,7 @@ import { TodoManager } from './core/todolist.js';
 import { JobRunner } from './core/jobs.js';
 import { AskChat } from './core/ask.js';
 import type { ReviewMenuAction } from './core/reviewmenu.js';
+import { prWork } from './core/prwork.js';
 import { addressText, markReady, mergePr, mergeWhenReady, MyPrs, type PrExchange, replyToComment, taskForPr } from './core/myprs.js';
 import { agentNamed, knownAgents } from './core/agent.js';
 import { CATALOG_REFRESH_MS, getCatalog, loadCatalog, refreshCatalog, saveCatalog } from './core/modelcatalog.js';
@@ -599,6 +600,14 @@ export async function runDaemon(): Promise<void> {
             if (a.kind === 'auto-merge' || a.kind === 'merge') void pollReviewRequests(cfg);
           })
           .catch((err: unknown) => done(false, String((err as { stderr?: string })?.stderr ?? (err as Error)?.message ?? err).trim().slice(0, 200)));
+        break;
+      }
+      case 'prWork': {
+        if (isDemo(cfg)) {
+          reply({ t: 'prWork', reqId: cmd.reqId, work: {} });
+          break;
+        }
+        void prWork(cfg, cmd.prs, cmd.fresh).then(({ work, error }) => reply({ t: 'prWork', reqId: cmd.reqId, work, error }));
         break;
       }
       case 'diskSessions': {
