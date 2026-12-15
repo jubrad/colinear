@@ -2,7 +2,7 @@ import { Box, Text, useInput } from 'ink';
 import { execFile } from 'node:child_process';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useReviews, useTasks } from '../core/hooks.js';
-import { lastReviewed, reviewId } from '../core/reviews.js';
+import { lastReviewed, parsePrSpec, reviewId } from '../core/reviews.js';
 import { reviewIsStale } from '../core/staleness.js';
 import { store } from '../core/store.js';
 import { weightyFindings, type Review, type Task } from '../core/types.js';
@@ -75,6 +75,15 @@ export function PrsView(props: { param?: string }) {
   const [threadIdx, setThreadIdx] = useState(0);
   const [query, setQuery] = useState('');
   const [filtering, setFiltering] = useState(false);
+  /** `I`: the import prompt — a PR by owner/repo#123 or its URL */
+  const [importing, setImporting] = useState(false);
+  /**
+   * A PR asked for by name (`I`, or `:reviews owner/repo#123`): the list is
+   * searched for it, and if neither your PRs nor the review list hold it, it
+   * is added to the review list — once, after your PRs have been read, so
+   * your own PR is found rather than adopted.
+   */
+  const [wanted, setWanted] = useState<{ id: string; spec: string; adopted?: boolean }>();
   /** `h`: the PRs quiet past hideStaleDays */
   const [showQuiet, setShowQuiet] = useState(false);
   /** `,`: the sort bar */
@@ -130,7 +139,7 @@ export function PrsView(props: { param?: string }) {
   const [history, setHistory] = useState<string>();
   /** `M` on a PR no colinear task opened: the conversation with the session behind it, by PR id */
   const [chatting, setChatting] = useState<string>();
-  useEffect(() => ctx.setCapture(filtering || sorting || Boolean(replying) || Boolean(menu) || Boolean(history) || Boolean(chatting)), [filtering, sorting, replying, menu, history, chatting]);
+  useEffect(() => ctx.setCapture(filtering || importing || sorting || Boolean(replying) || Boolean(menu) || Boolean(history) || Boolean(chatting)), [filtering, importing, sorting, replying, menu, history, chatting]);
   useEffect(() => () => ctx.setCapture(false), []);
 
   const quietMs = ctx.cfg.hideStaleDays.reviews * 86_400_000;
@@ -217,7 +226,8 @@ export function PrsView(props: { param?: string }) {
       const lines = members[key];
       const count = lines.filter((l) => l.kind !== 'stack').length;
       counts[key] = count;
-      const shut = folded.has(key);
+      // a search shows every match: a folded section opens while one is typed
+      const shut = folded.has(key) && !query.trim();
       out.push({ kind: 'section', key: `section:${key}`, section: key, title, count, collapsed: shut });
       at.push(key);
       if (shut) continue;
@@ -227,7 +237,7 @@ export function PrsView(props: { param?: string }) {
       }
     }
     return { rows: out, sectionAt: at, totals: counts };
-  }, [requests, reviewed, drafts, matched, collapsed, ctx.ui.pullsFolded, sortKey, sortDesc, stacked]);
+  }, [requests, reviewed, drafts, matched, collapsed, ctx.ui.pullsFolded, sortKey, sortDesc, stacked, query]);
   const quietCount = state.prs.filter((pr) => !excluded(pr.repository) && quiet(pr)).length;
   /** left out by the context's `excludeRepos`: counted in the header, so a missing PR has an explanation */
   const excludedCount = state.prs.filter((pr) => excluded(pr.repository)).length + reviews.filter((r) => isOpenRequest(r) && excluded(r.repository)).length;
@@ -244,10 +254,56 @@ export function PrsView(props: { param?: string }) {
     placed.current = true;
     setCursor(first);
   }, [rows]);
-  // :pulls owner/repo#123 lands on that PR (the global finder opens it so), once
+  /** search the list for a PR by name, adding it to the review list if nothing holds it */
+  const findPr = (spec: string) => {
+    const text = spec.trim();
+    if (!text) return;
+    const pr = parsePrSpec(text);
+    if (!pr) {
+      // not a PR: an ordinary search
+      setQuery(text);
+      return;
+    }
+    const id = reviewId(pr.repository, pr.number);
+    setQuery(id);
+    // asked for by name: a quiet or hidden PR is still the one you meant
+    setShowQuiet(true);
+    setWanted({ id, spec: text });
+  };
+  /** found as it is: one of yours, or a review held and live — not hidden, not staled off the list */
+  const ownedOrHeld = (id: string) => {
+    const want = id.toLowerCase();
+    if (state.prs.some((p) => p.id.toLowerCase() === want)) return true;
+    const held = reviews.find((r) => r.id.toLowerCase() === want);
+    // adopting a hidden or stale one is what brings it back
+    return Boolean(held && !held.hidden && held.status !== 'stale');
+  };
+  useEffect(() => {
+    if (!wanted || wanted.adopted || state.loading || !primed) return;
+    if (ownedOrHeld(wanted.id)) return;
+    setWanted({ ...wanted, adopted: true });
+    ctx.toast(`${wanted.id}: adding it to the review list…`, 'info');
+    ctx.dispatcher.adoptReview(wanted.spec);
+  }, [wanted, state.loading, state.prs, reviews, primed]);
+  // once it is on the list, the cursor lands on it
+  useEffect(() => {
+    if (!wanted) return;
+    const want = wanted.id.toLowerCase();
+    const idx = rows.findIndex((l) => (l.kind === 'pr' ? l.item.id : l.kind === 'req' ? l.review.id : '').toLowerCase() === want);
+    if (idx === -1) return;
+    setCursor(idx);
+    setWanted(undefined);
+  }, [wanted, rows]);
+  // :pulls owner/repo#123 lands on that PR (the global finder opens it so), once;
+  // `find:<spec>` — what `:reviews owner/repo#123` opens — searches for it
   const applied = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!props.param || applied.current === props.param) return;
+    if (props.param.startsWith('find:')) {
+      applied.current = props.param;
+      findPr(props.param.slice(5));
+      return;
+    }
     const want = props.param.toLowerCase();
     // `draft:APP-12` — a task's local draft, from its `v r`
     const idx = rows.findIndex((l) =>
@@ -335,6 +391,7 @@ export function PrsView(props: { param?: string }) {
         return;
       }
       if (input === '/') return setFiltering(true);
+      if (input === 'I') return setImporting(true);
       if (input === ',' || input === 'S') return setSorting(true);
       if (input === 'v') {
         ctx.setUi({ pullsLayout: stacked ? undefined : 'stacks' });
@@ -542,12 +599,12 @@ export function PrsView(props: { param?: string }) {
       }
       if (!task && input === 's') ctx.toast(`no colinear task opened ${selected.id}`, 'info');
     },
-    { isActive: !filtering && !sorting && !replying && !menu && !history && !chatting && !actions.busy && !ctx.cmdOpen },
+    { isActive: !filtering && !importing && !sorting && !replying && !menu && !history && !chatting && !actions.busy && !ctx.cmdOpen },
   );
 
   const wide = pane.width >= SPLIT_MIN;
   const listWidth = wide ? Math.min(124, Math.floor(pane.width * 0.6)) : pane.width;
-  const bodyHeight = Math.max(6, pane.height - 2 - (filtering || sorting ? 1 : 0) - (confirm || busy ? 1 : 0));
+  const bodyHeight = Math.max(6, pane.height - 2 - (filtering || importing || sorting ? 1 : 0) - (confirm || busy ? 1 : 0));
   const listHeight = wide ? bodyHeight : Math.max(4, Math.min(rows.length + 1, Math.floor(bodyHeight / 2)));
   const previewHeight = wide ? bodyHeight : bodyHeight - listHeight;
   const visible = Math.max(1, listHeight - 1);
@@ -600,6 +657,17 @@ export function PrsView(props: { param?: string }) {
       )}
       {filtering && (
         <CommandBar prefix="/" initial={query} onChange={setQuery} onSubmit={() => setFiltering(false)} onCancel={() => { setQuery(''); setFiltering(false); }} />
+      )}
+      {importing && (
+        <CommandBar
+          prefix="import PR "
+          placeholder="owner/repo#123 or its URL — found in the list, or added to it"
+          onSubmit={(v) => {
+            setImporting(false);
+            findPr(v);
+          }}
+          onCancel={() => setImporting(false)}
+        />
       )}
       {(confirm || busy) && (
         <Text color={theme.warn} wrap="truncate">
@@ -1162,4 +1230,5 @@ export const prsKeys: Array<[string, string]> = [
   [',', 'sort within each section: updated · repo · each section its own (S too). Remembered'],
   ['v', 'layout: your PRs split by state, or in one section with every stack whole. Remembered'],
   ['/ h u', 'filter · quiet PRs · read again'],
+  ['I', 'import a PR by owner/repo#123 or its URL: the list is searched for it, and it is added to the review list if nothing holds it'],
 ];
