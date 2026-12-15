@@ -176,7 +176,7 @@ colinear's own review sessions are never picked. A review session is one a revie
 | `l` / → | into the threads · `j` / ← back to the list |
 | `r` | the review menu ([key menus](../README.md#key-menus)): `r l` review it locally, then send the findings to the agent that wrote it (it asks first only when that session was active in the last ten minutes, or with `confirmMenuActions`) · `r r` pre-review it in [:reviews](reviews.md), to edit and post on GitHub · `r h` what went to its author and what came back ([the history](reviews.md#what-went-to-its-author)) |
 | `e` | which agent session gets them, when there are several |
-| `/` | filter by repo, number, title, branch or task |
+| `/` | filter by repo, number, title, branch or task. It stays on when you open a PR and esc back; esc in the filter bar clears it |
 | `h` | show PRs quiet past [`hideStaleDays`](../configuration.md) (the `reviews` value), and others' PRs you hid with `H` |
 | `u` | read your PRs again, the ones on screen first |
 

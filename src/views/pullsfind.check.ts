@@ -114,6 +114,20 @@ async function mount(param: string | undefined) {
   h.app.unmount();
 }
 
+// the search outlives the view: enter on a PR leaves :pulls, esc comes back to it
+{
+  const h = await mount(undefined);
+  check('back in :pulls, the search is still on', h.plain().includes('/x/lib#9') && !h.plain().includes('MINE-10'), h.plain().slice(0, 600));
+  h.stdin.write('/');
+  await wait(50);
+  h.stdin.write('\x1b');
+  await wait();
+  h.app.unmount();
+  const again = await mount(undefined);
+  check('and esc in the filter bar clears it for good', again.plain().includes('MINE-10'), again.plain().slice(0, 600));
+  again.app.unmount();
+}
+
 if (failures.length) {
   console.error(`pulls find: ${failures.length} failed\n  ${failures.join('\n  ')}`);
   process.exit(1);
