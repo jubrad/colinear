@@ -251,7 +251,8 @@ src/ui/              presentation primitives: Table (generic sortable), CommandB
                      Popup.tsx (an edit over the view it came from — renders last, explicit
                      height), TextArea, AnnotatedDiff.tsx (the review/task diff with its margin,
                      file overviews and comment counts), held.ts (useHeldIndex/useHeldPos: a
-                     cursor that stays on its item as a list re-sorts), stacks.ts (PR stacks as
+                     cursor that stays on its item as a list re-sorts), keptquery.ts (useKeptQuery: a view's
+                     `/` filter kept for the run, so esc back lands on the same search; keptquery.check.ts), stacks.ts (PR stacks as
                      header + member lines, used by :pulls), KeyMenu.tsx (a prefix key's
                      menu of keys, Helix-style: space, r, p, m, v, s, /), FindPicker.tsx (`space space`:
                      everything colinear holds, narrowed as you type), PromptInput.tsx, HandoffHistory.tsx (every round a

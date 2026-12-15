@@ -16,6 +16,7 @@ import { Popup, popupPlacement, formHeight } from '../ui/Popup.js';
 import { DispatchModal, type DispatchOptions } from '../ui/DispatchModal.js';
 import { Table, defaultSort, type Column } from '../ui/Table.js';
 import { theme } from '../theme.js';
+import { useKeptQuery } from '../ui/keptquery.js';
 
 export const PRIORITY_LABELS = ['—', 'Urgent', 'High', 'Med', 'Low'];
 export const PRIORITY_COLORS: Array<string | undefined> = [undefined, 'red', 'yellow', 'white', 'gray'];
@@ -76,7 +77,7 @@ export function IssuesView(props: { param?: string; spec?: CustomViewSpec }) {
   const [error, setError] = useState<string>();
   const [cursor, setCursor] = useState(0);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useKeptQuery('issues');
   const [labelFilters, setLabelFilters] = useState<string[]>([]);
   const [bar, setBar] = useState<BarMode | null>(searching ? 'fuzzy' : null);
   const [dispatching, setDispatching] = useState(false);

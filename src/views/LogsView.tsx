@@ -6,6 +6,7 @@ import { STATE_DIR } from '../core/log.js';
 import { CommandBar } from '../ui/CommandBar.js';
 import { useColinear } from '../ui/context.js';
 import { theme } from '../theme.js';
+import { useKeptQuery } from '../ui/keptquery.js';
 
 const LOG_FILE = `${STATE_DIR}/colinear.log`;
 /** how much of the tail to hold: enough to scroll back through a session */
@@ -45,7 +46,7 @@ export function LogsView(_props: { param?: string }) {
   const [error, setError] = useState<string>();
   const [follow, setFollow] = useState(true);
   const [offset, setOffset] = useState(0);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useKeptQuery('logs');
   const [filtering, setFiltering] = useState(false);
 
   useEffect(() => {

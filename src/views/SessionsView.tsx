@@ -10,6 +10,7 @@ import { useColinear, useViewSize } from '../ui/context.js';
 import { Table, defaultSort, type Column } from '../ui/Table.js';
 import { useHeldIndex } from '../ui/held.js';
 import { theme } from '../theme.js';
+import { useKeptQuery } from '../ui/keptquery.js';
 
 const HOME = homedir();
 const tilde = (path: string) => (path.startsWith(HOME) ? `~${path.slice(HOME.length)}` : path);
@@ -26,7 +27,7 @@ export function SessionsView(props: { param?: string }) {
   const pane = useViewSize();
   const [list, setList] = useState<DiskSession[] | undefined>();
   const [cursor, setCursor] = useState(0);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useKeptQuery('sessions');
   const [bar, setBar] = useState<'fuzzy' | 'sort' | null>(null);
   const [sortKey, setSortKey] = useState('when');
   const [sortDesc, setSortDesc] = useState(false);
