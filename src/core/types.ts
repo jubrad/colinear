@@ -9,6 +9,27 @@ import type { AgentKind } from './sessions.js';
  * in branch names and titles. A provider must supply something short, unique
  * across the repos in play, and safe in a path and a git ref.
  */
+/**
+ * Where a pull request sits in the tracker's plan: the issue it implements,
+ * that issue's parent, its project and the project's initiative. What
+ * :pulls' "by work" layout groups by. Any part can be missing — a PR linked
+ * to no issue, an issue with no parent, a project in no initiative.
+ */
+export interface PrWork {
+  issue?: { identifier: string; title: string; url?: string };
+  parent?: { identifier: string; title: string };
+  project?: { id: string; name: string };
+  initiative?: { id: string; name: string };
+}
+
+/** a PR as the tracker is asked about it: its URL is what a link records; its branch and title may name the issue */
+export interface PrRef {
+  id: string;
+  url: string;
+  branch?: string;
+  title?: string;
+}
+
 export interface Issue {
   id: string;
   identifier: string;
@@ -105,8 +126,14 @@ export interface UiState {
   /** :pulls' order within each section (`,`): unset is each section's own order */
   pullsSort?: 'updated' | 'repo';
   pullsSortDesc?: boolean;
-  /** :pulls' layout (`v`): unset is the state sections, `stacks` your own PRs in one section with stacks whole */
-  pullsLayout?: 'stacks';
+  /**
+   * :pulls' layout (`v`): unset is the state sections, `stacks` your own PRs
+   * in one section with stacks whole, `work` every PR under its initiative,
+   * project and parent issue
+   */
+  pullsLayout?: 'stacks' | 'work';
+  /** the by-work layout's folded groups */
+  pullsWorkFolded?: string[];
   /** :reviews: requests (unset), the PRs your colinear tasks opened, or both — `t` cycles */
   reviewsView?: 'tasks' | 'all';
   /** the first version of `reviewsView`, read so a saved choice survives the upgrade */

@@ -24,3 +24,19 @@ export function stateTypeOf(raw: string | undefined): StateType | undefined {
   const known: StateType[] = ['backlog', 'unstarted', 'started', 'completed', 'canceled', 'triage'];
   return known.includes(raw as StateType) ? (raw as StateType) : undefined;
 }
+
+/**
+ * Issue identifiers a branch or title names — `eng-123-fix-it`,
+ * `jubrad/ENG-123`, `[ENG-123] Fix it` — in the order they appear. Only
+ * candidates: the tracker says which are real, so `bump-2` costs nothing.
+ */
+export function identifiersIn(...texts: Array<string | undefined>): string[] {
+  const out: string[] = [];
+  for (const text of texts) {
+    for (const m of (text ?? '').matchAll(/(?<![A-Za-z0-9])([A-Za-z][A-Za-z0-9]{0,9})-(\d{1,6})(?![0-9])/g)) {
+      const id = `${m[1].toUpperCase()}-${Number(m[2])}`;
+      if (!out.includes(id)) out.push(id);
+    }
+  }
+  return out.slice(0, 3);
+}

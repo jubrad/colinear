@@ -27,12 +27,23 @@ where it is read, reviewed, posted on and merged; `esc` comes back here.
 one). What's folded is remembered. The list opens on its first PR. `h` brings back quiet PRs (no activity in
 [`hideStaleDays`](../configuration.md)) and the ones you hid with `H`.
 
-**Two layouts.** `v` switches how your own PRs are grouped. **By state** (the default) is the four sections above;
+**Three layouts.** `v` cycles how the PRs are grouped. **By state** (the default) is the four sections above;
 a stack whose PRs are in different states shows in each section it touches, so its bottom can be in Needs action while
 its top is in Ready to merge. **Stacks** puts every PR of yours in one **Your pull requests** section, each stack drawn
 whole, bottom first; each row's CI, review and feedback columns, and the preview, still say where it stands. Review
 requests, local drafts and what you reviewed keep their sections either way, and the sort and `/` filter apply in both.
 Remembered, and the header says which is on.
+
+**By work**, the third `v`, puts every PR in the list under where it sits in the tracker's plan: its
+**initiative**, then its **project**, then the **parent issue** of the issue it implements. That covers
+review requests, your own PRs, local drafts and what you reviewed. A PR's issue comes from the link the tracker's
+GitHub integration records, or else from an issue identifier in its branch or title (`eng-123-fix-it`,
+`[ENG-123] Fix it`). An issue outside any project counts as its parent's project. A missing level is
+named ("No initiative", "No project"), except a missing parent: those PRs sit straight under their
+project, after its parent issues. PRs with no issue come last, under **Not linked to an issue**. Each
+header folds (`enter` on it, or `z` from a PR under it), and what's folded is remembered. The links are
+read when the layout opens and held for 15 minutes; `u` reads them again. Initiatives need a tracker
+that has them (Linear); elsewhere there's one "No initiative" group.
 
 **Sorting.** `,` (or `S`) opens the [sort bar](../README.md#sorting), which orders the rows *within* each section; the
 sections themselves stay in place. `updated` is the PR's latest activity on GitHub (newest first when picked), `repo`
