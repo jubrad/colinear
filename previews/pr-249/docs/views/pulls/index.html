@@ -1614,18 +1614,38 @@ where it is read, reviewed, posted on and merged; <code>esc</code> comes back he
 <p><code>enter</code> on a section's header folds it or opens it, and <code>z</code> on any row folds the section it's in (or the PR stack, inside
 one). What's folded is remembered. The list opens on its first PR. <code>h</code> brings back quiet PRs (no activity in
 <a href="../../configuration/"><code>hideStaleDays</code></a>) and the ones you hid with <code>H</code>.</p>
-<p><strong>Two layouts.</strong> <code>v</code> switches how your own PRs are grouped. <strong>By state</strong> (the default) is the four sections above;
+<p><strong>Three layouts.</strong> <code>v</code> cycles how the PRs are grouped. <strong>By state</strong> (the default) is the four sections above;
 a stack whose PRs are in different states shows in each section it touches, so its bottom can be in Needs action while
 its top is in Ready to merge. <strong>Stacks</strong> puts every PR of yours in one <strong>Your pull requests</strong> section, each stack drawn
 whole, bottom first; each row's CI, review and feedback columns, and the preview, still say where it stands. Review
 requests, local drafts and what you reviewed keep their sections either way, and the sort and <code>/</code> filter apply in both.
 Remembered, and the header says which is on.</p>
+<p><strong>By work</strong>, the third <code>v</code>, puts every PR in the list under where it sits in the tracker's plan: its
+<strong>initiative</strong>, then its <strong>project</strong>, then the <strong>parent issue</strong> of the issue it implements. That covers
+review requests, your own PRs, local drafts and what you reviewed. A PR's issue comes from the link the tracker's
+GitHub integration records, or else from an issue identifier in its branch or title (<code>eng-123-fix-it</code>,
+<code>[ENG-123] Fix it</code>). An issue outside any project counts as its parent's project. A missing level is
+named ("No initiative", "No project"), except a missing parent: those PRs sit straight under their
+project, after its parent issues. PRs with no issue come last, under <strong>Not linked to an issue</strong>. Each
+header folds (<code>enter</code> on it, or <code>z</code> from a PR under it), and what's folded is remembered. The links are
+read when the layout opens and held for 15 minutes; <code>u</code> reads them again. Initiatives need a tracker
+that has them (Linear); elsewhere there's one "No initiative" group.</p>
 <p><strong>Sorting.</strong> <code>,</code> (or <code>S</code>) opens the <a href="../../#sorting">sort bar</a>, which orders the rows <em>within</em> each section; the
 sections themselves stay in place. <code>updated</code> is the PR's latest activity on GitHub (newest first when picked), <code>repo</code>
 the repository then the number, and <strong>each section its own</strong> (the default) is requests by how long they've waited,
 oldest first, and everything else by latest activity. A stack keeps its PRs together at its bottom PR's place.
 Remembered, and the header says which is on. Within a section, a PR built on another of yours stacks
 under it; a stack whose PRs are in different states shows in each section it touches.</p>
+<p><strong>Every row</strong> starts with the same three things, so you can tell at a glance whether there is anything new since colinear
+last looked:</p>
+<ul>
+<li>a flag before the PR: <code>↻</code> the PR has been pushed since colinear's review of it (<code>r</code> reviews it again), <code>●</code> a
+  review asked of you, <code>○</code> asked of a team you are on, <code>+</code> one you added, <code>-</code> hidden;</li>
+<li><code>UPD</code>, when the PR last moved on GitHub (a push, a comment, a review) — what the <code>updated</code> sort orders by;</li>
+<li><code>RAN</code>, when colinear last ran on it: <code>now</code> while a review runs, else the latest of its last review, a hand-off of
+  the findings to the author, or a post; <code>—</code> when it never has.</li>
+</ul>
+<p>The preview repeats both times, and says so when the PR has been pushed since the review.</p>
 <p><strong>Someone else's PR.</strong> Its row shows who wrote it, how long ago you were asked, how many others have
 already reviewed, and colinear's own review of it (<code>LOCAL</code>). On it:</p>
 <table>
@@ -1856,7 +1876,7 @@ conversation.</p>
 </tr>
 <tr>
 <td><code>/</code></td>
-<td>filter by repo, number, title, branch or task</td>
+<td>filter by repo, number, title, branch or task. It stays on when you open a PR and esc back; esc in the filter bar clears it</td>
 </tr>
 <tr>
 <td><code>h</code></td>
