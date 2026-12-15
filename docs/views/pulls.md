@@ -3,6 +3,11 @@
 Aliases: `prs` (its old name), `mine`, `my`; a bare `:reviews` opens it too. An argument opens it on that PR
 (`:pulls owner/repo#123`).
 
+**Importing a PR.** `I` asks for one by `owner/repo#123` or its URL, and `:reviews owner/repo#123` does the same.
+The list is searched for it, with quiet and hidden PRs included and folded sections opened, and the cursor lands on it.
+If neither your PRs nor the review list hold it, it is added to Needs your review. Adding a hidden or stale
+one brings it back.
+
 The one list of pull requests: the reviews others want from you and every PR of yours, in foldable sections,
 each with a count. Opening one — `enter` reads its diff — takes you to its [workspace in `:reviews`](reviews.md),
 where it is read, reviewed, posted on and merged; `esc` comes back here.
