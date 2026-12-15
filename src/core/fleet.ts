@@ -15,7 +15,7 @@
  * back. Nothing here talks to the daemon.
  */
 import type { AgentSession } from './sessions.js';
-import { questionSummary, type Review, type Task } from './types.js';
+import { questionSummary, weightyFindings, type Review, type Task } from './types.js';
 
 export type FleetGroup = 'needs' | 'yours' | 'running' | 'waiting' | 'finished';
 
@@ -209,7 +209,7 @@ export function fleet(tasks: Task[], reviews: Review[], agents: AgentSession[], 
       out.push({ ...base, group: 'running', kind: 'review', line: live.activity ?? 'starting…', since: live.startedAt });
     } else if (r.status === 'ready' && r.requested !== false) {
       covered.add(r.id);
-      const n = r.findings?.length ?? 0;
+      const n = weightyFindings(r.findings).length;
       out.push({ ...base, group: 'yours', kind: 'review', line: `pre-review ready · ${plural(n, 'finding')} to post`, since: r.endedAt ?? r.startedAt ?? 0 });
     } else if (r.status === 'error') {
       covered.add(r.id);

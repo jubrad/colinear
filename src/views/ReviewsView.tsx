@@ -19,7 +19,7 @@ import { lastReviewed, stackOrder, parsePrSpec } from '../core/reviews.js';
 import { store } from '../core/store.js';
 import { fileStats, parseDiff, type DiffAgainst, type FileStat } from '../core/diff.js';
 import type { Review, ReviewFinding } from '../core/types.js';
-import { isFileNote } from '../core/types.js';
+import { isFileNote, weightyFindings } from '../core/types.js';
 import { AnnotatedDiff, wrapText } from '../ui/AnnotatedDiff.js';
 import { ReviewDocModal } from '../ui/ReviewDocModal.js';
 import { ReviewOptionsModal } from '../ui/ReviewOptionsModal.js';
@@ -233,7 +233,7 @@ export function ReviewsView(props: { param?: string }) {
       ? {
           ...selected,
           findings: local.findings ?? [],
-          summary: `Reviewed locally by colinear before the push${local.autoReviewRounds ? `, ${local.autoReviewRounds} round${local.autoReviewRounds === 1 ? '' : 's'}` : ''} — ${local.findings?.length ?? 0} finding${local.findings?.length === 1 ? '' : 's'} left. Enter opens ${local.issue.identifier}'s diff with them beside the code.`,
+          summary: `Reviewed locally by colinear before the push${local.autoReviewRounds ? `, ${local.autoReviewRounds} round${local.autoReviewRounds === 1 ? '' : 's'}` : ''} — ${weightyFindings(local.findings).length} finding${weightyFindings(local.findings).length === 1 ? '' : 's'} left. Enter opens ${local.issue.identifier}'s diff with them beside the code.`,
         }
       : selected;
 
@@ -1085,6 +1085,9 @@ function Preview(props: {
   const w = Math.max(20, props.width - 4);
   const h = Math.max(4, props.height - 2);
   const blocking = findings.filter((f) => f.severity === 'blocking').length;
+  // the count is blockers and considerations; the rest are still walked below it
+  const counted = weightyFindings(findings).length;
+  const minor = findings.length - counted;
   const active = ACTIVE.includes(review.status);
 
   const questions = review.question?.questions ?? [];
@@ -1221,8 +1224,9 @@ function Preview(props: {
         <>
           <Text> </Text>
           <Text bold color={theme.header} wrap="truncate">
-            {findings.length} finding{findings.length === 1 ? '' : 's'}
+            {counted} finding{counted === 1 ? '' : 's'}
             {blocking ? <Text color={theme.err}> · {blocking} blocking</Text> : null}
+            {minor ? <Text dimColor> · {minor} nit{minor === 1 ? '' : 's'} and notes</Text> : null}
             <Text dimColor>
               {focused ? ' — i/k walk · enter opens the diff there · j back' : ' — l walks them · enter reads the diff'}
             </Text>
