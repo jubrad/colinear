@@ -36,6 +36,17 @@ oldest first, and everything else by latest activity. A stack keeps its PRs toge
 Remembered, and the header says which is on. Within a section, a PR built on another of yours stacks
 under it; a stack whose PRs are in different states shows in each section it touches.
 
+**Every row** starts with the same three things, so you can tell at a glance whether there is anything new since colinear
+last looked:
+
+- a flag before the PR: `↻` the PR has been pushed since colinear's review of it (`r` reviews it again), `●` a
+  review asked of you, `○` asked of a team you are on, `+` one you added, `-` hidden;
+- `UPD`, when the PR last moved on GitHub (a push, a comment, a review) — what the `updated` sort orders by;
+- `RAN`, when colinear last ran on it: `now` while a review runs, else the latest of its last review, a hand-off of
+  the findings to the author, or a post; `—` when it never has.
+
+The preview repeats both times, and says so when the PR has been pushed since the review.
+
 **Someone else's PR.** Its row shows who wrote it, how long ago you were asked, how many others have
 already reviewed, and colinear's own review of it (`LOCAL`). On it:
 

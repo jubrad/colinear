@@ -56,6 +56,8 @@ export interface MyPr {
   mergeable?: string;
   /** SUCCESS · FAILURE · PENDING · ERROR, from the head commit's checks */
   ci?: string;
+  /** the head commit, to tell whether colinear's review is of what is pushed now */
+  headSha?: string;
   /** merge when ready is on: GitHub merges it once its requirements are met */
   autoMerge?: boolean;
   /** waiting in the base branch's merge queue */
@@ -137,7 +139,7 @@ const PR_FIELDS = `
       number title url body isDraft state updatedAt headRefName baseRefName reviewDecision mergeable
       autoMergeRequest { enabledAt } isInMergeQueue
       repository { nameWithOwner }
-      commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+      commits(last: 1) { nodes { commit { oid statusCheckRollup { state } } } }
       latestReviews(first: 10) { nodes { author { login } state } }
       reviewThreads(first: 40) { nodes {
         isResolved isOutdated path line
@@ -169,7 +171,7 @@ interface Node {
   autoMergeRequest?: { enabledAt?: string } | null;
   isInMergeQueue?: boolean;
   repository: { nameWithOwner: string };
-  commits?: { nodes: Array<{ commit: { statusCheckRollup?: { state: string } | null } }> };
+  commits?: { nodes: Array<{ commit: { oid?: string; statusCheckRollup?: { state: string } | null } }> };
   latestReviews?: { nodes: Array<{ author?: { login: string } | null; state: string }> };
   reviewThreads?: {
     nodes: Array<{
@@ -200,6 +202,7 @@ function toMyPr(n: Node, me: string): MyPr {
     autoMerge: n.autoMergeRequest ? true : undefined,
     queued: n.isInMergeQueue || undefined,
     ci: n.commits?.nodes[0]?.commit.statusCheckRollup?.state ?? undefined,
+    headSha: n.commits?.nodes[0]?.commit.oid ?? undefined,
     verdicts: (n.latestReviews?.nodes ?? [])
       .filter((r) => r.author?.login && r.author.login.toLowerCase() !== me.toLowerCase())
       .map((r) => ({ author: r.author!.login, state: r.state })),
