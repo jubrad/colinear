@@ -1661,8 +1661,16 @@ already reviewed, and colinear's own review of it (<code>LOCAL</code>). On it:</
 <td>its annotated diff; <code>esc</code> lands in its workspace, <code>esc</code> again back here</td>
 </tr>
 <tr>
-<td><code>w</code> (or <code>p</code>, <code>m</code>)</td>
-<td>its <a href="../reviews/">workspace</a>: the post menu (<code>p</code>), the merge menu (<code>m</code>), chat, every review key</td>
+<td><code>p</code></td>
+<td>the post menu, right here: <code>p p</code> post the comments · <code>p a</code> approve · <code>p x</code> request changes · <code>p n</code> the note (in its workspace). The same menu as the <a href="../reviews/">workspace</a>'s, and <a href="../../configuration/"><code>confirmMenuActions</code></a> makes each ask first</td>
+</tr>
+<tr>
+<td><code>m</code></td>
+<td>the merge menu: <code>m m</code> merge now · <code>m w</code> merge when ready</td>
+</tr>
+<tr>
+<td><code>w</code></td>
+<td>its <a href="../reviews/">workspace</a>: the note, chat, every review key</td>
 </tr>
 <tr>
 <td><code>d</code></td>
@@ -1696,7 +1704,7 @@ already reviewed, and colinear's own review of it (<code>LOCAL</code>). On it:</
 <li>a tally of its review feedback (<code>FEEDBACK</code>);</li>
 <li>colinear's own local review of it (<code>LOCAL</code>), the way <a href="../reviews/"><code>:reviews</code></a> shows it: a spinner
   while it runs, and after <code>r l</code> while its findings are with the agent (<code>with agent</code>). Then how it
-  came out: <code>◆ reviewed</code> with its finding count, <code>✓ sent</code> with the comments handed over, <code>◆ clean</code>
+  came out: <code>◆ reviewed</code> with its finding count (blockers and considerations; nits and praise are not counted), <code>✓ sent</code> with the comments handed over, <code>◆ clean</code>
   when there was nothing to act on, <code>✖ failed</code>, or <code>↑</code> once posted. The header counts the reviews
   still running, and the preview shows the latest step and who the findings are for.</li>
 </ul>
