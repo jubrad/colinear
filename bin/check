@@ -209,4 +209,9 @@ echo '── :pulls sections'
 npm run check:pullsections
 
 echo
+echo '── :jobs scrolls'
+# a touchpad's burst of arrows moves the job list and the report by every arrow
+npm run check:jobsscroll
+
+echo
 echo 'ok'
