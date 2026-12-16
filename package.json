@@ -49,6 +49,7 @@
     "check:resend": "tsx src/core/resend.check.ts",
     "check:queued": "tsx src/views/queued.check.ts",
     "check:handoffs": "tsx src/views/handoffs.check.ts",
+    "check:jobsscroll": "tsx src/views/jobsscroll.check.ts",
     "check:pullsections": "tsx src/views/pullsections.check.ts"
   },
   "engines": {

@@ -18,6 +18,7 @@ import { wrap } from '../ui/TextArea.js';
 import { useColinear, useViewSize } from '../ui/context.js';
 import { cell, spinner } from '../ui/format.js';
 import { theme } from '../theme.js';
+import { useArrowScroll } from '../ui/wheel.js';
 
 /** Wide enough for the list and the report side by side. */
 const SPLIT_MIN = 120;
@@ -83,6 +84,12 @@ export function JobsView(props: { param?: string }) {
     const next = jobs[Math.max(0, Math.min(jobs.length - 1, to))];
     if (next) setCursorId(next.id);
   };
+  /** by `n` rows from wherever the cursor is by then: a swipe's chunks land before the next render */
+  const step = (n: number) =>
+    setCursorId((id) => {
+      const at = Math.max(0, jobs.findIndex((j) => j.id === id));
+      return jobs[Math.max(0, Math.min(jobs.length - 1, at + n))]?.id ?? id;
+    });
 
   const save = (fields: JobFields) => {
     const nextRunAt = fields.schedule ? nextRun(fields.schedule).at : undefined;
@@ -140,16 +147,17 @@ export function JobsView(props: { param?: string }) {
       if (input === 'v') return viewReport();
       if (input === 'y') return copyReport();
       if (focus === 'report') {
-        if (key.upArrow || input === 'i') setScroll((s) => Math.max(0, s - 1));
-        if (key.downArrow || input === 'k') setScroll((s) => Math.min(Math.max(0, reportLines.length - 1), s + 1));
+        // ↑ ↓ are useArrowScroll's, below: a touchpad's burst counts every arrow
+        if (input === 'i') setScroll((s) => Math.max(0, s - 1));
+        if (input === 'k') setScroll((s) => Math.min(Math.max(0, reportLines.length - 1), s + 1));
         if (key.pageDown) setScroll((s) => Math.min(Math.max(0, reportLines.length - 1), s + 10));
         if (key.pageUp) setScroll((s) => Math.max(0, s - 10));
         if (input === '[') setBack((b) => Math.min(runs.length - 1, b + 1));
         if (input === ']') setBack((b) => Math.max(0, b - 1));
         return;
       }
-      if (key.upArrow || input === 'i') move(cursor - 1);
-      if (key.downArrow || input === 'k') move(cursor + 1);
+      if (input === 'i') step(-1);
+      if (input === 'k') step(1);
       if (input === 'g') move(0);
       if (input === 'G') move(jobs.length - 1);
       if (input === 'n') return setForm({});
@@ -185,6 +193,13 @@ export function JobsView(props: { param?: string }) {
     },
     { isActive: form === null && !ctx.cmdOpen },
   );
+  // ↑ ↓, a wheel or a touchpad: the job list, or the report once enter is in it.
+  // Read from the raw input, since useInput sees a swipe's burst of arrows as
+  // a single ↓, so a swipe barely moved the list
+  useArrowScroll(form === null && !ctx.cmdOpen, (n) => {
+    if (focus === 'report') setScroll((s) => Math.max(0, Math.min(Math.max(0, reportLines.length - 1), s + n)));
+    else step(n);
+  });
 
   const listRows = Math.max(1, listHeight - 1);
   const top = Math.max(0, Math.min(cursor - Math.floor(listRows / 2), jobs.length - listRows));
