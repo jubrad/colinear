@@ -639,6 +639,8 @@ export function ReviewsView(props: { param?: string }) {
         }}
         toAuthor={toAuthor(selected)}
         note={handoffNote(selected, ctx.now)}
+        // a review write like the note: the mirror forwards it to the daemon
+        onRead={(keys) => store.updateReview(selected.id, { readHunks: keys })}
         onClose={() => setReading(false)}
       />
     );

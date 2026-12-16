@@ -29,7 +29,8 @@ import type { DiffAgainst } from './diff.js';
 import { demoDiff, isDemo } from './demo.js';
 import { askedLine, explainPrompt, type AskOptions } from './selfreview.js';
 import { store } from './store.js';
-import { extractFencedJson, hasFenceOpening } from './fence.js';
+import { extractFencedJson, hasFenceOpening, stripFence } from './fence.js';
+import { validTierCalls, type TierCall } from './hunks.js';
 import { questionSummary } from './types.js';
 import type { ChatTurn, Config, Review, ReviewFinding, Severity } from './types.js';
 
@@ -52,6 +53,24 @@ const SEVERITIES = new Set(['blocking', 'consider', 'nit', 'praise', 'comment', 
  * of the margin while the cursor is in that file.
  */
 export const FILE_NOTES_GUIDE = `**Each changed file gets one overview**: an \`info\` entry with \`file\` and no \`line\`, saying in a sentence or two what the change does in that file — the core logical change and why, not a list of the edits. The reader sees it pinned above that file's diff while they read it, so keep it brief. Skip files with no logic to explain: generated files, lockfiles, and files that only move versions (requirements.txt, package-lock.json, go.sum, Cargo.lock, a version bump in a manifest). With the overview carrying the file's story, a line-anchored \`info\` is only for a place where a specific line needs context the overview cannot give — a few per review, not one per hunk.`;
+
+/** The reviewer's tier calls: a fence of their own, never posted. */
+const TIER_FENCE = ['tiers'];
+
+/**
+ * How a reviewer says where the reader's attention should go — shared by the
+ * PR review and the task's local review. Rules already tier the obvious
+ * hunks (lockfiles, tests, docs, imports); this is for what only reading the
+ * code can tell.
+ */
+export const TIERS_GUIDE = `**Tell the reader where to look.** The person reading your review reads the diff hunk by hunk, and colinear sorts every hunk into a tier: **critical** (where a mistake costs the most: concurrency, data integrity, security, a contract callers depend on, anything subtle that is easy to get wrong), **behavior** (logic that changes what the code does), **plumbing** (threading a value through, wiring, configuration — needed, but not where bugs hide), and the low-signal tiers **docs**, **tests** and **mechanical** (renames, moves, formatting, generated code), which are folded away. Rules already place the obvious ones from the path and the shape of the lines, and default everything else to behavior. After the findings block, add a \`tiers\` block where your reading disagrees with that — a JSON array of \`{"file", "line", "tier", "why"}\`, where \`line\` is any new-side line inside the hunk and \`why\` is a few words the reader sees on the hunk's header ("takes the lock before reading the map", "only threads the new flag through"). Leave out \`line\` to set every hunk of a file. Promote what is genuinely critical and demote plumbing and mechanical edits that only look like logic; leave the rest to the rules. It is never posted.
+
+\`\`\`tiers
+[
+  {"file": "src/pool.rs", "line": 88, "tier": "critical", "why": "releases the slot before the error path returns"},
+  {"file": "src/cli.rs", "tier": "plumbing", "why": "passes the new flag through"}
+]
+\`\`\``;
 
 /** ```findings preferred, ```json accepted. */
 const FENCE_NAMES = ['findings', 'json'];
@@ -168,17 +187,22 @@ export function upsertFinding(
  * the source of truth. Structured output would have split them, and every chat
  * turn afterwards would need a second pass to keep the two in sync.
  */
-export function parseDoc(text: string): { summary: string; findings: ReviewFinding[]; fencePresent: boolean } {
+export function parseDoc(text: string): { summary: string; findings: ReviewFinding[]; tiers: TierCall[]; fencePresent: boolean } {
   // both shapes turn up in the fence: a bare array, and { "findings": [...] }
   const extracted = extractFencedJson(text, FENCE_NAMES);
   const findings = extracted ? validFindings(extracted.value) : [];
-  const prose = (extracted ? text.slice(0, extracted.start) + text.slice(extracted.end) : text).trim();
+  // the reviewer's say on where the reader's attention goes: its own fence,
+  // since it is about the diff rather than anything that reaches GitHub
+  const tierFence = extractFencedJson(text, TIER_FENCE);
+  const tiers = tierFence ? validTierCalls(tierFence.value) : [];
+  let prose = extracted ? text.slice(0, extracted.start) + text.slice(extracted.end) : text;
+  prose = stripFence(prose, TIER_FENCE).trim();
   const summary =
     prose
       .split(/\n{2,}/)
       .map((block) => block.trim())
       .find((block) => block && !block.startsWith('#')) ?? prose.slice(0, 500);
-  return { summary, findings, fencePresent: Boolean(extracted) || hasFenceOpening(text, FENCE_NAMES) };
+  return { summary, findings, tiers, fencePresent: Boolean(extracted) || hasFenceOpening(text, FENCE_NAMES) };
 }
 
 /**
@@ -330,7 +354,7 @@ export class Reviewer {
       startedAt: Date.now(),
       endedAt: undefined,
       error: undefined,
-      ...(roundTwo ? {} : { summary: undefined, findings: undefined }),
+      ...(roundTwo ? {} : { summary: undefined, findings: undefined, tiers: undefined }),
     });
 
     try {
@@ -806,8 +830,8 @@ export class Reviewer {
     const path = join(review.worktree, REVIEW_FILE);
     if (!existsSync(path)) return false;
     const doc = readFileSync(path, 'utf8').slice(0, DOC_LIMIT);
-    const { summary, findings } = parseDoc(doc);
-    store.updateReview(id, { doc, summary, findings });
+    const { summary, findings, tiers } = parseDoc(doc);
+    store.updateReview(id, { doc, summary, findings, tiers });
     return true;
   }
 
@@ -1404,6 +1428,8 @@ What does not: restating a line in English (\`increments the counter\`), narrati
 And it is not the place for criticism: anything you would say to the author gets a real severity instead.
 
 ${FILE_NOTES_GUIDE}
+
+${TIERS_GUIDE}
 
 Rules for the rest of the array: \`file\` is the repository-relative path exactly as it appears in the diff; \`line\` is a line **in the new version of the file** that the diff touches — omit both only when the point isn't about any particular place, and it will be posted in the review body instead — except an \`info\` entry with a \`file\` and no \`line\`, which is that file's overview and is never posted; \`severity\` is one of blocking, consider, nit, praise, comment, or info (never posted). Keep the \`## Findings\` prose short — a line per finding is plenty, since the full text is in the array.
 

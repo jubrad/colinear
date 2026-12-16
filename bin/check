@@ -229,4 +229,9 @@ echo '── :jobs scrolls'
 npm run check:jobsscroll
 
 echo
+echo '── reading a review hunk by hunk'
+# tiers from the rules and the reviewer, content keys, s/z/{/} in the annotated diff
+npm run check:hunks
+
+echo
 echo 'ok'

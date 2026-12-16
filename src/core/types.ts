@@ -1,5 +1,6 @@
 import type { HideStaleDays } from './staleness.js';
 import type { AgentKind } from './sessions.js';
+import type { TierCall } from './hunks.js';
 
 /**
  * An issue, as colinear needs it — the shape every provider maps into.
@@ -341,6 +342,10 @@ export interface Task {
    * document a PR review writes, so the annotated diff reads it unchanged.
    */
   findings?: ReviewFinding[];
+  /** the reviewer's say on which hunks matter (its ```tiers fence) */
+  tiers?: TierCall[];
+  /** hunks you have read in the annotated diff, by content key (see core/hunks.ts) */
+  readHunks?: string[];
   /** the commit the findings were written against, so they can go stale */
   reviewedSha?: string;
   /** a self-review session is running over the worktree */
@@ -657,6 +662,14 @@ export interface Review {
   /** the pre-review itself: prose the operator reads, parsed findings for GitHub */
   summary?: string;
   findings?: ReviewFinding[];
+  /** the reviewer's say on which hunks matter (its ```tiers fence) */
+  tiers?: TierCall[];
+  /**
+   * Hunks you have read in the annotated diff, by content key: the changed
+   * lines, not where they sit, so a rebase or a second round keeps what you
+   * read and a hunk the author rewrote comes back unread.
+   */
+  readHunks?: string[];
   /** the full review document the agent wrote (.colinear-review.md) */
   doc?: string;
   /** conversation with the reviewing agent about this PR */

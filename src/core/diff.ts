@@ -34,6 +34,14 @@ export interface DiffLine {
   oldLine?: number;
   /** syntax spans for the code column; set by highlight.ts, absent = render plain */
   spans?: Span[];
+  /**
+   * Set on the row that heads a hunk in the annotated diff — its @@ line, or
+   * one put in front of a change inside a widened file — which is drawn as the
+   * hunk's banner: its tier, why, and whether it is read or folded.
+   */
+  band?: { hunk: number; hidden: number; context?: string };
+  /** the hunk this row belongs to, by index in the view's hunk list */
+  hunk?: number;
 }
 
 /**

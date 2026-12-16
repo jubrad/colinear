@@ -16,6 +16,7 @@ where it goes: **`p` hands the list to the agent that wrote the code** instead o
 | `R` | have a **fresh** agent review the branch and write the findings |
 | `v` | mark a block, so a comment covers the passage rather than a line |
 | `]` `[` | hop to the next / previous changed file · `f` full screen |
+| `s` `}` `{` `z` | read it [hunk by hunk](reviews.md#hunk-by-hunk-what-matters-and-what-you-have-read): `s` marks a hunk read and goes to the next, `}`/`{` jump to the next and previous unread hunk, `z` folds one. Each hunk's banner gives its tier, and low-signal ones start folded |
 | `/` | the read-around menu: `/ /` search the checkout · `/ *` the call sites of the word under the cursor (`j`/`l` move along the line) · `/ s` a symbol picked from the line · `/ x` the whole file around the hunks. `*` alone is the call sites too — see [reading around the change](reviews.md#reading-around-the-change) |
 | `e` `I` | write a comment · write an annotation — level and comment in one pane, `tab` between. The `comment` level (`m` on the level row) is an unlabelled question or note — see [reviews](reviews.md#reading-it-against-the-code) |
 | `a` | ask an agent what the marked lines do — the answer lands as an annotation |
