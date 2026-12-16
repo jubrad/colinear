@@ -1,4 +1,5 @@
 import { Box, Text } from 'ink';
+import { store } from '../core/store.js';
 import { useEffect, useMemo, useState } from 'react';
 import { useTasks } from '../core/hooks.js';
 import type { DiffAgainst } from '../core/diff.js';
@@ -131,6 +132,8 @@ export function DiffView(props: { param?: string }) {
     repository: task.repo?.name ?? task.issue.identifier,
     title: task.issue.title,
     findings: task.findings,
+    tiers: task.tiers,
+    readHunks: task.readHunks,
     chat: [],
     worktree: task.worktree,
     reviewedSha: task.reviewedSha,
@@ -170,6 +173,7 @@ export function DiffView(props: { param?: string }) {
         ctx.dispatcher.reviewTask(task.issue.id);
         ctx.toast(`${task.issue.identifier}: reading its own work…`, 'info');
       }}
+      onRead={(keys) => store.update(task.issue.id, { readHunks: keys })}
       onClose={() => ctx.back()}
     />
   );
@@ -179,6 +183,9 @@ export const diffKeys: Array<[string, string]> = [
   ['i/k ↑↓', 'row'],
   ['j/l ←→', 'word, for *'],
   ['n/N', 'next annotation'],
+  ['s', 'mark the hunk read, go to the next · S all low-signal'],
+  ['}/{', 'next / previous unread hunk'],
+  ['z/Z', 'fold this hunk · open all'],
   ['enter', 'read it in full'],
   ['v', 'mark a block'],
   ['e', 'comment · I annotate'],

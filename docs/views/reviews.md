@@ -116,8 +116,8 @@ runs across several lines is coloured on every one.
 The view **fills the screen** — the board's header steps aside to give the diff the room; `f` brings
 it back if you want the context bar. Across the top is a **tab per changed file**, the one you are in
 lit; `]` and `[` hop to the next and previous file, and the strip tracks your scroll so it always
-says where you are (`2/5`). It opens at the **top of the diff** — `n`/`N` still walk what the agent
-flagged, from wherever you are.
+says where you are (`2/5`). It opens on **the first hunk worth reading** (below) — `n`/`N` still walk
+what the agent flagged, from wherever you are.
 
 ```
 ┌ diff ──────────────────────────────┬──────────────────────────┐
@@ -250,6 +250,71 @@ without leaving it. `e`, `d` and `enter` act on the selected finding. `I` edits 
 there is one, and otherwise adds a new note beside what's there. Before, a note added to a commented
 line replaced the comment.
 
+### Hunk by hunk: what matters, and what you have read
+
+A review is read one change at a time, and the changes are not equal: a lock taken in a new order
+and a regenerated lockfile are both "a hunk". So every hunk is headed by a **banner** saying what
+kind of change it is and why, and the diff is laid out around where your attention should go.
+
+```
+── src/pool.rs ───────────────────────────────────────── +2 -1
+▾  critical  locking or atomics ────────── impl Pool {  +2 -1
+    40     fn take(&self) -> Slot {
+ -  41         let slots = self.slots.lock().unwrap();
+ +  41         let mut slots = self.slots.lock().unwrap();
+ +  42         slots.retain(|s| s.alive());
+── tests/pool_test.rs ─────────────────────────────────── +2 -0
+▸  tests  test file ───────────────────────────── 5 lines folded
+▸  behaviour ✓ code change ──── fn run(args) {  6 lines read
+```
+
+**The tiers.** `critical`, `behaviour` and `plumbing` are what a review is for, and each wears its
+colour as a chip: red, yellow, cyan. `docs`, `tests` and `mechanical` are low signal: grey, and
+**folded to their banner**, so a PR that is mostly lockfile and snapshots reads as the three hunks
+that matter.
+
+Two things decide a tier:
+
+- **Rules**, from the path and the shape of the lines, with no model involved:
+  - **Settled:** lockfiles and generated or vendored files are mechanical, and nothing moves them.
+  - **Low signal:** test files are tests. Markdown and comment-only edits are docs. Whitespace-only,
+    import-only and version-bump edits are mechanical.
+  - **Critical:** a change that touches locking or atomics, `unsafe`, a schema (`CREATE`/`ALTER`/`DROP
+    TABLE`), secrets, or running a process.
+  - **Plumbing:** other configuration.
+  - **Everything else** is behaviour.
+- **The reviewer**, which knows what only reading the code can tell. Next to its findings it writes a
+  `tiers` block: "this hunk is critical: it releases the slot before the error path returns", or "this
+  file only threads the new flag through". Its reason replaces the rule's on the banner, and `✦ was
+  behaviour` says it moved the hunk. It never moves a lockfile.
+
+A hunk with a blocking or consider finding in it is never low signal.
+
+**Read marks.** `s` marks the hunk under the cursor read: it folds, its banner turns grey with a ✓,
+and the cursor goes to **the next hunk worth reading** — the next unread important one, then the
+low-signal rest. `s` on a read hunk unmarks it. `}` and `{` jump to the next and previous unread hunk
+without marking anything. `S` marks every low-signal hunk read at once, which is what a skim of them
+is for.
+
+The header keeps count: `▰▰▰▰▱▱▱▱▱▱ 2/5 read · 7 low-signal`. It counts the important hunks only, and
+turns green when they are all read; your last `s` on one says so, with how many low-signal ones are
+left. A file's tab gets a `✓` when every hunk in it is read, and a `!` while a critical one is not.
+
+**A mark is kept by the hunk's content, not by where it is.** The key is the file and its changed
+lines, without line numbers or context. A rebase, a force-push, or the same change moving thirty lines
+down keeps what you read. A hunk the author rewrote has different lines, so it comes back unread.
+That makes a PR that has [moved under you](#when-the-branch-has-moved-under-you) easy to re-read:
+open it, and what is unread is exactly what changed. The marks are kept on the review, so they
+outlast closing the view, a restart, and [round two](#round-two).
+
+**Folding.** `z` folds or opens the hunk under the cursor, whatever its tier. `Z` opens every hunk,
+and `Z` again folds them back. `n` onto a folded hunk with a finding in it opens it. So does jumping
+there from a search or from the workspace's preview. A file widened with `x` is one you asked to see
+whole, so nothing in it folds on its own.
+
+The file's header is a rule across the pane, with its line counts. Git's own `index`, `---` and
+`+++` lines are no longer drawn.
+
 ### Other reviewers, beside the code
 
 colinear reads what other people have said on a PR from GitHub when it reviews the PR, and again
@@ -283,6 +348,9 @@ acts on the line under the cursor, or on the marked block when there is one.
 | `j`/`l` ←→ | move along the line a word at a time, to aim `*` at one · `esc` lets go of the word |
 | `n` `N` | the next and previous finding: each one on a line in turn, then the next line |
 | `]` `[` | hop to the next / previous changed file |
+| `s` | mark the hunk read: it folds, and the cursor goes to the next one worth reading · `s` on a read one unmarks it · `S` marks every low-signal hunk read ([hunk by hunk](#hunk-by-hunk-what-matters-and-what-you-have-read)) |
+| `}` `{` | the next / previous hunk still unread |
+| `z` `Z` | fold or open this hunk · open every hunk, and fold them back |
 | `/` | [search the checkout](#reading-around-the-change) — a regex over every file |
 | `*` | the call sites of the word under the cursor — or, with none, of a symbol picked from the line — definitions first |
 | `x` | the whole of this file around its hunks · `x` again, back to the diff (closes an opened file) |

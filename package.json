@@ -53,6 +53,7 @@
     "check:queued": "tsx src/views/queued.check.ts",
     "check:handoffs": "tsx src/views/handoffs.check.ts",
     "check:jobsscroll": "tsx src/views/jobsscroll.check.ts",
+    "check:hunks": "tsx src/ui/hunks.check.ts",
     "check:pullsections": "tsx src/views/pullsections.check.ts"
   },
   "engines": {
