@@ -2036,8 +2036,9 @@
 
 
 <h1 id="reviews-one-prs-review-workspace"><code>:reviews</code> — one PR's review workspace<a class="headerlink" href="#reviews-one-prs-review-workspace" title="Permanent link">&para;</a></h1>
-<p>Aliases: <code>rev</code>, <code>pr</code>. Opened on a PR: <code>enter</code> on any row of <a href="../pulls/"><code>:pulls</code></a>, <code>w</code> on someone
-else's PR there, or <code>:reviews owner/repo#123</code>. <strong>There is no list here any more</strong>: <a href="../pulls/"><code>:pulls</code></a>
+<p>Aliases: <code>rev</code>, <code>pr</code>. Opened on a PR: <code>enter</code> on any row of <a href="../pulls/"><code>:pulls</code></a>, or <code>w</code> on someone
+else's PR there. <code>:reviews owner/repo#123</code> (or its URL) opens :pulls searched for that PR, adding it
+to the list if nothing holds it; <code>enter</code> from there opens it here. <strong>There is no list here any more</strong>: <a href="../pulls/"><code>:pulls</code></a>
 is the one list of every PR, the reviews asked of you and your team at the top, and a bare <code>:reviews</code>
 opens it. This is where a PR is read and reviewed: its annotated diff, the review document, colinear's
 pre-review, posting, merging, and the conversation with the reviewing agent.</p>
@@ -2471,8 +2472,8 @@ can't open it, so round two starts a fresh session there. That session reads the
 first and revises it as its own. The thread and the commits since you posted are handed over
 exactly as before.</p>
 <h2 id="adopting-a-pull-request">Adopting a pull request<a class="headerlink" href="#adopting-a-pull-request" title="Permanent link">&para;</a></h2>
-<p><code>:reviews owner/repo#123</code> (or the URL) opens a pull request nobody asked you to review, and puts it
-in :pulls' Needs your review. It stays there until the PR settles, rather than being dropped by the next sweep the way an
+<p><code>I</code> in <a href="../pulls/"><code>:pulls</code></a>, <code>:reviews owner/repo#123</code> or the URL adds a pull request nobody asked
+you to review to :pulls' Needs your review, with the list searched for it. It stays there until the PR settles, rather than being dropped by the next sweep the way an
 unasked-for one would be.</p>
 <p>Adopting one that is <strong>already held and settled brings it back</strong>. The sweep marks a review
 <code>stale</code> when the PR stops asking for you, and adopting is you saying otherwise — so the status
