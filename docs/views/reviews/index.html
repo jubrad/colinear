@@ -2094,7 +2094,16 @@ left, and the preview on the right with the rest.</p>
   only, here and everywhere colinear gives one; nits, praise and notes are listed and counted apart
   (<code>· 3 nits and notes</code>).
 - <strong>The line summary</strong>, followed by <strong>the files the PR changes</strong>, each with what it adds and removes
-  and a bar to its scale.</p>
+  and a bar to its scale.
+- <strong>What is left to read</strong>, once there is a local diff. The line summary carries the diff's
+  <a href="#hunk-by-hunk-what-matters-and-what-you-have-read">read meter</a> and how many critical hunks are
+  still unread. Each file shows the most important <a href="#hunk-by-hunk-what-matters-and-what-you-have-read">tier</a>
+  it still has unread, then a cell per hunk: hollow in the tier's colour until you mark it read, filled
+  green after. A file with every hunk read shows <code>✓ read</code>.</p>
+<div class="highlight"><pre><span></span><code>2 files +12 -3  ▰▰▰▰▰▱▱▱▱▱ 1/2 read · 1 low-signal · 1 critical unread
+src/parse.ts         critical   ▱▰     +2  -1
+test/parse.test.ts   tests      ▱      +2  -0
+</code></pre></div>
 <p>The description and file counts are read from GitHub when the workspace opens, and again when the PR
 gets new commits. They show before anything is checked out. Once the review has a checkout, the
 file list comes from its local diff instead.</p>
