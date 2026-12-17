@@ -1042,6 +1042,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Hunk by hunk: what matters, and what you have read">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-reading-order-and-groups" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The reading order and groups
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -1834,6 +1851,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Hunk by hunk: what matters, and what you have read">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-reading-order-and-groups" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The reading order and groups
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -2095,14 +2129,19 @@ left, and the preview on the right with the rest.</p>
   (<code>· 3 nits and notes</code>).
 - <strong>The line summary</strong>, followed by <strong>the files the PR changes</strong>, each with what it adds and removes
   and a bar to its scale.
-- <strong>What is left to read</strong>, once there is a local diff. The line summary carries the diff's
-  <a href="#hunk-by-hunk-what-matters-and-what-you-have-read">read meter</a> and how many critical hunks are
-  still unread. Each file shows the most important <a href="#hunk-by-hunk-what-matters-and-what-you-have-read">tier</a>
-  it still has unread, then a cell per hunk: hollow in the tier's colour until you mark it read, filled
-  green after. A file with every hunk read shows <code>✓ read</code>.</p>
-<div class="highlight"><pre><span></span><code>2 files +12 -3  ▰▰▰▰▰▱▱▱▱▱ 1/2 read · 1 low-signal · 1 critical unread
-src/parse.ts         critical   ▱▰     +2  -1
-test/parse.test.ts   tests      ▱      +2  -0
+- <strong>What to read, in order</strong>, once there is a local diff, in place of the file list. The line
+  summary carries the diff's <a href="#hunk-by-hunk-what-matters-and-what-you-have-read">read meter</a> and how
+  many critical hunks are still unread. Under it is the <a href="#the-reading-order-and-groups">reading list</a>:
+  each important tier with how much of it is read, its groups and hunks, and the low-signal rest as
+  one line. A hunk is <code>▱</code> until you mark it read in the diff and <code>▰</code> after; a red <code>!</code> means a finding
+  sits in it.</p>
+<div class="highlight"><pre><span></span><code>4 files +196 -0  ▱▱▱▱▱▱▱▱▱▱ 0/3 read · 1 low-signal
+behaviour 0/3 read
+    ▱ console/src/fronteggRoutes.ts:38  added code · const ROUTES_SKIPPED_BY_…  +5 -0
+  ▾ adds fronteggSocialLogin, restoreMicrosoftCodeVerifier · 2 hunks in 2 files
+      ▱ behaviour console/src/fronteggSocialLogin.ts:1  added code             +58 -0
+      ▱ behaviour console/src/index.tsx:25  added code · import "~/sentry";     +4 -0
+low signal 0/1 read · 1 tests
 </code></pre></div>
 <p>The description and file counts are read from GitHub when the workspace opens, and again when the PR
 gets new commits. They show before anything is checked out. Once the review has a checkout, the
@@ -2275,7 +2314,7 @@ line replaced the comment.</p>
 and a regenerated lockfile are both "a hunk". So every hunk is headed by a <strong>banner</strong> saying what
 kind of change it is and why, and the diff is laid out around where your attention should go.</p>
 <div class="highlight"><pre><span></span><code>── src/pool.rs ───────────────────────────────────────── +2 -1
-▾  critical  locking or atomics ────────── impl Pool {  +2 -1
+▾  critical  locking ───────────────────── impl Pool {  +2 -1
     40     fn take(&amp;self) -&gt; Slot {
  -  41         let slots = self.slots.lock().unwrap();
  +  41         let mut slots = self.slots.lock().unwrap();
@@ -2292,20 +2331,48 @@ that matter.</p>
 <ul>
 <li><strong>Rules</strong>, from the path and the shape of the lines, with no model involved:</li>
 <li><strong>Settled:</strong> lockfiles and generated or vendored files are mechanical, and nothing moves them.</li>
-<li><strong>Low signal:</strong> test files are tests. Markdown and comment-only edits are docs. Whitespace-only,
-    import-only and version-bump edits are mechanical.</li>
-<li><strong>Critical:</strong> a change that touches locking or atomics, <code>unsafe</code>, a schema (<code>CREATE</code>/<code>ALTER</code>/<code>DROP
-    TABLE</code>), secrets, or running a process.</li>
-<li><strong>Plumbing:</strong> other configuration.</li>
+<li><strong>Low signal:</strong> test files and test code (a Rust <code>mod tests</code>, a <code>test_</code> function) are tests.
+    Markdown and comment-only edits are docs. Whitespace-only, import-only and version-bump edits are
+    mechanical, and so is a <strong>rename</strong>: every use of one name swapped for another.</li>
+<li><strong>Critical</strong>, in the languages where a pattern can tell: in Rust, <code>unsafe</code>, atomics and memory
+    ordering, locking, spawning and channels, <code>Drop</code>/<code>Send</code>/<code>Sync</code>, a serialization format, or a new
+    <code>panic!</code>; in Go, locking, atomics and goroutines; in SQL and migrations, a schema change. The
+    patterns match <strong>code only</strong>: comments, the inside of strings and import lines are taken out
+    first, so <code>import { spawn }</code>, a comment that says "unsafe" or a regex's <code>.exec(</code> is not critical.
+    In other languages the rules call nothing critical, and the reviewer decides.</li>
+<li><strong>Plumbing:</strong> other configuration, and a small edit that only <strong>passes a value along</strong>: an
+    argument, a field, a <code>.clone()</code>, with no new control flow and no changed literal.</li>
 <li><strong>Everything else</strong> is behaviour.</li>
 <li><strong>The reviewer</strong>, which knows what only reading the code can tell. Next to its findings it writes a
   <code>tiers</code> block: "this hunk is critical: it releases the slot before the error path returns", or "this
   file only threads the new flag through". Its reason replaces the rule's on the banner, and <code>✦ was
-  behaviour</code> says it moved the hunk. It never moves a lockfile.</li>
+  behaviour</code> says it moved the hunk. It never moves a lockfile. It can also give hunks a <code>group</code>
+  (below).</li>
 </ul>
 <p>A hunk with a blocking or consider finding in it is never low signal.</p>
+<h4 id="the-reading-order-and-groups">The reading order and groups<a class="headerlink" href="#the-reading-order-and-groups" title="Permanent link">&para;</a></h4>
+<p>A diff is laid out by file, and a change is not. A function renamed is its declaration in one file and
+every call to it in five others, and reading file by file meets the calls before the thing they call.
+So colinear reads a review <strong>by importance</strong>: the critical hunks, then behaviour, then plumbing, then
+the low-signal rest. Within that, <strong>related hunks are read together</strong>:</p>
+<ul>
+<li><strong>Each name the change declares</strong> (a function, type, class, constant, field or variant it adds,
+  removes or redefines, and a file it adds or deletes) forms a group with every hunk that mentions
+  it, in any file. <code>adds restoreMicrosoftCodeVerifier</code> is the new function and the line that calls it.
+  Names the change only <em>uses</em>, like library calls, form none, and a name mentioned nearly everywhere
+  groups only where it is declared. Spellings like <code>ENABLE_FOO</code>, <code>enable_foo</code> and <code>EnableFoo</code> are one
+  name.</li>
+<li><strong>The reviewer's groups</strong>: hunks its <code>tiers</code> block gives the same <code>group</code> ("the retry path"). These
+  come first.</li>
+</ul>
+<p>A group is filed under its most important hunk. A hunk's banner names its group and its place in it:
+<code>· adds spendBudget 2/3</code>.</p>
+<p><strong><code>H</code> lists it all</strong> over the diff: each tier with how much of it is read, its groups and hunks, and
+the low-signal hunks after. <code>i</code>/<code>k</code> move, <code>enter</code> goes to the hunk (opening it if it was folded), <code>s</code>
+marks one read from the list, and <code>esc</code> closes it. The <a href="#side-by-side">workspace's preview</a> shows the
+same list, with the low-signal hunks as one line.</p>
 <p><strong>Read marks.</strong> <code>s</code> marks the hunk under the cursor read: it folds, its banner turns grey with a ✓,
-and the cursor goes to <strong>the next hunk worth reading</strong> — the next unread important one, then the
+and the cursor goes to <strong>the next hunk in the reading order</strong> — the next unread important one, then the
 low-signal rest. <code>s</code> on a read hunk unmarks it. <code>}</code> and <code>{</code> jump to the next and previous unread hunk
 without marking anything. <code>S</code> marks every low-signal hunk read at once, which is what a skim of them
 is for.</p>
@@ -2375,7 +2442,11 @@ acts on the line under the cursor, or on the marked block when there is one.</p>
 </tr>
 <tr>
 <td><code>}</code> <code>{</code></td>
-<td>the next / previous hunk still unread</td>
+<td>the next / previous hunk still unread, in <a href="#the-reading-order-and-groups">reading order</a></td>
+</tr>
+<tr>
+<td><code>H</code></td>
+<td><a href="#the-reading-order-and-groups">what to read</a>: tiers, groups and hunks; <code>enter</code> goes to one</td>
 </tr>
 <tr>
 <td><code>z</code> <code>Z</code></td>
