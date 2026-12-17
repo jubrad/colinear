@@ -26,7 +26,7 @@ import { Popup } from '../ui/Popup.js';
 import { SessionChat } from '../ui/SessionChat.js';
 import { TextArea } from '../ui/TextArea.js';
 import { SortBar } from '../ui/SortBar.js';
-import { freshness } from './ReviewsView.js';
+import { freshness, ReviewPreview } from './ReviewsView.js';
 import { reviewMenu, type ReviewMenuItem } from '../core/reviewmenu.js';
 import { useTaskActions } from './taskActions.js';
 import { useKeptQuery } from '../ui/keptquery.js';
@@ -1236,47 +1236,35 @@ function SectionPreview(props: { section: PullsSection; count: number; width: nu
   );
 }
 
-/** A review asked of you: who wants it, since when, and where colinear's own review of it stands. */
+/**
+ * A review asked of you: the workspace's own preview — the PR's description,
+ * colinear's findings, and what to read in it — under who asked, since when,
+ * and where colinear's review of it stands.
+ */
 function RequestPreview(props: { review: Review; width: number; height: number; now: number }) {
   const r = props.review;
-  const w = Math.max(20, props.width - 4);
   const local = localState(r, props.now);
   const asked = r.requestedAt ?? r.createdAt ?? r.updatedAt;
   const ran = lastRan(r, props.now);
-  const flag = freshness(r);
-  const moved = flag?.glyph === '↻' ? flag : undefined;
-  const summary = r.summary ? wrapText(r.summary.trim(), w).slice(0, Math.max(0, props.height - 10)) : [];
-  return (
-    <Box flexDirection="column" width={props.width} height={props.height} marginLeft={1} borderStyle="single" borderColor={theme.border} paddingX={1} overflow="hidden">
-      <Text bold wrap="truncate">
-        {r.id} {r.title}
-      </Text>
-      <Text dimColor wrap="truncate">
-        {r.author} · {r.headRefName} → {r.baseRefName} · {r.isDraft ? 'draft' : 'ready'} · +{r.additions} −{r.deletions} in {r.changedFiles} files
-      </Text>
+  const lead = (
+    <>
       <Text wrap="truncate">
         asked of {r.requestedVia === 'team' ? 'a team you are on' : 'you'} {ago(Date.parse(asked), props.now)}
         {r.othersReviewed?.length ? <Text dimColor> · already reviewed by {r.othersReviewed.map((o) => `${o.login} (${o.state.toLowerCase().replace('_', ' ')})`).join(', ')}</Text> : null}
       </Text>
-      <Text color={local?.color} wrap="truncate">
-        {local ? `colinear's review: ${local.text}` : 'colinear has not reviewed it'}
-        {weightyFindings(r.findings).length ? ` · ${plural(weightyFindings(r.findings).length, 'finding')}` : ''}
-      </Text>
-      <Text dimColor wrap="truncate">
-        updated {ago(Date.parse(r.updatedAt), props.now)} · colinear last ran {ran ? ago(ran, props.now) : 'never'}
-        {moved ? <Text color={moved.color}> · {moved.why}</Text> : null}
+      <Text wrap="truncate">
+        <Text color={local?.color}>{local ? `colinear's review: ${local.text}` : 'colinear has not reviewed it'}</Text>
+        <Text dimColor>
+          {' '}
+          · updated {ago(Date.parse(r.updatedAt), props.now)} · colinear last ran {ran ? ago(ran, props.now) : 'never'}
+        </Text>
       </Text>
       <Text dimColor wrap="truncate">
         enter reads the diff · r r pre-reviews it · p p posts · m merge · w its workspace · d the document · H hide · o on GitHub
       </Text>
-      <Text> </Text>
-      {summary.map((l, i) => (
-        <Text key={i} wrap="truncate">
-          {l}
-        </Text>
-      ))}
-    </Box>
+    </>
   );
+  return <ReviewPreview review={r} width={props.width} height={props.height} now={props.now} lead={lead} leadRows={3} />;
 }
 
 /** The selected local draft: its branch, where it is in the cycle, and each round's answer. */

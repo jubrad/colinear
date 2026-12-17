@@ -57,7 +57,7 @@ store.upsertReview(review(2, { requestedVia: 'team' }));
 store.upsertReview(review(3, { requestedVia: 'you', requested: false })); // already answered: not asking any more
 store.upsertReview(
   review(5, {
-    requested: false, adopted: true, createdAt: new Date(Date.now() - 86_400_000).toISOString(), summary: 'read it',
+    requested: false, adopted: true, worktree: '/wt/5', description: 'DESC-MARK: why the PR exists', createdAt: new Date(Date.now() - 86_400_000).toISOString(), summary: 'read it',
     findings: [{ file: 'a.ts', line: 1, severity: 'consider', comment: 'c' }, { file: 'a.ts', line: 2, severity: 'nit', comment: 'n' }, { file: 'a.ts', line: 3, severity: 'praise', comment: 'p' }],
   } as never),
 ); // added by you, pre-reviewed: one consideration, a nit and some praise
@@ -70,6 +70,7 @@ const older = new Date(Date.now() - 5 * 86_400_000).toISOString();
 const prs = [pr(10, { isDraft: true }), pr(11, { reviewDecision: 'REVIEW_REQUIRED', ci: 'PENDING', updatedAt: older }), pr(14, { reviewDecision: 'REVIEW_REQUIRED', ci: 'SUCCESS' }), pr(20, { ci: 'FAILURE', title: 'STACK-BOTTOM' }), pr(21, { baseRefName: 'b20', reviewDecision: 'APPROVED', ci: 'SUCCESS', title: 'STACK-TOP' }), pr(15, { id: 'skip/app#15', repository: 'skip/app', title: 'PR-SKIPPED', ci: 'FAILURE' }), pr(12, { ci: 'FAILURE' }), pr(13, { reviewDecision: 'APPROVED', ci: 'SUCCESS' })];
 
 const calls: string[] = [];
+let sendDiff: ((id: string, diff: string) => void) | undefined;
 const out = Object.assign(new PassThrough(), { columns: 170, rows: 64, isTTY: true });
 let frame = '';
 out.on('data', (b: Buffer) => {
@@ -85,6 +86,7 @@ function Host() {
     teams: [], size: { columns: 170, rows: 64 }, now: Date.now(), cmdOpen: false, fullScreen: false, setFullScreen() {},
     ui, setUi: (p: Record<string, unknown>) => setUi((u) => ({ ...u, ...p })),
     setCapture() {}, setEscHandler() {}, toast() {}, back() {}, quit() {},
+    onReviewDiff: (fn: (id: string, diff: string) => void) => ((sendDiff = fn), () => {}),
     navigate: (...a: unknown[]) => calls.push(`navigate ${JSON.stringify(a)}`),
     dispatcher: new Proxy(
       { myPrs: async () => state, onMyPrs: () => () => {} } as Record<string, unknown>,
@@ -106,8 +108,22 @@ await wait(800);
   check('UPD and RAN say whether the PR moved since colinear ran, and ↻ flags a push since its review', /UPD\s+RAN/.test(f) && /↻ lib#1\s+now\s+2h/.test(f) && /● lib#2|○ lib#2/.test(f) && /\+ lib#5\s+now\s+—/.test(f), f.slice(0, 1500));
   check('a PR in an excluded repo is left out, and the header counts it', !/app#15/.test(f) && /1 in excluded repos/.test(f), f.slice(0, 400));
   check('the cursor opens on the first PR, not a header', /asked of you/.test(f), f.slice(0, 2500));
+  // a request's preview is the workspace's: the description, the findings, what to read
+  check('the request preview has the PR description', /description — alice/.test(f) && f.includes('DESC-MARK: why the PR exists'), f.slice(0, 3000));
+  check("and colinear's findings", /1 finding · 2 nits and notes/.test(f) && /consider\s+a\.ts:1 c/.test(f), f.slice(0, 3000));
+  check('it asks for the description and the diff itself', calls.some((c) => c.startsWith('prAbout') && c.includes('x/lib#5')) && calls.some((c) => c.startsWith('reviewDiff') && c.includes('x/lib#5')), calls.join(' | '));
   check('a PR you added yourself wants your review too', f.indexOf('REQ-5') !== -1 && f.indexOf('REQ-5') < f.indexOf("Needs your team's"));
   check('what you already reviewed is folded until opened', /▸ You reviewed, waiting on the author 1/.test(f) && !/REQ-6/.test(f));
+}
+// with the local diff, the preview lists what to read in it
+{
+  sendDiff?.(
+    'x/lib#5',
+    ['diff --git a/a.ts b/a.ts', '--- a/a.ts', '+++ b/a.ts', '@@ -1,2 +1,4 @@ function run() {', '-  go();', '+  if (ok) {', '+    go();', '+  }', ' end();'].join('\n'),
+  );
+  await wait();
+  const f = plain();
+  check('the request preview lists what to read once the diff is in', /behaviour 0\/1 read/.test(f) && /▱ ! a\.ts:1/.test(f), f.slice(0, 4000));
 }
 stdin.write('\r');
 await wait();
@@ -115,7 +131,7 @@ check('enter on a request reads its diff (oldest request first)', calls.includes
 stdin.write('w');
 await wait();
 check('w opens its workspace, to post and merge', calls.includes('navigate ["reviews","x/lib#5"]'), calls.join(' | '));
-check('the count is blockers and considerations only, not nits or praise', /· 1 finding\b/.test(plain()) && !/3 findings/.test(plain()), plain().slice(0, 2500));
+check('the count is blockers and considerations only, not nits or praise', /\b1 finding · 2 nits and notes/.test(plain()) && !/3 findings/.test(plain()), plain().slice(0, 2500));
 calls.length = 0;
 stdin.write('p');
 await wait();

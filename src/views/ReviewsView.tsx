@@ -11,7 +11,7 @@ import { Box, Text, useInput } from 'ink';
 import TextInput from 'ink-text-input';
 import { execFile } from 'node:child_process';
 import { useHeldIndex } from '../ui/held.js';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { attachTo, rememberView, reviewAttachable, sessionRuntime, setPendingAction } from '../core/attach.js';
 import { useReviews } from '../core/hooks.js';
 import { age, markSeen } from '../core/fleet.js';
@@ -1099,8 +1099,12 @@ function Preview(props: {
   reading?: ReadingSection[];
   loadingStats: boolean;
   resumeHint: (id: string) => string | undefined;
+  /** lines a caller puts under the head — :pulls says who asked for the review, and its keys */
+  lead?: ReactNode;
+  leadRows?: number;
 }) {
   const { review, now, findings, findIdx, focused } = props;
+  const lead = props.lead ? (props.leadRows ?? 1) : 0;
   // the local diff's counts once there is a checkout; GitHub's until then
   const stats: FileStat[] | undefined =
     props.stats ?? (review.prFiles?.length ? review.prFiles.map((f) => ({ file: f.path, added: f.additions, removed: f.deletions })) : undefined);
@@ -1136,7 +1140,7 @@ function Preview(props: {
     : '';
   // the author's description: what the PR says it does, before what colinear made of it
   const described = review.description ? aboutLines(review.description, w) : [];
-  const roomBefore = h - headRows(review) - 1 - (othersLine ? 1 : 0) - questionRows;
+  const roomBefore = h - headRows(review) - lead - 1 - (othersLine ? 1 : 0) - questionRows;
   // whatever the summary, findings and files don't want — and never less than
   // a third of the pane (at least a few rows) when the description is long
   const othersWant = (review.summary ? 4 : 2) + (findings.length ? 2 + findings.length : 0) + 2 + (props.stats ?? review.prFiles ?? []).length;
@@ -1145,6 +1149,7 @@ function Preview(props: {
   if (described.length > descRows && descRows) description[descRows - 1] = `… ${described.length - descRows + 1} more lines — o opens the PR`;
   const used =
     headRows(review) +
+    lead +
     (descRows ? 2 + descRows : 0) +
     1 +
     (othersLine ? 1 : 0) +
@@ -1200,6 +1205,7 @@ function Preview(props: {
       overflow="hidden"
     >
       <DetailHead review={review} now={now} resumeHint={props.resumeHint} />
+      {props.lead}
       <Text bold wrap="truncate">
         {review.title}
       </Text>
@@ -1331,6 +1337,61 @@ function Preview(props: {
         </Text>
       ) : null}
     </Box>
+  );
+}
+
+/**
+ * The workspace's preview, for a view that is not the workspace: the PR's
+ * description, colinear's findings, and what to read — fetching the
+ * description and the local diff itself, as the workspace does. `:pulls` shows
+ * it for a review asked of you, with its own lines on top.
+ */
+export function ReviewPreview(props: { review: Review; width: number; height: number; now: number; lead?: ReactNode; leadRows?: number }) {
+  const ctx = useColinear();
+  const { review } = props;
+  const [diff, setDiff] = useState<{ id: string; diff: string } | undefined>();
+  useEffect(
+    () =>
+      ctx.onReviewDiff?.((id, d, as) => {
+        if (as !== 'since') setDiff((cur) => (id === review.id ? { id, diff: d } : cur));
+      }),
+    [review.id],
+  );
+  // one diff per settled selection, not one per row scrolled past
+  useEffect(() => {
+    if (!review.worktree) return;
+    const t = setTimeout(() => ctx.dispatcher.reviewDiff(review.id), 250);
+    return () => clearTimeout(t);
+  }, [review.id, review.worktree, review.headSha]);
+  useEffect(() => {
+    ctx.dispatcher.prAbout?.(review.id);
+  }, [review.id, review.headSha]);
+  const mine = diff?.id === review.id ? diff.diff : undefined;
+  const parsed = useMemo(() => (mine ? parseDiff(mine) : undefined), [mine]);
+  const stats = useMemo(() => (parsed ? fileStats(parsed) : undefined), [parsed]);
+  const hunks = useMemo(() => (parsed ? hunksOf(parsed, review.findings, review.tiers) : undefined), [parsed, review.findings, review.tiers]);
+  const reading = useMemo(() => (parsed && hunks ? planReading(parsed, hunks, review.tiers).sections : undefined), [parsed, hunks, review.tiers]);
+  const findings = useMemo(() => byWeight((review.findings ?? []).filter((f) => !isFileNote(f))), [review.findings]);
+  return (
+    <Preview
+      review={review}
+      now={props.now}
+      width={props.width}
+      height={props.height}
+      findings={findings}
+      findIdx={0}
+      focused={false}
+      stats={stats}
+      hunks={hunks}
+      reading={reading}
+      loadingStats={Boolean(review.worktree) && !mine}
+      resumeHint={(id) => {
+        const owner = sessionRuntime(review);
+        return (owner ? agentNamed(ctx.cfg, owner) : agentFor(ctx.cfg)).resumeHint(id);
+      }}
+      lead={props.lead}
+      leadRows={props.leadRows}
+    />
   );
 }
 
