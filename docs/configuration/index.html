@@ -2047,6 +2047,11 @@
 <td>when a tracking parent gains a sub-issue nobody has started, dispatch it. <a href="#new-sub-issues">Details</a></td>
 </tr>
 <tr>
+<td><code>classifyHunks</code></td>
+<td><code>true</code></td>
+<td>a cheap model sorts the hunks of every PR asked of you into tiers and groups before you open it, so <code>:pulls</code> and the workspace show what to read first. Runs on <code>model.classify</code>, Haiku unless you name one. <code>false</code> leaves it to the rules and the full review. <a href="../views/reviews/#the-classifier">Details</a></td>
+</tr>
+<tr>
 <td><code>todo</code></td>
 <td>on</td>
 <td><a href="../views/todo/"><code>:todo</code></a>: <code>false</code> switches it off; an object sets how it ranks: the policy its agent is given, the review turnaround, what counts as stale, and an optional refresh clock. <a href="#todo">Details</a></td>
@@ -2293,8 +2298,11 @@ was.</p>
 <p><code>model</code> and <code>fallbackModel</code> both take either a bare string, which applies to everything, or a map
 naming a model per kind of session. The kinds are the ones <code>:agents</code> already shows:</p>
 <p><code>triage</code>, <code>work</code>, <code>maintenance</code>, <code>coordinator</code>, <code>review</code>, <code>plan</code>, <code>draft-issue</code>,
-<code>draft-project</code>, <code>todo</code> and <code>job</code> (a <a href="../views/jobs/">job</a> that names no model of its own), plus
-<code>general</code> for everything you have not named.</p>
+<code>draft-project</code>, <code>todo</code>, <code>job</code> (a <a href="../views/jobs/">job</a> that names no model of its own) and
+<code>classify</code> (the <a href="../views/reviews/#the-classifier">classifier</a>), plus <code>general</code> for everything you
+have not named. <code>classify</code> is the exception to inheriting: unnamed, it runs on <code>haiku</code> rather than
+<code>general</code>, and it never demotes unless you give it a <code>fallbackModel</code> of its own, so a cheap pass
+stays cheap.</p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span>
 <span class="w">  </span><span class="nt">"model"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="nt">"general"</span><span class="p">:</span><span class="w"> </span><span class="s2">"fable"</span><span class="p">,</span>
