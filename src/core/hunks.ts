@@ -245,6 +245,27 @@ export function readProgress(hunks: Hunk[], read: ReadonlySet<string>): { read: 
   return { read: r, total, low, lowRead };
 }
 
+/**
+ * A file's hunks as the review preview lists them: the most important tier
+ * still unread (or, every hunk read, the most important there is), and how
+ * many of its hunks are read.
+ */
+export function fileHunks(hunks: Hunk[], read: ReadonlySet<string>): Map<string, { hunks: Hunk[]; top: Tier; read: number }> {
+  const out = new Map<string, { hunks: Hunk[]; top: Tier; read: number }>();
+  for (const h of hunks) {
+    const f = out.get(h.file) ?? { hunks: [], top: 'mechanical' as Tier, read: 0 };
+    f.hunks.push(h);
+    if (read.has(h.key)) f.read++;
+    out.set(h.file, f);
+  }
+  const rank = (t: Tier) => TIERS.indexOf(t);
+  for (const f of out.values()) {
+    const unread = f.hunks.filter((h) => !read.has(h.key));
+    f.top = (unread.length ? unread : f.hunks).reduce<Tier>((t, h) => (rank(h.tier) < rank(t) ? h.tier : t), 'mechanical');
+  }
+  return out;
+}
+
 /** Marks kept on a review: the most recent win, so a long-lived PR cannot grow its record without end. */
 export const READ_CAP = 2000;
 export function withRead(prev: string[] | undefined, keys: string[], read: boolean): string[] {

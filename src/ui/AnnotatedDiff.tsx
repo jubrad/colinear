@@ -1564,7 +1564,7 @@ function DiffRow(props: {
   );
 }
 
-const TIER_COLOR: Record<Tier, string> = palette(() => ({
+export const TIER_COLOR: Record<Tier, string> = palette(() => ({
   critical: theme.err,
   behavior: theme.warn,
   plumbing: theme.accent,
@@ -1627,7 +1627,7 @@ function Banner(props: { hunk: Hunk; band: NonNullable<DiffLine['band']>; read: 
  * How far through the review you are: a bar over the important hunks, then
  * the count, then the low-signal ones folded away. Green once it is all read.
  */
-function ReadMeter(props: { progress: { read: number; total: number; low: number; lowRead: number } }) {
+export function ReadMeter(props: { progress: { read: number; total: number; low: number; lowRead: number } }) {
   const { read, total, low, lowRead } = props.progress;
   const cells = 10;
   const filled = total ? Math.round((read / total) * cells) : cells;
