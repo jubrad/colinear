@@ -36,8 +36,11 @@ export interface TierCall {
   file: string;
   /** a new-side line inside the hunk; absent = every hunk of the file the reviewer did not place */
   line?: number;
-  tier: Tier;
+  /** absent when the entry only names a group */
+  tier?: Tier;
   why?: string;
+  /** hunks the reviewer reads as one change share a group title */
+  group?: string;
 }
 
 /**
@@ -69,6 +72,8 @@ export interface Hunk {
   ruled?: { tier: Tier; why: string };
   /** a blocking or consider finding sits in it: never low signal, never folded unasked */
   flagged: boolean;
+  /** what git says encloses it — the function or block on its @@ line */
+  context?: string;
 }
 
 /** The content key: stable across line numbers, context and position. */
@@ -136,14 +141,21 @@ function build(lines: DiffLine[], file: string, idx: number[], findings: ReviewF
   const flagged = findings.some(
     (f) => f.file === file && typeof f.line === 'number' && f.line >= from && f.line <= to && (f.severity === 'blocking' || f.severity === 'consider'),
   );
-  const ruled = ruleTier(file, added, removed);
+  let context: string | undefined;
+  for (let i = first; i >= 0 && lines[i].file === file; i--) {
+    if (lines[i].kind !== 'hunk') continue;
+    context = lines[i].text.replace(/^@@[^@]*@@\s*/, '').trim() || undefined;
+    break;
+  }
+  const ruled = ruleTier(file, added, removed, context);
   // the reviewer's call on this hunk, then on its file; the rules otherwise
+  const tiered = calls.filter((c) => c.tier);
   const call =
-    calls.find((c) => c.file === file && c.line !== undefined && c.line >= from && c.line <= to) ??
-    calls.find((c) => c.file === file && c.line === undefined);
+    tiered.find((c) => c.file === file && c.line !== undefined && c.line >= from && c.line <= to) ??
+    tiered.find((c) => c.file === file && c.line === undefined);
   // what the rules settle (a lockfile, generated code) a call does not move
   const agentTier = call && !ruled.settled && call.tier !== ruled.tier ? call : undefined;
-  let tier = agentTier ? agentTier.tier : ruled.tier;
+  let tier = agentTier ? agentTier.tier! : ruled.tier;
   let why = agentTier ? agentTier.why?.trim() || ruled.why : call?.why?.trim() || ruled.why;
   // something worth raising is never low signal
   if (flagged && !IMPORTANT.has(tier)) {
@@ -164,52 +176,180 @@ function build(lines: DiffLine[], file: string, idx: number[], findings: ReviewF
     by: agentTier ? 'agent' : 'rule',
     ...(agentTier ? { ruled: { tier: ruled.tier, why: ruled.why } } : {}),
     flagged,
+    ...(context ? { context } : {}),
   };
 }
 
 const LOCKFILE = /(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|Cargo\.lock|go\.sum|poetry\.lock|Gemfile\.lock|uv\.lock|composer\.lock|bun\.lockb?)$/;
 const GENERATED = /(^|\/)(generated|vendor|dist|__generated__)\/|\.(generated|pb|min)\.[a-z]+$|\.snap$|_pb2\.py$|\.pb\.go$/;
-const TEST_PATH = /(^|\/)(tests?|__tests__|spec|testdata|fixtures|benches)\/|[._-](test|spec)\.[a-z]+$|_test\.(go|rs|py)$|(^|\/)test_[^/]+\.py$|\.(slt|td)$|(^|\/)[^/]+\.check\.ts$/;
+const TEST_PATH = /(^|\/)(tests?|__tests__|spec|testdata|fixtures|benches)\/|[._-](test|spec)\.[a-z]+$|_tests?\.(go|rs|py)$|(^|\/)tests?\.rs$|(^|\/)test_[^/]+\.py$|\.(slt|td)$|(^|\/)[^/]+\.check\.ts$/;
 const DOC_PATH = /\.(md|mdx|rst|adoc|txt)$|(^|\/)(docs?|doc)\//i;
 const CONFIG_PATH = /(^|\/)\.github\/|\.(ya?ml|toml|ini|cfg|conf)$|(^|\/)(Dockerfile|Makefile|\.gitignore|\.editorconfig)$|(^|\/)(package|tsconfig)\.json$|(^|\/)Cargo\.toml$|(^|\/)requirements[^/]*\.txt$/;
 /** a manifest line that only moves a version */
 const VERSION_LINE = /^\s*("version"\s*:|version\s*=|"[@\w./-]+"\s*:\s*"[~^<>=]*\d|[\w.-]+\s*=\s*"[~^<>=]*\d|[\w.-]+[=<>~]=)/;
-const IMPORT_LINE = /^\s*(import\s|from\s+\S+\s+import\s|use\s+[\w:{}]|export\s+(\*|\{[^}]*\})\s+from\s|#include\s|require\(|const\s+\w+\s*=\s*require\(|package\s+\w+\s*;?$|"[\w./-]+"$|mod\s+\w+;)/;
-/** the risk signals worth flagging however small the hunk: concurrency, unsafe code, schema, secrets */
-const CRITICAL: Array<[RegExp, string]> = [
-  [/\bunsafe\b/, 'unsafe code'],
-  [/\b(Mutex|RwLock|Semaphore|Condvar|Atomic\w+|atomic\.\w+|Ordering::(SeqCst|Acquire|Release|Relaxed))\b|\.(lock|read|write)\(\)(\.await|\.unwrap\(\)|\?)|\.lock\(\)/, 'locking or atomics'],
-  [/\b(CREATE|ALTER|DROP)\s+(TABLE|INDEX|SCHEMA|TYPE|VIEW)\b/i, 'schema change'],
-  [/\b(password|secret|private[_ ]?key|credential|api[_ ]?key)\b/i, 'secrets or credentials'],
-  [/\b(exec|execSync|spawn|eval|system|popen|subprocess\.\w+|Command::new)\s*\(/, 'runs a process or evaluates code'],
+/**
+ * A line that only names what a file uses or exposes. Multi-line imports
+ * count too: their middle lines are bare names and commas, and their last is
+ * `} from '…'`.
+ */
+const IMPORT_LINE =
+  /^\s*(import\s|from\s+\S+\s+import\s|use\s+[\w:{}]|pub\s+use\s|export\s+(\*|\{[^}]*\}?)\s*(from\s|$)|export\s+type\s+\{|#include\s|(const|let|var)\s+[\w{}\s,]+=\s*require\(|package\s+\w+\s*;?$|mod\s+\w+;|pub\s+mod\s+\w+;|\}\s*from\s+['"])/;
+/** the middle of a multi-line import: names and commas, only an import when an import line is beside it */
+const IMPORT_MIDDLE = /^\s*(type\s+)?[\w:*]+(\s+as\s+\w+)?\s*,?\s*$|^\s*[\w:]+::\{\s*$|^\s*\}\s*[,;]?\s*$|^\s*\)\s*$/;
+/** a line that is no more than brackets and punctuation */
+const BARE = /^[\s{}()[\],;]*$/;
+
+/**
+ * The risk signals worth calling critical however small the hunk. They are
+ * per language and matched against code only — comments, strings and import
+ * lines taken out first — because a pattern that also matches prose is how a
+ * comment saying "unsafe", an `exec(` that is a regex call, or a new file that
+ * imports `spawn` came out critical. A language with no set here gets none from
+ * the rules: everything that is not low signal is behaviour, and the reviewer's
+ * `tiers` block is what promotes a hunk.
+ */
+const RISKS: Array<{ path: RegExp; signals: Array<[RegExp, string, 'touches' | 'adds']> }> = [
+  {
+    path: /\.rs$/,
+    signals: [
+      [/\bunsafe\b/, 'unsafe code', 'touches'],
+      [/Ordering::(SeqCst|Acquire|Release|AcqRel|Relaxed)|\bAtomic[A-Z]\w*|\bfence\(/, 'atomics or memory ordering', 'touches'],
+      [/\bMutex\b|\bRwLock\b|\.lock\(\)|\bCondvar\b|\bSemaphore\b/, 'locking', 'touches'],
+      [/\bspawn\w*\(|\bselect!|\bjoin!|\bmpsc::|\boneshot::|\bbroadcast::|\bwatch::/, 'concurrency or channels', 'touches'],
+      [/impl\s*(<[^>]*>\s*)?Drop\b|unsafe\s+impl\s*(<[^>]*>\s*)?(Send|Sync)\b/, 'Drop, Send or Sync', 'touches'],
+      [/#\[serde\b|#\[derive\([^)]*\b(Serialize|Deserialize)\b|\bprost::/, 'serialization format', 'touches'],
+      [/\bpanic!|\bunreachable!|\btodo!|\bunimplemented!/, 'adds a panic path', 'adds'],
+    ],
+  },
+  {
+    path: /\.go$/,
+    signals: [
+      [/\bsync\.(Mutex|RWMutex|Cond)\b|\.(R?Lock|R?Unlock)\(\)/, 'locking', 'touches'],
+      [/\batomic\.\w+|\bsync\/atomic\b/, 'atomics', 'touches'],
+      [/\bgo\s+(func\b|\w+\()|\bselect\s*\{|\bchan\b/, 'concurrency or channels', 'touches'],
+      [/\bunsafe\./, 'unsafe code', 'touches'],
+    ],
+  },
+  {
+    path: /\.sql$|(^|\/)migrations?\//i,
+    signals: [[/\b(CREATE|ALTER|DROP)\s+(TABLE|INDEX|SCHEMA|TYPE|VIEW|COLUMN)\b|\bALTER\s+TABLE\b/i, 'schema change', 'touches']],
+  },
 ];
+
 const COMMENT_PREFIX: Array<[RegExp, RegExp]> = [
   [/\.(py|sh|bash|zsh|rb|ya?ml|toml|pl|r|cmake|tf)$|(^|\/)(Makefile|Dockerfile)$/i, /^\s*#(?![[!])/],
   [/\.(sql|lua|hs)$/i, /^\s*--/],
   [/\.(html|xml|svg|vue)$/i, /^\s*(<!--|-->)/],
-  [/./, /^\s*(\/\/|\/\*|\*|\*\/)/],
+  [/./, /^\s*(\/\/|\/\*|\*|\*\/|""")/],
+];
+/** where a comment starts after code on the same line, by language */
+const TRAILING_COMMENT: Array<[RegExp, RegExp]> = [
+  [/\.(py|sh|bash|zsh|rb|ya?ml|toml|pl|r|tf)$/i, /\s#.*$/],
+  [/\.(sql|lua|hs)$/i, /\s--.*$/],
+  [/./, /\s\/\/.*$|\/\*.*?\*\//],
 ];
 
+/**
+ * A line as code: its comment cut off and the inside of its string literals
+ * emptied, so a pattern matches what the code does and not what it says.
+ */
+export function codeOf(file: string, line: string): string {
+  const noStrings = line.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`/g, (m) => m[0] + m[0]);
+  return noStrings.replace(TRAILING_COMMENT.find(([p]) => p.test(file))![1], '').trimEnd();
+}
+
+const KEYWORDS = new Set(
+  'if else for while loop return match let const var fn function def class await async new throw try catch finally break continue yield in of not and or is lambda with raise except elif switch case default do impl pub use mod struct enum trait type interface export import from as where move ref mut static self Self this super go defer select chan func package'.split(' '),
+);
+/** what a change may add or drop and still only be passing a value along */
+const PLUMBING_TOKENS = new Set([',', ':', '&', '.', '(', ')', '<', '>', '{', '}', '::', '?', 'clone', 'into', 'to_owned', 'to_string', 'as_ref', 'mut', 'ref', 'self', 'this', 'Arc', 'Rc', 'Some', 'await']);
+/** control flow and arithmetic: a change that adds these changes what the code decides */
+const STRUCTURAL = new Set(['if', 'else', 'elif', 'match', 'switch', 'case', 'for', 'while', 'loop', 'return', 'break', 'continue', 'throw', 'raise', 'try', 'catch', 'except', '=>', '==', '!=', '===', '!==', '<=', '>=', '&&', '||', '!', '+', '-', '*', '/', '%', '=', 'let', 'const', 'var', 'yield', 'await', '?.', '??']);
+const STRING_LITERAL = /"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`/g;
+const TOKEN = /[A-Za-z_][A-Za-z0-9_]*|===|!==|::|=>|==|!=|<=|>=|&&|\|\||\?\?|\?\.|\S/g;
+
+/** tokens one side has more of than the other: what the change actually adds, or takes away */
+function netTokens(a: string[], b: string[]): string[] {
+  const count = new Map<string, number>();
+  for (const l of b) for (const t of l.match(TOKEN) ?? []) count.set(t, (count.get(t) ?? 0) + 1);
+  const out: string[] = [];
+  for (const l of a)
+    for (const t of l.match(TOKEN) ?? []) {
+      const n = count.get(t) ?? 0;
+      if (n) count.set(t, n - 1);
+      else out.push(t);
+    }
+  return out;
+}
+
+/**
+ * The shapes of an edit that look like logic and are not: every use of one
+ * name swapped for another, or a value passed along — an argument, a field, a
+ * `.clone()` — with nothing deciding anything differently.
+ */
+function editShape(added: string[], removed: string[], rawAdded: string[], rawRemoved: string[]): { tier: Tier; why: string } | undefined {
+  if (!added.length || !removed.length) return undefined;
+  // a literal that changed is data that changed — a key binding, a route, a message
+  const literals = (ls: string[]) => ls.flatMap((l) => l.match(STRING_LITERAL) ?? []).sort().join('\0');
+  if (literals(rawAdded) !== literals(rawRemoved)) return undefined;
+  const plus = netTokens(added, removed);
+  const minus = netTokens(removed, added);
+  const ident = (t: string) => /^[A-Za-z_]\w*$/.test(t) && !KEYWORDS.has(t);
+  if (plus.length && plus.length === minus.length && new Set(plus).size === 1 && new Set(minus).size === 1 && ident(plus[0]) && ident(minus[0]))
+    return { tier: 'mechanical', why: `renames ${minus[0]} → ${plus[0]}` };
+  if (Math.max(added.length, removed.length) > 12) return undefined;
+  if ([...plus, ...minus].some((t) => STRUCTURAL.has(t))) return undefined;
+  if ([...plus, ...minus].every((t) => PLUMBING_TOKENS.has(t) || ident(t))) return { tier: 'plumbing', why: 'threads values through' };
+  return undefined;
+}
+
 /** The deterministic tier: what a hunk is on its face. `settled` ones a reviewer cannot move. */
-export function ruleTier(file: string, added: string[], removed: string[]): { tier: Tier; why: string; settled?: boolean } {
+export function ruleTier(file: string, added: string[], removed: string[], context = ''): { tier: Tier; why: string; settled?: boolean } {
   if (LOCKFILE.test(file)) return { tier: 'mechanical', why: 'lockfile', settled: true };
   if (GENERATED.test(file)) return { tier: 'mechanical', why: 'generated or vendored', settled: true };
   const changed = [...added, ...removed];
   const squash = (ls: string[]) => ls.join('').replace(/\s+/g, '');
   if (added.length && removed.length && squash(added) === squash(removed)) return { tier: 'mechanical', why: 'whitespace only' };
-  if (TEST_PATH.test(file)) return { tier: 'tests', why: 'test file' };
   if (DOC_PATH.test(file)) return { tier: 'docs', why: 'documentation' };
+  if (TEST_PATH.test(file)) return { tier: 'tests', why: 'test file' };
+  // inside a test module or a test function, by what git says encloses it
+  if (/\bmod tests\b|#\[cfg\(test\)\]|^\s*(async\s+)?(fn|def|func)\s+test_?\w*|^\s*(describe|it|test)\(/.test(context)) return { tier: 'tests', why: 'test code' };
   const nonBlank = changed.filter((l) => l.trim());
   if (!nonBlank.length) return { tier: 'mechanical', why: 'blank lines' };
   const comment = COMMENT_PREFIX.find(([path]) => path.test(file))![1];
-  if (nonBlank.every((l) => comment.test(l))) return { tier: 'docs', why: 'comments only' };
-  const code = nonBlank.filter((l) => !comment.test(l));
-  for (const [re, why] of CRITICAL) if (code.some((l) => re.test(l))) return { tier: 'critical', why };
-  if (code.every((l) => IMPORT_LINE.test(l) || /^[\s{}()[\],;]*$/.test(l))) return { tier: 'mechanical', why: 'imports' };
+  const isComment = (l: string) => comment.test(l);
+  if (nonBlank.every(isComment)) {
+    // a safety argument rewritten is the one comment worth a careful read
+    if (/\.rs$/.test(file) && nonBlank.some((l) => /SAFETY|INVARIANT|#\s*(Safety|Panics)|\bunsafe\b|\bmust (not|never|always|only)\b/.test(l)))
+      return { tier: 'critical', why: 'safety comment changed' };
+    return { tier: 'docs', why: 'comments only' };
+  }
+  const code = (ls: string[]) => ls.filter((l) => l.trim() && !isComment(l)).map((l) => codeOf(file, l)).filter((l) => l.trim());
+  const codeAdded = code(added);
+  const codeRemoved = code(removed);
+  const all = [...codeAdded, ...codeRemoved];
+  if (!all.length) return { tier: 'docs', why: 'comments only' };
+  // imports before risk: `import { spawn }` names a thing, it does not run it
+  if (all.some((l) => IMPORT_LINE.test(l)) && all.every((l) => IMPORT_LINE.test(l) || IMPORT_MIDDLE.test(l) || BARE.test(l)))
+    return { tier: 'mechanical', why: 'imports' };
   if (CONFIG_PATH.test(file)) {
-    if (code.every((l) => VERSION_LINE.test(l) || /^[\s{}()[\],;]*$/.test(l))) return { tier: 'mechanical', why: 'version bump' };
+    // the raw lines: a version is a string, and emptying strings would hide it
+    const raw = nonBlank.filter((l) => !isComment(l));
+    if (raw.every((l) => VERSION_LINE.test(l) || BARE.test(l))) return { tier: 'mechanical', why: 'version bump' };
     return { tier: 'plumbing', why: 'configuration' };
   }
+  const risky = (ls: string[]) => ls.filter((l) => !IMPORT_LINE.test(l));
+  for (const lang of RISKS) {
+    if (!lang.path.test(file)) continue;
+    const reasons = lang.signals
+      .filter(([re, , mode]) => (mode === 'adds' ? risky(codeAdded) : risky(all)).some((l) => re.test(l)))
+      .map(([, why]) => why);
+    if (reasons.length) return { tier: 'critical', why: reasons.slice(0, 2).join(', ') };
+  }
+  const shape = editShape(codeAdded, codeRemoved, added, removed);
+  if (shape) return shape;
+  if (!codeRemoved.length) return { tier: 'behavior', why: 'added code' };
+  if (!codeAdded.length) return { tier: 'behavior', why: 'removed code' };
   return { tier: 'behavior', why: 'code change' };
 }
 
@@ -220,10 +360,20 @@ export function validTierCalls(value: unknown): TierCall[] {
   return list.flatMap((raw) => {
     const c = raw as Partial<TierCall> & { tier?: string };
     const tier = typeof c?.tier === 'string' ? (aliases[c.tier.toLowerCase()] ?? (c.tier.toLowerCase() as Tier)) : undefined;
-    if (!tier || !TIERS.includes(tier) || typeof c.file !== 'string' || !c.file.trim()) return [];
+    const group = typeof c.group === 'string' && c.group.trim() ? c.group.trim().slice(0, 80) : undefined;
+    const known = tier && TIERS.includes(tier) ? tier : undefined;
+    if ((!known && !group) || typeof c.file !== 'string' || !c.file.trim()) return [];
     const line = typeof c.line === 'number' && Number.isFinite(c.line) ? c.line : undefined;
     const why = typeof c.why === 'string' && c.why.trim() ? c.why.trim().slice(0, 120) : undefined;
-    return [{ file: c.file.trim(), tier, ...(line !== undefined ? { line } : {}), ...(why ? { why } : {}) }];
+    return [
+      {
+        file: c.file.trim(),
+        ...(known ? { tier: known } : {}),
+        ...(line !== undefined ? { line } : {}),
+        ...(why ? { why } : {}),
+        ...(group ? { group } : {}),
+      },
+    ];
   });
 }
 

@@ -44,16 +44,21 @@ The preview holds:
   (`· 3 nits and notes`).
 - **The line summary**, followed by **the files the PR changes**, each with what it adds and removes
   and a bar to its scale.
-- **What is left to read**, once there is a local diff. The line summary carries the diff's
-  [read meter](#hunk-by-hunk-what-matters-and-what-you-have-read) and how many critical hunks are
-  still unread. Each file shows the most important [tier](#hunk-by-hunk-what-matters-and-what-you-have-read)
-  it still has unread, then a cell per hunk: hollow in the tier's colour until you mark it read, filled
-  green after. A file with every hunk read shows `✓ read`.
+- **What to read, in order**, once there is a local diff, in place of the file list. The line
+  summary carries the diff's [read meter](#hunk-by-hunk-what-matters-and-what-you-have-read) and how
+  many critical hunks are still unread. Under it is the [reading list](#the-reading-order-and-groups):
+  each important tier with how much of it is read, its groups and hunks, and the low-signal rest as
+  one line. A hunk is `▱` until you mark it read in the diff and `▰` after; a red `!` means a finding
+  sits in it.
 
   ```
-  2 files +12 -3  ▰▰▰▰▰▱▱▱▱▱ 1/2 read · 1 low-signal · 1 critical unread
-  src/parse.ts         critical   ▱▰     +2  -1
-  test/parse.test.ts   tests      ▱      +2  -0
+  4 files +196 -0  ▱▱▱▱▱▱▱▱▱▱ 0/3 read · 1 low-signal
+  behaviour 0/3 read
+      ▱ console/src/fronteggRoutes.ts:38  added code · const ROUTES_SKIPPED_BY_…  +5 -0
+    ▾ adds fronteggSocialLogin, restoreMicrosoftCodeVerifier · 2 hunks in 2 files
+        ▱ behaviour console/src/fronteggSocialLogin.ts:1  added code             +58 -0
+        ▱ behaviour console/src/index.tsx:25  added code · import "~/sentry";     +4 -0
+  low signal 0/1 read · 1 tests
   ```
 
 The description and file counts are read from GitHub when the workspace opens, and again when the PR
@@ -269,7 +274,7 @@ kind of change it is and why, and the diff is laid out around where your attenti
 
 ```
 ── src/pool.rs ───────────────────────────────────────── +2 -1
-▾  critical  locking or atomics ────────── impl Pool {  +2 -1
+▾  critical  locking ───────────────────── impl Pool {  +2 -1
     40     fn take(&self) -> Slot {
  -  41         let slots = self.slots.lock().unwrap();
  +  41         let mut slots = self.slots.lock().unwrap();
@@ -288,21 +293,52 @@ Two things decide a tier:
 
 - **Rules**, from the path and the shape of the lines, with no model involved:
   - **Settled:** lockfiles and generated or vendored files are mechanical, and nothing moves them.
-  - **Low signal:** test files are tests. Markdown and comment-only edits are docs. Whitespace-only,
-    import-only and version-bump edits are mechanical.
-  - **Critical:** a change that touches locking or atomics, `unsafe`, a schema (`CREATE`/`ALTER`/`DROP
-    TABLE`), secrets, or running a process.
-  - **Plumbing:** other configuration.
+  - **Low signal:** test files and test code (a Rust `mod tests`, a `test_` function) are tests.
+    Markdown and comment-only edits are docs. Whitespace-only, import-only and version-bump edits are
+    mechanical, and so is a **rename**: every use of one name swapped for another.
+  - **Critical**, in the languages where a pattern can tell: in Rust, `unsafe`, atomics and memory
+    ordering, locking, spawning and channels, `Drop`/`Send`/`Sync`, a serialization format, or a new
+    `panic!`; in Go, locking, atomics and goroutines; in SQL and migrations, a schema change. The
+    patterns match **code only**: comments, the inside of strings and import lines are taken out
+    first, so `import { spawn }`, a comment that says "unsafe" or a regex's `.exec(` is not critical.
+    In other languages the rules call nothing critical, and the reviewer decides.
+  - **Plumbing:** other configuration, and a small edit that only **passes a value along**: an
+    argument, a field, a `.clone()`, with no new control flow and no changed literal.
   - **Everything else** is behaviour.
 - **The reviewer**, which knows what only reading the code can tell. Next to its findings it writes a
   `tiers` block: "this hunk is critical: it releases the slot before the error path returns", or "this
   file only threads the new flag through". Its reason replaces the rule's on the banner, and `✦ was
-  behaviour` says it moved the hunk. It never moves a lockfile.
+  behaviour` says it moved the hunk. It never moves a lockfile. It can also give hunks a `group`
+  (below).
 
 A hunk with a blocking or consider finding in it is never low signal.
 
+#### The reading order and groups
+
+A diff is laid out by file, and a change is not. A function renamed is its declaration in one file and
+every call to it in five others, and reading file by file meets the calls before the thing they call.
+So colinear reads a review **by importance**: the critical hunks, then behaviour, then plumbing, then
+the low-signal rest. Within that, **related hunks are read together**:
+
+- **Each name the change declares** (a function, type, class, constant, field or variant it adds,
+  removes or redefines, and a file it adds or deletes) forms a group with every hunk that mentions
+  it, in any file. `adds restoreMicrosoftCodeVerifier` is the new function and the line that calls it.
+  Names the change only *uses*, like library calls, form none, and a name mentioned nearly everywhere
+  groups only where it is declared. Spellings like `ENABLE_FOO`, `enable_foo` and `EnableFoo` are one
+  name.
+- **The reviewer's groups**: hunks its `tiers` block gives the same `group` ("the retry path"). These
+  come first.
+
+A group is filed under its most important hunk. A hunk's banner names its group and its place in it:
+`· adds spendBudget 2/3`.
+
+**`H` lists it all** over the diff: each tier with how much of it is read, its groups and hunks, and
+the low-signal hunks after. `i`/`k` move, `enter` goes to the hunk (opening it if it was folded), `s`
+marks one read from the list, and `esc` closes it. The [workspace's preview](#side-by-side) shows the
+same list, with the low-signal hunks as one line.
+
 **Read marks.** `s` marks the hunk under the cursor read: it folds, its banner turns grey with a ✓,
-and the cursor goes to **the next hunk worth reading** — the next unread important one, then the
+and the cursor goes to **the next hunk in the reading order** — the next unread important one, then the
 low-signal rest. `s` on a read hunk unmarks it. `}` and `{` jump to the next and previous unread hunk
 without marking anything. `S` marks every low-signal hunk read at once, which is what a skim of them
 is for.
@@ -360,7 +396,8 @@ acts on the line under the cursor, or on the marked block when there is one.
 | `n` `N` | the next and previous finding: each one on a line in turn, then the next line |
 | `]` `[` | hop to the next / previous changed file |
 | `s` | mark the hunk read: it folds, and the cursor goes to the next one worth reading · `s` on a read one unmarks it · `S` marks every low-signal hunk read ([hunk by hunk](#hunk-by-hunk-what-matters-and-what-you-have-read)) |
-| `}` `{` | the next / previous hunk still unread |
+| `}` `{` | the next / previous hunk still unread, in [reading order](#the-reading-order-and-groups) |
+| `H` | [what to read](#the-reading-order-and-groups): tiers, groups and hunks; `enter` goes to one |
 | `z` `Z` | fold or open this hunk · open every hunk, and fold them back |
 | `/` | [search the checkout](#reading-around-the-change) — a regex over every file |
 | `*` | the call sites of the word under the cursor — or, with none, of a symbol picked from the line — definitions first |

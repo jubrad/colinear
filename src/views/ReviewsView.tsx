@@ -20,8 +20,10 @@ import { store } from '../core/store.js';
 import { fileStats, parseDiff, type DiffAgainst, type FileStat } from '../core/diff.js';
 import type { Review, ReviewFinding } from '../core/types.js';
 import { isFileNote, weightyFindings } from '../core/types.js';
-import { AnnotatedDiff, ReadMeter, TIER_COLOR, wrapText } from '../ui/AnnotatedDiff.js';
-import { fileHunks, hunksOf, IMPORTANT, readProgress, TIER_LABEL, type Hunk, type Tier } from '../core/hunks.js';
+import { AnnotatedDiff, ReadMeter, wrapText } from '../ui/AnnotatedDiff.js';
+import { ReadingRowView, readingRows } from '../ui/ReadingList.js';
+import { hunksOf, readProgress, type Hunk } from '../core/hunks.js';
+import { planReading, type ReadingSection } from '../core/hunkgroups.js';
 import { ReviewDocModal } from '../ui/ReviewDocModal.js';
 import { ReviewOptionsModal } from '../ui/ReviewOptionsModal.js';
 import { Popup, formHeight, popupPlacement } from '../ui/Popup.js';
@@ -271,6 +273,10 @@ export function ReviewsView(props: { param?: string }) {
   const hunks = useMemo(
     () => (parsedDiff ? hunksOf(parsedDiff, selected?.findings, selected?.tiers) : undefined),
     [parsedDiff, selected?.findings, selected?.tiers],
+  );
+  const readingPlan = useMemo(
+    () => (parsedDiff && hunks ? planReading(parsedDiff, hunks, selected?.tiers).sections : undefined),
+    [parsedDiff, hunks, selected?.tiers],
   );
 
   useEffect(() => {
@@ -762,6 +768,7 @@ export function ReviewsView(props: { param?: string }) {
               focused={focus === 'preview'}
               stats={stats}
               hunks={hunks}
+              reading={readingPlan}
               loadingStats={Boolean(selected.worktree) && selectedDiff === undefined}
               resumeHint={(id) => {
                 const owner = sessionRuntime(selected);
@@ -849,6 +856,7 @@ export function ReviewsView(props: { param?: string }) {
           focused={false}
           stats={stats}
           hunks={hunks}
+          reading={readingPlan}
           loadingStats={Boolean(selected.worktree) && selectedDiff === undefined}
           resumeHint={(id) => {
             const owner = sessionRuntime(selected);
@@ -1087,6 +1095,8 @@ function Preview(props: {
   stats?: FileStat[];
   /** the local diff's hunks: what is left to read, per file and in all */
   hunks?: Hunk[];
+  /** the same hunks in the order to read them, grouped */
+  reading?: ReadingSection[];
   loadingStats: boolean;
   resumeHint: (id: string) => string | undefined;
 }) {
@@ -1146,7 +1156,14 @@ function Preview(props: {
   // The findings and the files share what is left, each section spending a
   // blank row and a header. Both get all they want when it fits; otherwise the
   // files keep a third and the findings — the reason to look — take the rest.
-  const fileCount = stats?.length ?? 0;
+  // what is read, from the marks the diff keeps; only with a local diff, since GitHub's counts have no hunks
+  const read = new Set(review.readHunks ?? []);
+  const hunks = props.stats && props.hunks?.length ? props.hunks : undefined;
+  const progress = hunks ? readProgress(hunks, read) : undefined;
+  const criticalLeft = hunks ? hunks.filter((x) => x.tier === 'critical' && !read.has(x.key)).length : 0;
+  // with hunks, the list is what to read in order — tiers, groups, hunks — rather than the files
+  const reading = hunks && props.reading ? readingRows(props.reading, read, { lowHunks: false }) : undefined;
+  const fileCount = reading?.length ?? stats?.length ?? 0;
   const avail = Math.max(2, h - used - 2 - (findings.length ? 2 : 0));
   const fileWant = Math.max(1, fileCount);
   let findRows = findings.length
@@ -1166,17 +1183,7 @@ function Preview(props: {
   }
   const top = Math.max(0, Math.min(findIdx - Math.floor(findRows / 2), findings.length - findRows));
 
-  // what is read, from the marks the diff keeps; only with a local diff, since GitHub's counts have no hunks
-  const read = new Set(review.readHunks ?? []);
-  const hunks = props.stats && props.hunks?.length ? props.hunks : undefined;
-  const progress = hunks ? readProgress(hunks, read) : undefined;
-  const criticalLeft = hunks ? hunks.filter((x) => x.tier === 'critical' && !read.has(x.key)).length : 0;
-  const perFile = hunks ? fileHunks(hunks, read) : undefined;
-  // a tier and a cell per hunk beside each file, when the pane is wide enough to keep the paths readable
-  const STRIP = 6;
-  const TIER_W = 11;
-  const tierCol = perFile && w - 26 - TIER_W - STRIP - 2 >= 24 ? TIER_W + STRIP + 2 : 0;
-  const pathRoom = Math.max(12, w - 26 - tierCol);
+  const pathRoom = Math.max(12, w - 26);
   const most = Math.max(1, ...(stats ?? []).map((s) => s.added + s.removed));
   const BAR = 10;
   const bar = (n: number) => (n ? Math.max(1, Math.round((n / most) * BAR)) : 0);
@@ -1308,53 +1315,22 @@ function Preview(props: {
                 : ''}
         </Text>
       </Text>
-      {(stats ?? []).slice(0, filesRows).map((s) => (
+      {reading?.slice(0, filesRows).map((r, i) => <ReadingRowView key={i} row={r} read={read} width={w} />)}
+      {(reading ? [] : (stats ?? [])).slice(0, filesRows).map((s) => (
         <Text key={s.file} wrap="truncate">
           {cell(shortenPath(s.file, pathRoom - 1), pathRoom)}
-          {tierCol ? <FileTiers f={perFile!.get(s.file)} read={read} strip={STRIP} width={TIER_W} /> : null}
           <Text color={theme.ok}>{`+${s.added}`.padStart(6)}</Text>
           <Text color={theme.err}>{`-${s.removed}`.padStart(6)}</Text>{' '}
           <Text backgroundColor={theme.ok}>{' '.repeat(bar(s.added))}</Text>
           <Text backgroundColor={theme.err}>{' '.repeat(bar(s.removed))}</Text>
         </Text>
       ))}
-      {filesMore ? <Text dimColor>… {fileCount - filesRows} more — enter, then ] and [ walk them</Text> : null}
-    </Box>
-  );
-}
-
-/**
- * One file's hunks in the preview: the most important tier still to read,
- * then a cell per hunk — hollow in its tier's colour until it is read, filled
- * green once it is, the way the diff's meter fills. A file with every hunk
- * read says so instead of naming a tier.
- */
-function FileTiers(props: { f?: { hunks: Hunk[]; top: Tier; read: number }; read: ReadonlySet<string>; strip: number; width: number }) {
-  const { f, strip, width } = props;
-  if (!f) return <Text>{' '.repeat(width + strip + 2)}</Text>;
-  const done = f.read === f.hunks.length;
-  const shown = f.hunks.slice(0, strip);
-  const more = f.hunks.length > strip;
-  const cells = more ? shown.slice(0, strip - 1) : shown;
-  return (
-    <Text>
-      {done ? (
-        <Text color={theme.ok}>{cell('✓ read', width)}</Text>
-      ) : (
-        <Text color={TIER_COLOR[f.top]} bold={IMPORTANT.has(f.top)} dimColor={!IMPORTANT.has(f.top)}>
-          {cell(TIER_LABEL[f.top], width)}
+      {filesMore ? (
+        <Text dimColor>
+          … {fileCount - filesRows} more — {reading ? 'enter, then H lists them all' : 'enter, then ] and [ walk them'}
         </Text>
-      )}
-      {cells.map((h) =>
-        props.read.has(h.key) ? (
-          <Text key={h.key} color={theme.ok}>▰</Text>
-        ) : (
-          <Text key={h.key} color={TIER_COLOR[h.tier]}>▱</Text>
-        ),
-      )}
-      {more ? <Text dimColor>…</Text> : null}
-      {' '.repeat(strip - cells.length - (more ? 1 : 0) + 2)}
-    </Text>
+      ) : null}
+    </Box>
   );
 }
 

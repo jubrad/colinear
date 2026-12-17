@@ -16,6 +16,8 @@ import { KeyMenu } from './KeyMenu.js';
 import { Popup, formHeight } from './Popup.js';
 import { ReviewOptionsModal } from './ReviewOptionsModal.js';
 import { bandRows, hunksOf, IMPORTANT, readProgress, TIER_LABEL, withRead, type Hunk, type Tier } from '../core/hunks.js';
+import { listedGroup, planReading } from '../core/hunkgroups.js';
+import { ReadingRowView, readingRows, TIER_COLOR, windowRows } from './ReadingList.js';
 
 const SEVERITY_COLOR: Record<string, string> = palette(() => ({
   blocking: theme.err,
@@ -245,6 +247,8 @@ export function AnnotatedDiff(props: {
    * than after the daemon's echo.
    */
   const hunks = useMemo(() => hunksOf(parsed, review.findings, review.tiers), [parsed, review.findings, review.tiers]);
+  /** the order to read them in: by importance, related hunks together, low signal last */
+  const plan = useMemo(() => planReading(parsed, hunks, review.tiers), [parsed, hunks, review.tiers]);
   const [readList, setReadList] = useState<string[]>(review.readHunks ?? []);
   useEffect(() => setReadList(review.readHunks ?? []), [review.readHunks]);
   const read = useMemo(() => new Set(readList), [readList]);
@@ -511,8 +515,12 @@ export function AnnotatedDiff(props: {
    * unread important one first, then anything unread.
    */
   const nextUnread = (from: number, dir: 1 | -1, done: ReadonlySet<string> = read): Hunk | undefined => {
-    const n = hunks.length;
-    const order = Array.from({ length: n }, (_, k) => hunks[(((from + dir * (k + 1)) % n) + n) % n]);
+    // `from` is a hunk index; the walk is in reading order, not diff order
+    const list = plan.order;
+    const n = list.length;
+    if (!n) return undefined;
+    const at = from >= 0 && from < hunks.length ? list.indexOf(hunks[from]) : dir === 1 ? -1 : n;
+    const order = Array.from({ length: n }, (_, k) => list[(((at + dir * (k + 1)) % n) + n) % n]);
     return order.find((h) => IMPORTANT.has(h.tier) && !done.has(h.key)) ?? order.find((h) => !done.has(h.key));
   };
 
@@ -777,6 +785,8 @@ export function AnnotatedDiff(props: {
   };
   /** the `/` menu: reading around the change */
   const [readMenu, setReadMenu] = useState(false);
+  /** `H`: the reading list over the diff, with a cursor on its hunks */
+  const [listing, setListing] = useState<number | null>(null);
   const lineText = () => {
     const row = lines[cursor];
     return row && ['add', 'del', 'context'].includes(row.line.kind) ? row.line.text : '';
@@ -856,6 +866,35 @@ export function AnnotatedDiff(props: {
     if (near !== -1) setLandOn(hunks[near].key);
     toast(any ? 'every hunk open — Z folds them back' : 'read and low-signal hunks folded', 'info');
   };
+  const groupLabel = (h: Hunk | undefined): string | undefined => {
+    const g = h && listedGroup(plan.sections, h);
+    return g ? `${g.group.title} ${g.at}/${g.of}` : undefined;
+  };
+  /** the reading list's rows, low-signal hunks included, and which of them are hunks */
+  const listRows = useMemo(() => readingRows(plan.sections, read, { lowHunks: true }), [plan, read]);
+  const openList = () => {
+    if (!hunks.length) return toast('no hunks in this diff', 'info');
+    const near = hunkNear();
+    const at = near === -1 ? -1 : listRows.findIndex((r) => r.kind === 'hunk' && r.hunk.key === hunks[near].key);
+    setListing(at === -1 ? Math.max(0, listRows.findIndex((r) => r.kind === 'hunk')) : at);
+  };
+  const listKeys = (input: string, key: { escape?: boolean; return?: boolean; upArrow?: boolean; downArrow?: boolean }) => {
+    const at = listing ?? 0;
+    const step = (dir: 1 | -1) => {
+      for (let i = at + dir; i >= 0 && i < listRows.length; i += dir) if (listRows[i].kind === 'hunk') return setListing(i);
+    };
+    if (key.escape || input === 'H' || input === 'q') return setListing(null);
+    if (input === 'k' || key.downArrow) return step(1);
+    if (input === 'i' || key.upArrow) return step(-1);
+    const row = listRows[at];
+    if (row?.kind !== 'hunk') return;
+    if (key.return) {
+      setFolds((f) => new Map(f).set(row.hunk.key, false));
+      setLandOn(row.hunk.key);
+      return setListing(null);
+    }
+    if (input === 's') saveRead(withRead(readList, [row.hunk.key], !read.has(row.hunk.key)));
+  };
   /** `}` / `{`: the next or previous hunk still to read */
   const goUnread = (dir: 1 | -1) => {
     const near = hunkNear();
@@ -867,6 +906,7 @@ export function AnnotatedDiff(props: {
   useInput((input, key) => {
     // the popup has the keyboard while it is open
     if (asking || searching || readMenu) return;
+    if (listing !== null) return listKeys(input, key);
     if (askingAuthor !== null) {
       if (input === 'y' || key.return) toAuthor?.run();
       setAskingAuthor(null);
@@ -1001,6 +1041,7 @@ export function AnnotatedDiff(props: {
     // the rest of the file the hunk is cut out of — is one menu, `/`. `*`
     // stays a key of its own too: aimed at a word, it is the one used most
     if (input === '/') return setReadMenu(true);
+    if (input === 'H') return openList();
     if (input === '*') return callSites();
   });
 
@@ -1096,6 +1137,7 @@ export function AnnotatedDiff(props: {
               key={`${scroll + i}-${row.text.slice(0, 12)}`}
               row={row}
               hunk={row.line.band ? hunks[row.line.band.hunk] : undefined}
+              group={row.line.band ? groupLabel(hunks[row.line.band.hunk]) : undefined}
               stat={row.line.kind === 'file' ? stats.get(row.line.file) : undefined}
               read={row.line.band ? read.has(hunks[row.line.band.hunk]?.key ?? '') : false}
               width={diffWidth - 4}
@@ -1329,7 +1371,7 @@ export function AnnotatedDiff(props: {
             {pickIdx + 1}/{stack.length} on this line · n/N steps through them ·{' '}
           </Text>
         ) : null}
-        i/k move · n/N next · ]/[ file · enter reads · s read · {'}'}/{'{'} unread · z fold ·{' '}
+        i/k move · n/N next · ]/[ file · enter reads · s read · {'}'}/{'{'} unread · H list · z fold ·{' '}
         {toAuthor ? 'L review and send to its author · ' : ''}
         {readOnly ? '' : 'v select · a explain · c ask · e finding · I annotate · d drop · '}
         {onSearch ? (word ? `/ search · * callers of ${word.text} · ` : '/ search · j/l word · * callers · ') : ''}
@@ -1416,6 +1458,25 @@ export function AnnotatedDiff(props: {
           onClose={() => setReadMenu(false)}
         />
       )}
+      {listing !== null &&
+        (() => {
+          const w = Math.min(130, width - 4);
+          const h = Math.min(height - 2, Math.max(8, listRows.length + 4));
+          const body = h - 4;
+          const { shown, start, below } = windowRows(listRows, body, listing);
+          return (
+            <Popup width={w} height={h} top={Math.max(0, Math.floor((height - h) / 2))} left={Math.max(0, Math.floor((width - w) / 2))}>
+              <Text wrap="truncate">
+                <Text bold color={theme.header}>what to read</Text>
+                <Text dimColor> · by importance, related hunks together · i/k move · enter goes there · s read · esc</Text>
+              </Text>
+              {shown.map((r, i) => (
+                <ReadingRowView key={start + i} row={r} read={read} width={w - 4} selected={start + i === listing} />
+              ))}
+              {below ? <Text dimColor>… {below} more</Text> : null}
+            </Popup>
+          );
+        })()}
     </Box>
   );
 }
@@ -1461,6 +1522,8 @@ function DiffRow(props: {
   row: VisualRow;
   /** the hunk this row heads, when it is a banner */
   hunk?: Hunk;
+  /** the group the hunk is read with, and its place in it */
+  group?: string;
   /** on a file's header: what it adds and removes */
   stat?: { added: number; removed: number };
   read?: boolean;
@@ -1499,7 +1562,7 @@ function DiffRow(props: {
             : ' ';
   const tint = commented && theme.commented ? theme.commented : undefined;
   const line = { ...row.line, text: row.text };
-  if (line.band && props.hunk) return <Banner hunk={props.hunk} band={line.band} read={Boolean(props.read)} width={width} onCursor={onCursor} />;
+  if (line.band && props.hunk) return <Banner hunk={props.hunk} band={line.band} read={Boolean(props.read)} width={width} onCursor={onCursor} group={props.group} />;
   if (line.kind === 'file') {
     // a rule across the pane: where one file ends and the next begins is the
     // first thing a scroll through a long diff needs to see
@@ -1564,14 +1627,6 @@ function DiffRow(props: {
   );
 }
 
-export const TIER_COLOR: Record<Tier, string> = palette(() => ({
-  critical: theme.err,
-  behavior: theme.warn,
-  plumbing: theme.accent,
-  docs: theme.dim,
-  tests: theme.dim,
-  mechanical: theme.dim,
-}));
 
 /**
  * The head of a hunk: what tier it is and why, then where it is, then how big
@@ -1579,7 +1634,7 @@ export const TIER_COLOR: Record<Tier, string> = palette(() => ({
  * wears its colour as a chip, so a critical hunk is visible from a scroll away;
  * a read one goes grey whatever it was, because it is done.
  */
-function Banner(props: { hunk: Hunk; band: NonNullable<DiffLine['band']>; read: boolean; width: number; onCursor: boolean }) {
+function Banner(props: { hunk: Hunk; band: NonNullable<DiffLine['band']>; read: boolean; width: number; onCursor: boolean; group?: string }) {
   const { hunk, band, read, width, onCursor } = props;
   const color = read ? theme.dim : TIER_COLOR[hunk.tier];
   const important = IMPORTANT.has(hunk.tier);
@@ -1590,7 +1645,8 @@ function Banner(props: { hunk: Hunk; band: NonNullable<DiffLine['band']>; read: 
     ? ` ${band.hidden} line${band.hidden === 1 ? '' : 's'}${read ? ' read' : ' folded'} `
     : ` +${hunk.added} -${hunk.removed} `;
   // the reviewer moved it from where the rules put it: ✦, and both reasons
-  const by = hunk.by === 'agent' ? ` ✦ was ${TIER_LABEL[hunk.ruled?.tier ?? 'behavior']}` : '';
+  const by =
+    (hunk.by === 'agent' ? ` ✦ was ${TIER_LABEL[hunk.ruled?.tier ?? 'behavior']}` : '') + (props.group ? ` · ${props.group}` : '');
   // arrow and space, chip, mark, the space before the rule, and one spare
   // column: a row exactly the pane's width wraps in some terminals
   const fixed = 2 + label.length + mark.length + 1 + right.length + 1;
