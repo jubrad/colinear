@@ -63,6 +63,12 @@ last looked:
 
 The preview repeats both times, and says so when the PR has been pushed since the review.
 
+A review asked of you previews the same way its [workspace](reviews.md#side-by-side) does, under who
+asked and where colinear's review stands. It shows the author's description, colinear's findings, and,
+once the review has a checkout, [what to read in it](reviews.md#the-reading-order-and-groups): each
+tier with how much of it is read, its groups and its hunks. You no longer have to open the workspace
+to see what the PR is.
+
 **Someone else's PR.** Its row shows who wrote it, how long ago you were asked, how many others have
 already reviewed, and colinear's own review of it (`LOCAL`). On it:
 
