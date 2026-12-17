@@ -1034,6 +1034,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#hunk-by-hunk-what-matters-and-what-you-have-read" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hunk by hunk: what matters, and what you have read
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#other-reviewers-beside-the-code" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1815,6 +1826,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#hunk-by-hunk-what-matters-and-what-you-have-read" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hunk by hunk: what matters, and what you have read
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#other-reviewers-beside-the-code" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2125,8 +2147,8 @@ runs across several lines is coloured on every one.</p>
 <p>The view <strong>fills the screen</strong> — the board's header steps aside to give the diff the room; <code>f</code> brings
 it back if you want the context bar. Across the top is a <strong>tab per changed file</strong>, the one you are in
 lit; <code>]</code> and <code>[</code> hop to the next and previous file, and the strip tracks your scroll so it always
-says where you are (<code>2/5</code>). It opens at the <strong>top of the diff</strong> — <code>n</code>/<code>N</code> still walk what the agent
-flagged, from wherever you are.</p>
+says where you are (<code>2/5</code>). It opens on <strong>the first hunk worth reading</strong> (below) — <code>n</code>/<code>N</code> still walk
+what the agent flagged, from wherever you are.</p>
 <div class="highlight"><pre><span></span><code>┌ diff ──────────────────────────────┬──────────────────────────┐
 │     1  fn reconnect(&amp;mut self) {   │ ╭──────────────────────╮ │
 │     2      let n = self.retries;   │ │ Reconnect now retries│ │
@@ -2239,6 +2261,60 @@ findings before moving to the next line, and inside the reader (<code>enter</cod
 without leaving it. <code>e</code>, <code>d</code> and <code>enter</code> act on the selected finding. <code>I</code> edits the line's note if
 there is one, and otherwise adds a new note beside what's there. Before, a note added to a commented
 line replaced the comment.</p>
+<h3 id="hunk-by-hunk-what-matters-and-what-you-have-read">Hunk by hunk: what matters, and what you have read<a class="headerlink" href="#hunk-by-hunk-what-matters-and-what-you-have-read" title="Permanent link">&para;</a></h3>
+<p>A review is read one change at a time, and the changes are not equal: a lock taken in a new order
+and a regenerated lockfile are both "a hunk". So every hunk is headed by a <strong>banner</strong> saying what
+kind of change it is and why, and the diff is laid out around where your attention should go.</p>
+<div class="highlight"><pre><span></span><code>── src/pool.rs ───────────────────────────────────────── +2 -1
+▾  critical  locking or atomics ────────── impl Pool {  +2 -1
+    40     fn take(&amp;self) -&gt; Slot {
+ -  41         let slots = self.slots.lock().unwrap();
+ +  41         let mut slots = self.slots.lock().unwrap();
+ +  42         slots.retain(|s| s.alive());
+── tests/pool_test.rs ─────────────────────────────────── +2 -0
+▸  tests  test file ───────────────────────────── 5 lines folded
+▸  behaviour ✓ code change ──── fn run(args) {  6 lines read
+</code></pre></div>
+<p><strong>The tiers.</strong> <code>critical</code>, <code>behaviour</code> and <code>plumbing</code> are what a review is for, and each wears its
+colour as a chip: red, yellow, cyan. <code>docs</code>, <code>tests</code> and <code>mechanical</code> are low signal: grey, and
+<strong>folded to their banner</strong>, so a PR that is mostly lockfile and snapshots reads as the three hunks
+that matter.</p>
+<p>Two things decide a tier:</p>
+<ul>
+<li><strong>Rules</strong>, from the path and the shape of the lines, with no model involved:</li>
+<li><strong>Settled:</strong> lockfiles and generated or vendored files are mechanical, and nothing moves them.</li>
+<li><strong>Low signal:</strong> test files are tests. Markdown and comment-only edits are docs. Whitespace-only,
+    import-only and version-bump edits are mechanical.</li>
+<li><strong>Critical:</strong> a change that touches locking or atomics, <code>unsafe</code>, a schema (<code>CREATE</code>/<code>ALTER</code>/<code>DROP
+    TABLE</code>), secrets, or running a process.</li>
+<li><strong>Plumbing:</strong> other configuration.</li>
+<li><strong>Everything else</strong> is behaviour.</li>
+<li><strong>The reviewer</strong>, which knows what only reading the code can tell. Next to its findings it writes a
+  <code>tiers</code> block: "this hunk is critical: it releases the slot before the error path returns", or "this
+  file only threads the new flag through". Its reason replaces the rule's on the banner, and <code>✦ was
+  behaviour</code> says it moved the hunk. It never moves a lockfile.</li>
+</ul>
+<p>A hunk with a blocking or consider finding in it is never low signal.</p>
+<p><strong>Read marks.</strong> <code>s</code> marks the hunk under the cursor read: it folds, its banner turns grey with a ✓,
+and the cursor goes to <strong>the next hunk worth reading</strong> — the next unread important one, then the
+low-signal rest. <code>s</code> on a read hunk unmarks it. <code>}</code> and <code>{</code> jump to the next and previous unread hunk
+without marking anything. <code>S</code> marks every low-signal hunk read at once, which is what a skim of them
+is for.</p>
+<p>The header keeps count: <code>▰▰▰▰▱▱▱▱▱▱ 2/5 read · 7 low-signal</code>. It counts the important hunks only, and
+turns green when they are all read; your last <code>s</code> on one says so, with how many low-signal ones are
+left. A file's tab gets a <code>✓</code> when every hunk in it is read, and a <code>!</code> while a critical one is not.</p>
+<p><strong>A mark is kept by the hunk's content, not by where it is.</strong> The key is the file and its changed
+lines, without line numbers or context. A rebase, a force-push, or the same change moving thirty lines
+down keeps what you read. A hunk the author rewrote has different lines, so it comes back unread.
+That makes a PR that has <a href="#when-the-branch-has-moved-under-you">moved under you</a> easy to re-read:
+open it, and what is unread is exactly what changed. The marks are kept on the review, so they
+outlast closing the view, a restart, and <a href="#round-two">round two</a>.</p>
+<p><strong>Folding.</strong> <code>z</code> folds or opens the hunk under the cursor, whatever its tier. <code>Z</code> opens every hunk,
+and <code>Z</code> again folds them back. <code>n</code> onto a folded hunk with a finding in it opens it. So does jumping
+there from a search or from the workspace's preview. A file widened with <code>x</code> is one you asked to see
+whole, so nothing in it folds on its own.</p>
+<p>The file's header is a rule across the pane, with its line counts. Git's own <code>index</code>, <code>---</code> and
+<code>+++</code> lines are no longer drawn.</p>
 <h3 id="other-reviewers-beside-the-code">Other reviewers, beside the code<a class="headerlink" href="#other-reviewers-beside-the-code" title="Permanent link">&para;</a></h3>
 <p>colinear reads what other people have said on a PR from GitHub when it reviews the PR, and again
 whenever you open its diff:</p>
@@ -2283,6 +2359,18 @@ acts on the line under the cursor, or on the marked block when there is one.</p>
 <tr>
 <td><code>]</code> <code>[</code></td>
 <td>hop to the next / previous changed file</td>
+</tr>
+<tr>
+<td><code>s</code></td>
+<td>mark the hunk read: it folds, and the cursor goes to the next one worth reading · <code>s</code> on a read one unmarks it · <code>S</code> marks every low-signal hunk read (<a href="#hunk-by-hunk-what-matters-and-what-you-have-read">hunk by hunk</a>)</td>
+</tr>
+<tr>
+<td><code>}</code> <code>{</code></td>
+<td>the next / previous hunk still unread</td>
+</tr>
+<tr>
+<td><code>z</code> <code>Z</code></td>
+<td>fold or open this hunk · open every hunk, and fold them back</td>
 </tr>
 <tr>
 <td><code>/</code></td>
