@@ -349,7 +349,8 @@ export const OPENED_MARK = 'colinear: unchanged in this change — opened for re
  * review you posted, the comments you handed back. `live` is a task's worktree
  * as it stands, uncommitted work included, while its agent is still writing.
  */
-export type DiffAgainst = 'base' | 'since' | 'live';
+/** `github`: the PR's diff as GitHub has it, for a preview with no checkout to diff in */
+export type DiffAgainst = 'base' | 'since' | 'live' | 'github';
 
 /** The meta row heading a file with work not committed yet, in a `live` diff. */
 export const UNCOMMITTED_MARK = 'colinear: not committed yet — the agent is still writing this';

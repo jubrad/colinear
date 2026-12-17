@@ -184,6 +184,7 @@ export function loadConfig(opts?: { requireKey?: boolean }): Config {
     cloneRoot: raw.cloneRoot ? expandHome(raw.cloneRoot) : undefined,
     taskReviews: normalizeTaskReviews((raw as { taskReviews?: unknown }).taskReviews),
     confirmMenuActions: (raw as { confirmMenuActions?: unknown }).confirmMenuActions === true,
+    classifyHunks: (raw as { classifyHunks?: unknown }).classifyHunks !== false,
     nativeClaudeChannels: (raw as { nativeClaudeChannels?: unknown }).nativeClaudeChannels !== false,
     // a search costs 2 of GitHub's 5000 hourly GraphQL points: a minute is
     // ~240 an hour, with room for everything else. Below 30s buys nothing a
@@ -355,7 +356,7 @@ const PERMISSION_MODES = ['auto', 'acceptEdits', 'default', 'plan', 'dontAsk', '
 /** Every scope a model can be named for; the key set `normalizeModel` accepts. */
 const MODEL_SCOPES = [
   'general', 'triage', 'work', 'maintenance', 'coordinator', 'review', 'plan',
-  'draft-issue', 'draft-project', 'todo', 'job',
+  'draft-issue', 'draft-project', 'todo', 'job', 'classify',
 ] as const;
 
 /**

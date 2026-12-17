@@ -289,7 +289,7 @@ colour as a chip: red, yellow, cyan. `docs`, `tests` and `mechanical` are low si
 **folded to their banner**, so a PR that is mostly lockfile and snapshots reads as the three hunks
 that matter.
 
-Two things decide a tier:
+Three things decide a tier, each over the one before:
 
 - **Rules**, from the path and the shape of the lines, with no model involved:
   - **Settled:** lockfiles and generated or vendored files are mechanical, and nothing moves them.
@@ -301,10 +301,14 @@ Two things decide a tier:
     `panic!`; in Go, locking, atomics and goroutines; in SQL and migrations, a schema change. The
     patterns match **code only**: comments, the inside of strings and import lines are taken out
     first, so `import { spawn }`, a comment that says "unsafe" or a regex's `.exec(` is not critical.
-    In other languages the rules call nothing critical, and the reviewer decides.
+    In other languages the rules call nothing critical, and the classifier or the reviewer decides.
   - **Plumbing:** other configuration, and a small edit that only **passes a value along**: an
     argument, a field, a `.clone()`, with no new control flow and no changed literal.
   - **Everything else** is behaviour.
+- **[The classifier](#the-classifier)**, a cheap model that has read the PR's diff before you open
+  it. It moves hunks the rules could only call behaviour, gives each a reason, and groups the ones
+  that are one change. `✧ was behaviour` on a banner says it moved the hunk. It may not move a
+  lockfile or generated code, nor lower a hunk the rules call critical.
 - **The reviewer**, which knows what only reading the code can tell. Next to its findings it writes a
   `tiers` block: "this hunk is critical: it releases the slot before the error path returns", or "this
   file only threads the new flag through". Its reason replaces the rule's on the banner, and `✦ was
@@ -312,6 +316,28 @@ Two things decide a tier:
   (below).
 
 A hunk with a blocking or consider finding in it is never low signal.
+
+#### The classifier
+
+Most of a PR is code the rules can only call behaviour, and a PR asked of you has usually not been
+reviewed yet. So after each poll for review requests, colinear sends every PR asked of you (or added
+with `I`) to a **cheap model**, Haiku unless you set
+[`model.classify`](../configuration.md#models-per-kind-of-session). The model gets no tools and
+nothing but the diff from GitHub, so no checkout is needed. It answers with a tier and a few words for
+each hunk, and the groups of hunks that are one change. It reads the PR you have just opened first.
+
+- **Only what is new is sent.** Answers are kept by hunk content, so a push sends only the hunks it
+  changed, and a PR whose head has not moved is never sent again. A PR of a few dozen hunks costs a
+  few cents.
+- **The preview shows it at once.** With no checkout, the `:pulls` and workspace previews read the
+  PR's diff from GitHub and list what to read in it. The line summary says `tiers by haiku`, or
+  `classifying` while it runs.
+- **It answers to the rules and the review.** It cannot move what the rules settle or lower what they
+  call critical, and the full review's own `tiers` block wins over it. Its groups come after the
+  reviewer's and before the ones from declared names.
+- **A failure is retried** on the next poll, and the preview says why it failed.
+
+`"classifyHunks": false` switches it off.
 
 #### The reading order and groups
 
@@ -327,7 +353,7 @@ the low-signal rest. Within that, **related hunks are read together**:
   groups only where it is declared. Spellings like `ENABLE_FOO`, `enable_foo` and `EnableFoo` are one
   name.
 - **The reviewer's groups**: hunks its `tiers` block gives the same `group` ("the retry path"). These
-  come first.
+  come first, then the [classifier's](#the-classifier).
 
 A group is filed under its most important hunk. A hunk's banner names its group and its place in it:
 `· adds spendBudget 2/3`.

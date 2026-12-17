@@ -22,6 +22,8 @@ export type AgentKind =
   | 'draft-project'
   /** orders the :todo list */
   | 'todo'
+  /** sorts a PR's hunks into tiers and groups before anyone opens it (classify.ts) */
+  | 'classify'
   /** a job from :jobs, run by hand or on its schedule */
   | 'job'
   /** the `@` chat: the operator asking colinear to do something */

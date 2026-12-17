@@ -16,6 +16,7 @@ import type { Project, RepoConfig, ReviewHandoff, ReviewHandoffRound, Severity }
 import { importRepo } from './core/repoimport.js';
 import { actionable, sweepTaskReviews } from './core/taskreview.js';
 import { authorSessions, findingsText, handoffPlan, sendToSession, sessionTag, withRound } from './core/prhandoff.js';
+import { HunkClassifier, prDiff } from './core/classify.js';
 import { aboutPr, adoptReview, fetchPrDetails, notConfigured, pollReviewRequests, startReviewPolling } from './core/reviews.js';
 import {
   createDecoder,
@@ -82,6 +83,8 @@ export async function runDaemon(): Promise<void> {
   const cfg = loadConfig();
   const dispatcher = new Dispatcher(cfg);
   const reviewer = new Reviewer(cfg);
+  // every PR asked of you, sorted into tiers and groups by a cheap model before you open it
+  const classifier = new HunkClassifier(cfg);
   const plans = new PlanManager(cfg, {
     enqueue: (issues) => dispatcher.enqueue(issues),
     message: (id, text) => dispatcher.message(id, text),
@@ -196,6 +199,7 @@ export async function runDaemon(): Promise<void> {
             startReview: (id, round) => void reviewer.start(id, undefined, round),
             revise: (taskId, text, onReply) => dispatcher.revise(taskId, text, onReply),
           });
+          classifier.sweep();
         },
         cfg.reviewPollSeconds * 1000,
       );
@@ -480,6 +484,8 @@ export async function runDaemon(): Promise<void> {
         // the workspace opened: what the author wrote, and the files, without a checkout
         const r = store.getReview(cmd.id);
         if (r && !isDemo(cfg)) {
+          // opened: its hunks go to the front of the classifier's line
+          classifier.request(cmd.id);
           void fetchPrDetails(r)
             .then((d) => store.updateReview(cmd.id, aboutPr(d)))
             .catch((err: unknown) => log(`prAbout ${cmd.id}: ${String((err as { stderr?: string })?.stderr ?? err).trim().slice(0, 200)}`));
@@ -490,6 +496,8 @@ export async function runDaemon(): Promise<void> {
         // a PR in a repo you have not got is cloned first, as reviewing it does
         void (async () => {
           const r = store.getReview(cmd.id);
+          // a preview with no checkout reads GitHub's diff, rather than cut a checkout to show a list
+          if (cmd.against === 'github') return r && !isDemo(cfg) ? prDiff(r) : '';
           if (r && !r.repo && !isDemo(cfg)) await importAndReport(r.repository);
           return reviewer.diff(cmd.id, cmd.expand, cmd.against);
         })()

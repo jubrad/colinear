@@ -15,8 +15,8 @@ import { modelsFor } from '../core/models.js';
 import { KeyMenu } from './KeyMenu.js';
 import { Popup, formHeight } from './Popup.js';
 import { ReviewOptionsModal } from './ReviewOptionsModal.js';
-import { bandRows, hunksOf, IMPORTANT, readProgress, TIER_LABEL, withRead, type Hunk, type Tier } from '../core/hunks.js';
-import { listedGroup, planReading } from '../core/hunkgroups.js';
+import { bandRows, IMPORTANT, readProgress, TIER_LABEL, withRead, type Hunk, type Tier } from '../core/hunks.js';
+import { listedGroup, readingFor } from '../core/hunkgroups.js';
 import { ReadingRowView, readingRows, TIER_COLOR, windowRows } from './ReadingList.js';
 
 const SEVERITY_COLOR: Record<string, string> = palette(() => ({
@@ -246,9 +246,11 @@ export function AnnotatedDiff(props: {
    * are kept here as well as on the review, so a press shows at once rather
    * than after the daemon's echo.
    */
-  const hunks = useMemo(() => hunksOf(parsed, review.findings, review.tiers), [parsed, review.findings, review.tiers]);
+  // the rules, the classifier's pass and the review's own tiers, with the order to read them in
+  const reading = useMemo(() => readingFor(parsed, review), [parsed, review.findings, review.tiers, review.classified]);
+  const hunks = reading.hunks;
   /** the order to read them in: by importance, related hunks together, low signal last */
-  const plan = useMemo(() => planReading(parsed, hunks, review.tiers), [parsed, hunks, review.tiers]);
+  const plan = reading;
   const [readList, setReadList] = useState<string[]>(review.readHunks ?? []);
   useEffect(() => setReadList(review.readHunks ?? []), [review.readHunks]);
   const read = useMemo(() => new Set(readList), [readList]);
@@ -1646,7 +1648,9 @@ function Banner(props: { hunk: Hunk; band: NonNullable<DiffLine['band']>; read: 
     : ` +${hunk.added} -${hunk.removed} `;
   // the reviewer moved it from where the rules put it: ✦, and both reasons
   const by =
-    (hunk.by === 'agent' ? ` ✦ was ${TIER_LABEL[hunk.ruled?.tier ?? 'behavior']}` : '') + (props.group ? ` · ${props.group}` : '');
+    // ✦ the full review moved it; ✧ the classifier did, from the diff alone
+    (hunk.by === 'agent' ? ` ✦ was ${TIER_LABEL[hunk.ruled?.tier ?? 'behavior']}` : hunk.by === 'quick' ? ` ✧ was ${TIER_LABEL[hunk.ruled?.tier ?? 'behavior']}` : '') +
+    (props.group ? ` · ${props.group}` : '');
   // arrow and space, chip, mark, the space before the rule, and one spare
   // column: a row exactly the pane's width wraps in some terminals
   const fixed = 2 + label.length + mark.length + 1 + right.length + 1;

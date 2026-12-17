@@ -1,6 +1,6 @@
 import type { HideStaleDays } from './staleness.js';
 import type { AgentKind } from './sessions.js';
-import type { TierCall } from './hunks.js';
+import type { Classified, TierCall } from './hunks.js';
 
 /**
  * An issue, as colinear needs it — the shape every provider maps into.
@@ -664,6 +664,8 @@ export interface Review {
   findings?: ReviewFinding[];
   /** the reviewer's say on which hunks matter (its ```tiers fence) */
   tiers?: TierCall[];
+  /** the classifier's tiers and groups for its hunks, from a cheap model run on the PR's diff (classify.ts) */
+  classified?: Classified;
   /**
    * Hunks you have read in the annotated diff, by content key: the changed
    * lines, not where they sit, so a rebase or a second round keeps what you
@@ -1134,6 +1136,12 @@ export interface Config {
    * runs the cycle on the task's own worktree before anything is pushed;
    * off, it reviews the pushed PR after each push instead.
    */
+  /**
+   * A cheap model sorts the hunks of every PR asked of you into tiers and
+   * groups before you open it (classify.ts). Default on; `false` leaves the
+   * rules and the full review to do it.
+   */
+  classifyHunks: boolean;
   taskReviews: {
     auto: boolean;
     maxRounds: number;
