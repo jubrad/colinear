@@ -84,6 +84,18 @@ export function labelDispatchable(issues: Issue[], viewerId: string | undefined)
   );
 }
 
+/**
+ * The session a run may resume as the task's work. Until triage has given a
+ * verdict, the task's session is the read-only triage pass: resuming that as
+ * the work told the agent to "finish the task, following all the original
+ * requirements", and the only requirements in that thread were triage's — so
+ * it triaged again and stopped without a PR. That happens whenever triage
+ * fails rather than is stopped (a stop already retires the pointer).
+ */
+export function workSession(task: Pick<Task, 'sessionId' | 'verdict' | 'skipTriage'>): string | undefined {
+  return task.sessionId && (task.verdict || task.skipTriage) ? task.sessionId : undefined;
+}
+
 /** repo fields are enum-constrained to the config allowlist so routing can't
     silently miss on a name the model made up ("materialize-cloud", a path…) */
 function triageSchema(repoNames: string[]) {
@@ -673,8 +685,9 @@ export class Dispatcher {
       return;
     }
     store.update(id, { status: 'queued', error: undefined, endedAt: undefined, blockedBy: undefined });
-    store.addActivity(id, task.sessionId ? 'resuming session' : 'restarting');
-    this.toast(`${ident}: ${task.sessionId ? 'resuming its session' : 'restarting'}`, 'ok');
+    const resuming = workSession(task) !== undefined;
+    store.addActivity(id, resuming ? 'resuming session' : task.sessionId ? 'restarting triage' : 'restarting');
+    this.toast(`${ident}: ${resuming ? 'resuming its session' : 'restarting'}`, 'ok');
     this.queue.push(id);
     this.pump();
   }
@@ -1300,7 +1313,7 @@ export class Dispatcher {
       void this.recheckBlocked();
       return;
     }
-    const resumeSession = task.sessionId && task.worktree && existsSync(task.worktree) ? task.sessionId : undefined;
+    const resumeSession = workSession(task) && task.worktree && existsSync(task.worktree) ? task.sessionId : undefined;
     try {
       store.update(id, {
         // maintenance runs against a PR that already exists: moving the card

@@ -1,5 +1,5 @@
 import { agentFor, modelOwner, registerAgent, runtimeFor, splitModel, SessionInbox, type AgentBackend } from './agent.js';
-import { Dispatcher } from './dispatcher.js';
+import { Dispatcher, workSession } from './dispatcher.js';
 import { CLAUDE_CAPABILITIES, fallbackFor, outOfAllowance } from './agents/claude.js';
 import { askedIn, dropNulls, strictSchema } from './agents/codex.js';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -416,6 +416,15 @@ let lastRun: { fallbackModel?: string; resume?: string; sessionName?: string } |
   check('the schema it was given is left alone', (schema as { required: string[] }).required.length === 1 && !('anyOf' in schema.properties.plan));
   const back = dropNulls({ verdict: 'do', plan: null, subtasks: [{ title: 't', priority: null }] }) as Record<string, unknown>;
   check("an optional field's null is absent again", !('plan' in back) && !('priority' in (back.subtasks as object[])[0]) && back.verdict === 'do');
+}
+
+// a triage that failed (not one that was stopped) left its read-only session on
+// the task, and r resumed it as the work: the agent triaged again and opened no PR
+{
+  const verdict = { verdict: 'do', reason: 'r', repo: 'x' } as never;
+  check('a session from before any verdict is triage, never resumed as the work', workSession({ sessionId: 's' }) === undefined);
+  check('after a verdict it is the work session', workSession({ sessionId: 's', verdict }) === 's');
+  check('and so it is when triage was skipped', workSession({ sessionId: 's', skipTriage: true }) === 's');
 }
 
 if (failures.length) {
