@@ -2,7 +2,8 @@ import { PassThrough } from 'node:stream';
 import { render } from 'ink';
 import { createElement, useState } from 'react';
 import { parseDiff } from '../core/diff.js';
-import { bandRows, hunksOf, readProgress, ruleTier, withRead } from '../core/hunks.js';
+import { bandRows, hunksOf, readProgress, ruleTier, validTierCalls, withRead } from '../core/hunks.js';
+import { planReading } from '../core/hunkgroups.js';
 import { parseDoc, writeFindings } from '../core/reviewer.js';
 import type { Review } from '../core/types.js';
 import { AnnotatedDiff } from './AnnotatedDiff.js';
@@ -94,6 +95,20 @@ check('a lock in a comment is not', ruleTier('src/a.rs', ['// the lock is held h
 check('a version bump in a manifest is mechanical', ruleTier('package.json', ['  "version": "1.2.0",'], ['  "version": "1.1.0",']).why === 'version bump');
 check('other config is plumbing', ruleTier('.github/workflows/ci.yml', ['    runs-on: ubuntu-latest'], []).tier === 'plumbing');
 check('code is behaviour', ruleTier('src/a.ts', ['if (x) return y;'], []).tier === 'behavior');
+// what came out critical before: risk is matched on code, per language, after imports
+check('a TypeScript exec( is not critical', ruleTier('src/a.ts', ["const m = re.exec(line);"], []).tier === 'behavior');
+check('importing spawn is an import', ruleTier('src/a.ts', ["import { execFile, spawn } from 'node:child_process';"], []).why === 'imports');
+check('a multi-line import is an import', ruleTier('src/a.ts', ['import {', '  spawn,', '  execFile,', "} from 'node:child_process';"], []).why === 'imports');
+check('a lock named in a Rust string is not critical', ruleTier('src/a.rs', ['let msg = "take the lock() first";'], []).tier !== 'critical');
+check('nor unsafe in a trailing comment', ruleTier('src/a.rs', ['let x = 1; // not unsafe'], []).tier !== 'critical');
+check('a secret-looking name is not critical', ruleTier('src/a.ts', ['const clientSecret = form.secret;'], []).tier !== 'critical');
+check('Go locking is critical', ruleTier('pkg/a.go', ['\tmu.Lock()'], []).tier === 'critical');
+check('a schema change in SQL is critical', ruleTier('migrations/001.sql', ['ALTER TABLE users ADD COLUMN x int;'], []).tier === 'critical');
+check('a panic added in Rust test code is tests', ruleTier('src/a.rs', ['    panic!("boom");'], [], 'mod tests {').tier === 'tests');
+check('a rename is mechanical', ruleTier('src/a.ts', ['return stacks.map(f);'], ['return rows.map(f);']).why === 'renames rows → stacks');
+check('passing a value along is plumbing', ruleTier('src/a.ts', ['run(cfg, opts, workspace);'], ['run(cfg, opts);']).why === 'threads values through');
+check('but a changed literal is behaviour', ruleTier('src/a.ts', ["if (input === 'k') down();"], ["if (input === 'j') down();"]).tier === 'behavior');
+check('and new control flow is behaviour', ruleTier('src/a.ts', ['if (ok) run(cfg);'], ['run(cfg);']).tier === 'behavior');
 
 // ── hunks and keys ───────────────────────────────────────────────────────────
 const parsed = parseDiff(DIFF);
@@ -157,6 +172,63 @@ check('progress counts the important hunks', JSON.stringify(readProgress(plainHu
 check('marks are capped, newest kept', withRead(Array.from({ length: 2100 }, (_, i) => `k${i}`), ['new'], true).at(-1) === 'new' && withRead([], Array.from({ length: 2100 }, (_, i) => `k${i}`), true).length === 2000);
 
 // ── the view ─────────────────────────────────────────────────────────────────
+// Groups: a name the change declares ties together every hunk that mentions it,
+// and the reading order keeps them together, filed under the most important.
+{
+  const G = [
+    'diff --git a/src/budget.ts b/src/budget.ts',
+    'new file mode 100644',
+    '--- /dev/null',
+    '+++ b/src/budget.ts',
+    '@@ -0,0 +1,3 @@',
+    '+export function spendBudget(n: number) {',
+    '+  return n * 2;',
+    '+}',
+    'diff --git a/src/a.ts b/src/a.ts',
+    '--- a/src/a.ts',
+    '+++ b/src/a.ts',
+    '@@ -1,3 +1,4 @@',
+    ' function a() {',
+    '+  if (x) spendBudget(1);',
+    '   other();',
+    ' }',
+    '@@ -40,3 +41,4 @@',
+    ' function c() {',
+    '+  if (y) unrelatedThing(2);',
+    '   other();',
+    ' }',
+    'diff --git a/src/b.ts b/src/b.ts',
+    '--- a/src/b.ts',
+    '+++ b/src/b.ts',
+    '@@ -1,3 +1,4 @@',
+    ' function b() {',
+    '+  if (z) spendBudget(3);',
+    '   other();',
+    ' }',
+  ].join('\n');
+  const gl = parseDiff(G);
+  const gh = hunksOf(gl);
+  const { groups, sections, order } = planReading(gl, gh);
+  const g = groups.find((x) => x.title.includes('spendBudget'));
+  check('a declared name groups the hunks that use it', !!g && g.keys.length === 3 && g.kind === 'adds', JSON.stringify(groups));
+  const files = order.map((h) => `${h.file}:${h.from}`);
+  check(
+    'and they are read together, the unrelated hunk after',
+    files.join(' ') === 'src/budget.ts:1 src/a.ts:2 src/b.ts:2 src/a.ts:42',
+    files.join(' '),
+  );
+  check('the list puts them under one group row', sections[0].items.length === 2 && 'group' in sections[0].items[0]);
+  // the reviewer names a group of its own: it comes first and wins its hunks
+  const calls = validTierCalls([
+    { file: 'src/a.ts', line: 42, group: 'the y path' },
+    { file: 'src/b.ts', line: 2, group: 'the y path' },
+  ]);
+  check('a tiers entry may only name a group', calls.length === 2 && calls[0].tier === undefined && calls[0].group === 'the y path', JSON.stringify(calls));
+  const mine = planReading(gl, hunksOf(gl, [], calls), calls);
+  check("the reviewer's group is listed first", mine.groups[0].kind === 'reviewer' && mine.groups[0].keys.length === 2, JSON.stringify(mine.groups));
+  check('and does not move a tier', hunksOf(gl, [], calls).every((h) => h.by === 'rule'));
+}
+
 const out = Object.assign(new PassThrough(), { columns: 150, rows: 44, isTTY: true });
 let frame = '';
 out.on('data', (d: Buffer) => {
@@ -210,44 +282,48 @@ const runKey = plainHunks.find((h) => h.file === 'src/cli.rs' && h.tier === 'beh
 await wait(600);
 if (process.env.SHOW) console.log(plain());
 check('the header says how far through it you are', /▱+ 0\/2 read/.test(plain()) && /4 low-signal/.test(plain()), plain().split('\n').slice(0, 3).join('\n'));
-check('a hunk is headed by its tier and why', /behaviour\s+code change/.test(diffPane()) && /critical\s+locking or atomics/.test(diffPane()), diffPane());
-check('low-signal hunks are folded to their banner', /mechanical\s+imports.*5 lines folded/.test(diffPane()) && /tests\s+test file.*folded/.test(diffPane()) && !diffPane().includes('use crate::pool::Pool') && !diffPane().includes('assert!(p.take()'), diffPane());
-check('important ones are open', diffPane().includes('slots.retain'));
-check('a hunk with a finding shows it', /blocking/.test(plain()));
+// critical before behaviour, whatever the file order: it opens on the lock
+check('it opens on the critical hunk, headed by its tier and why', /critical\s+locking/.test(diffPane()) && diffPane().includes('slots.retain'), diffPane());
+check('low-signal hunks are folded to their banner', /tests\s+test file.*folded/.test(diffPane()) && !diffPane().includes('assert!(p.take()'), diffPane());
 stdin.write('s');
 await wait();
-check('it opened on the first hunk worth reading: s marks that one read and saves it', saved.length === 1 && saved[0][0] === runKey, JSON.stringify(saved));
+check('s marks that one read and saves it', saved.length === 1 && saved[0][0] === keyOf('src/pool.rs'), JSON.stringify(saved));
 stdin.write('g');
 await wait();
-check('the read one folds, and says so', /✓.*lines read/.test(diffPane()) && !diffPane().includes('serve(n, args.verbose)'), diffPane());
+check('the behaviour hunk is headed too, and open', /behaviour\s+code change/.test(diffPane()) && diffPane().includes('serve(n, args.verbose)'), diffPane());
+check('an import is mechanical, and folded', /mechanical\s+imports.*folded/.test(diffPane()) && !diffPane().includes('use crate::pool::Pool'), diffPane());
+check('a hunk with a finding shows it', /blocking/.test(plain()));
 check('the meter moves', /1\/2 read/.test(plain()));
 stdin.write('}');
 await wait();
 stdin.write('s');
 await wait();
-check('s had moved on to the next one worth reading', saved.at(-1)?.[1] === keyOf('src/pool.rs'), JSON.stringify(saved));
+check('} found the other important one, and s read it', saved.at(-1)?.includes(runKey) === true && saved.at(-1)?.length === 2, JSON.stringify(saved));
 check('the last one read: the meter is full', /▰{10} 2\/2 read/.test(plain()), plain().split('\n')[0]);
 stdin.write('z');
 await wait();
-check('with the important ones read, s went on to the low-signal rest, and z opens it', diffPane().includes('assert!(p.take()'), diffPane());
+check('with the important ones read, s went on to the low-signal rest, and z opens it', diffPane().includes('"version": "1.0.1"'), diffPane());
 stdin.write('s');
 await wait();
-check('s on a low-signal hunk reads it', saved.at(-1)?.includes(keyOf('tests/pool_test.rs')) === true);
-stdin.write('{');
+check('s on a low-signal hunk reads it', saved.at(-1)?.includes(keyOf('package-lock.json')) === true, JSON.stringify(saved.at(-1)));
+stdin.write('H');
 await wait();
-stdin.write('{');
+check('H lists what to read, by importance', /what to read/.test(plain()) && /critical 1\/1 read/.test(plain()) && /behaviour 1\/1 read/.test(plain()) && /low signal 1\/4 read/.test(plain()), plain());
+stdin.write('k');
 await wait();
-stdin.write('z');
+stdin.write('\r');
 await wait();
-check('{ goes back to an earlier unread one', diffPane().includes('use crate::pool::Pool') || diffPane().includes('"version": "1.0.1"'), diffPane());
+check('enter goes to the hunk and closes the list', !/what to read/.test(plain()), plain());
 stdin.write('S');
 await wait();
 check('S reads every low-signal hunk', saved.at(-1)?.length === 6, JSON.stringify(saved.at(-1)));
 check('and the tabs say every file is read', (plain().split('\n')[1].match(/✓/g) ?? []).length === 5, plain().split('\n')[1]);
 stdin.write('Z');
 await wait();
+stdin.write('g');
+await wait();
 check('Z opens everything', diffPane().includes('use crate::pool::Pool') && diffPane().includes('"version": "1.0.1"'), diffPane());
-check("git's index and ---/+++ lines are not drawn: the file's header says it", !/index 1\.\.2|\+\+\+ b\//.test(diffPane()) && /── src\/pool\.rs ─+ \+2 -1/.test(diffPane()), diffPane());
+check("git's index and ---/+++ lines are not drawn: the file's header says it", !/index 1\.\.2|\+\+\+ b\//.test(diffPane()) && /── src\/cli\.rs ─+ \+4 -1/.test(diffPane()), diffPane());
 app.unmount();
 
 if (failures.length) {

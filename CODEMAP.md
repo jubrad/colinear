@@ -172,7 +172,13 @@ src/core/
   hunks.ts           a diff's hunks for reading: each tiered (critical · behaviour · plumbing ·
                      docs · tests · mechanical) by path/shape rules and the reviewer's ```tiers
                      fence, keyed by its changed lines so a read mark survives a rebase;
-                     bandRows draws the banners and folds (ui/hunks.check.ts covers it)
+                     bandRows draws the banners and folds (ui/hunks.check.ts covers it).
+                     Risk rules are per language and match code only — comments, strings
+                     and imports out first; a rename or a value passed along is a shape
+  hunkgroups.ts      related hunks and the order to read them: each name a change declares
+                     groups every hunk that mentions it (plus the reviewer's own groups);
+                     readingOrder lists critical → behaviour → plumbing with groups kept
+                     together, low signal last — what s, }/{ and the H list walk
   symbols.ts         reading around a diff, the pure half: the symbols on a line (declared name
                      first), what kind of mention a hit is (def/call/ref/import), hit ranking
   codesearch.ts      the daemon half: git grep over a checkout's HEAD (`/` and `*` in the
@@ -254,7 +260,8 @@ src/ui/              presentation primitives: Table (generic sortable), CommandB
                      completion; rank = prefix>substring>subsequence), CommandPalette (`:`),
                      Popup.tsx (an edit over the view it came from — renders last, explicit
                      height), TextArea, AnnotatedDiff.tsx (the review/task diff with its margin,
-                     file overviews and comment counts), held.ts (useHeldIndex/useHeldPos: a
+                     file overviews and comment counts), ReadingList.tsx (what to read, in order:
+                     tiers, groups and hunks — the :reviews preview and H in the diff), held.ts (useHeldIndex/useHeldPos: a
                      cursor that stays on its item as a list re-sorts), keptquery.ts (useKeptQuery: a view's
                      `/` filter kept for the run, so esc back lands on the same search; keptquery.check.ts), stacks.ts (PR stacks as
                      header + member lines, used by :pulls), KeyMenu.tsx (a prefix key's
