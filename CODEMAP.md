@@ -175,6 +175,9 @@ src/core/
                      bandRows draws the banners and folds (ui/hunks.check.ts covers it).
                      Risk rules are per language and match code only — comments, strings
                      and imports out first; a rename or a value passed along is a shape
+  classify.ts        the classifier: a cheap model (Haiku unless model.classify) tiers and groups
+                     every PR asked of you from GitHub's diff after each review poll; answers kept
+                     on the review by hunk key so a push sends only what changed (classify.check.ts)
   hunkgroups.ts      related hunks and the order to read them: each name a change declares
                      groups every hunk that mentions it (plus the reviewer's own groups);
                      readingOrder lists critical → behaviour → plumbing with groups kept

@@ -234,4 +234,9 @@ echo '── reading a review hunk by hunk'
 npm run check:hunks
 
 echo
+echo '── the classifier: a cheap pass over every PR asked of you'
+# what it may move, its answer read defensively, only new hunks sent, the review still wins
+npm run check:classify
+
+echo
 echo 'ok'

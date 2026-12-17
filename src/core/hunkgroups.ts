@@ -14,11 +14,12 @@
  * most important member, and the low-signal rest at the end.
  */
 import type { DiffLine } from './diff.js';
-import { codeOf, IMPORTANT, TIERS, type Hunk, type Tier, type TierCall } from './hunks.js';
+import { codeOf, hunksOf, IMPORTANT, TIERS, type Classified, type Hunk, type Tier, type TierCall } from './hunks.js';
+import type { ReviewFinding } from './types.js';
 
 export interface HunkGroup {
   /** what ties it together: removes, adds or changes around a name, or the reviewer's call */
-  kind: 'removes' | 'adds' | 'changes' | 'reviewer';
+  kind: 'removes' | 'adds' | 'changes' | 'reviewer' | 'classifier';
   title: string;
   /** member hunks by key, in diff order */
   keys: string[];
@@ -288,9 +289,24 @@ export function listedGroup(sections: ReadingSection[], h: Hunk): { group: HunkG
   return undefined;
 }
 
-/** Everything the reader needs to walk a diff: the groups, the sections and the flat order. */
-export function planReading(lines: DiffLine[], hunks: Hunk[], calls: TierCall[] = []) {
-  const groups = [...reviewerGroups(hunks, calls), ...symbolGroups(lines, hunks)];
+/** Everything the reader needs to walk a diff: the groups, the sections and the flat order. Groups are the reviewer's, then the classifier's, then the names'. */
+export function planReading(lines: DiffLine[], hunks: Hunk[], calls: TierCall[] = [], classified?: Array<{ title: string; keys: string[] }>) {
+  // the reviewer's first, then the classifier's, then the names': a hunk sits in the first that claims it
+  const present = new Set(hunks.map((h) => h.key));
+  const quick = (classified ?? [])
+    .map((g) => ({ kind: 'classifier' as const, title: g.title, keys: g.keys.filter((k) => present.has(k)) }))
+    .filter((g) => g.keys.length >= 2);
+  const groups = [...reviewerGroups(hunks, calls), ...quick, ...symbolGroups(lines, hunks)];
   const sections = readingOrder(hunks, groups);
   return { groups, sections, order: readingList(sections) };
+}
+
+/**
+ * A review's hunks and the order to read them, from every source of tiers:
+ * the rules, the classifier's pass, and the full review's own block, in that
+ * order of precedence. What the diff, the workspace and :pulls all read.
+ */
+export function readingFor(lines: DiffLine[], r: { findings?: ReviewFinding[]; tiers?: TierCall[]; classified?: Classified }) {
+  const hunks = hunksOf(lines, r.findings, r.tiers, r.classified?.calls);
+  return { hunks, ...planReading(lines, hunks, r.tiers, r.classified?.groups) };
 }

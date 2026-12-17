@@ -15,12 +15,14 @@ const AGAINST_LABEL: Record<DiffAgainst, string> = {
   base: 'the whole branch',
   since: 'since you handed it back',
   live: 'live, uncommitted work included',
+  github: 'as GitHub has it',
 };
 
 const EMPTY: Record<DiffAgainst, string> = {
   base: 'no diff — has the branch been fetched?',
   since: 'nothing committed since you handed it back — yet',
   live: 'nothing written yet',
+  github: 'no diff from GitHub',
 };
 
 /**

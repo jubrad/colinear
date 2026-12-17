@@ -44,6 +44,24 @@ export interface TierCall {
 }
 
 /**
+ * The classifier's pass over a PR: a cheap model that saw only the diff,
+ * run on every PR asked of you before anyone opens it. Kept by hunk key, so a
+ * push sends only the hunks it has not seen.
+ */
+export type QuickCalls = Record<string, { tier: Tier; why: string }>;
+export interface Classified {
+  state: 'running' | 'done' | 'error';
+  /** the head it last finished at: a PR whose head is still this one is not sent again */
+  sha?: string;
+  at?: number;
+  model?: string;
+  error?: string;
+  calls: QuickCalls;
+  /** its logical groups, by hunk key */
+  groups: Array<{ title: string; keys: string[] }>;
+}
+
+/**
  * Lines of unchanged code that may sit between two changes and still leave
  * them one hunk. Six is git's own: two hunks of three lines' context each meet
  * at six, so a plain diff's @@ hunks and the hunks of a file widened with `x`
@@ -67,8 +85,8 @@ export interface Hunk {
   /** why it has its tier, in a few words */
   why: string;
   /** who decided: the rules, or the reviewer overriding them */
-  by: 'rule' | 'agent';
-  /** what the rules said, when the reviewer moved it */
+  by: 'rule' | 'quick' | 'agent';
+  /** what the rules said, when the classifier or the reviewer moved it */
   ruled?: { tier: Tier; why: string };
   /** a blocking or consider finding sits in it: never low signal, never folded unasked */
   flagged: boolean;
@@ -85,13 +103,13 @@ export function hunkKey(file: string, changed: string[]): string {
  * Split a parsed diff into hunks: runs of changed lines, joined across short
  * stretches of context. Files opened only to read (no change) have none.
  */
-export function hunksOf(lines: DiffLine[], findings: ReviewFinding[] = [], calls: TierCall[] = []): Hunk[] {
+export function hunksOf(lines: DiffLine[], findings: ReviewFinding[] = [], calls: TierCall[] = [], quick?: QuickCalls): Hunk[] {
   const out: Hunk[] = [];
   const opened = new Set(lines.filter((l) => l.kind === 'meta' && l.text === OPENED_MARK).map((l) => l.file));
   let run: { file: string; idx: number[] } | null = null;
   let gap = 0;
   const close = () => {
-    if (run?.idx.length) out.push(build(lines, run.file, run.idx, findings, calls));
+    if (run?.idx.length) out.push(build(lines, run.file, run.idx, findings, calls, quick));
     run = null;
     gap = 0;
   };
@@ -115,7 +133,7 @@ export function hunksOf(lines: DiffLine[], findings: ReviewFinding[] = [], calls
   return out;
 }
 
-function build(lines: DiffLine[], file: string, idx: number[], findings: ReviewFinding[], calls: TierCall[]): Hunk {
+function build(lines: DiffLine[], file: string, idx: number[], findings: ReviewFinding[], calls: TierCall[], quick?: QuickCalls): Hunk {
   const first = idx[0];
   const last = idx[idx.length - 1];
   const changed = idx.map((i) => `${lines[i].kind === 'add' ? '+' : '-'}${lines[i].text.trimEnd()}`);
@@ -154,16 +172,22 @@ function build(lines: DiffLine[], file: string, idx: number[], findings: ReviewF
     tiered.find((c) => c.file === file && c.line !== undefined && c.line >= from && c.line <= to) ??
     tiered.find((c) => c.file === file && c.line === undefined);
   // what the rules settle (a lockfile, generated code) a call does not move
-  const agentTier = call && !ruled.settled && call.tier !== ruled.tier ? call : undefined;
-  let tier = agentTier ? agentTier.tier! : ruled.tier;
-  let why = agentTier ? agentTier.why?.trim() || ruled.why : call?.why?.trim() || ruled.why;
+  const key = hunkKey(file, changed);
+  // the classifier's call, under the reviewer's: it may not move what the rules
+  // settle, nor talk a hunk the rules call critical down — it saw only the diff
+  const q = quick?.[key];
+  const quickTier = q && !ruled.settled && q.tier !== ruled.tier && ruled.tier !== 'critical' ? q : undefined;
+  const base = quickTier ? { tier: quickTier.tier, why: quickTier.why || ruled.why } : { tier: ruled.tier, why: q?.why || ruled.why };
+  const agentTier = call && !ruled.settled && call.tier !== base.tier ? call : undefined;
+  let tier = agentTier ? agentTier.tier! : base.tier;
+  let why = agentTier ? agentTier.why?.trim() || base.why : call?.why?.trim() || base.why;
   // something worth raising is never low signal
   if (flagged && !IMPORTANT.has(tier)) {
     tier = 'behavior';
     why = `${why} · has a finding`;
   }
   return {
-    key: hunkKey(file, changed),
+    key,
     file,
     first,
     last,
@@ -173,8 +197,8 @@ function build(lines: DiffLine[], file: string, idx: number[], findings: ReviewF
     removed: removed.length,
     tier,
     why,
-    by: agentTier ? 'agent' : 'rule',
-    ...(agentTier ? { ruled: { tier: ruled.tier, why: ruled.why } } : {}),
+    by: agentTier ? 'agent' : quickTier ? 'quick' : 'rule',
+    ...(agentTier || quickTier ? { ruled: { tier: ruled.tier, why: ruled.why } } : {}),
     flagged,
     ...(context ? { context } : {}),
   };

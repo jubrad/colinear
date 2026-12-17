@@ -60,6 +60,7 @@ function openFor(agent: AgentSession): FleetEntry['open'] {
   if (agent.kind === 'review') return { view: 'reviews', param: agent.label };
   if (agent.kind === 'plan') return { view: 'plan', param: agent.label };
   if (agent.kind === 'job') return { view: 'jobs', param: agent.label };
+  if (agent.kind === 'classify') return { view: 'reviews', param: agent.label };
   if (agent.kind.startsWith('draft') || agent.kind === 'todo') return undefined;
   return { view: 'task', param: agent.label };
 }

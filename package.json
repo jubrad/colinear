@@ -54,6 +54,7 @@
     "check:handoffs": "tsx src/views/handoffs.check.ts",
     "check:jobsscroll": "tsx src/views/jobsscroll.check.ts",
     "check:hunks": "tsx src/ui/hunks.check.ts",
+    "check:classify": "tsx src/core/classify.check.ts",
     "check:pullsections": "tsx src/views/pullsections.check.ts"
   },
   "engines": {

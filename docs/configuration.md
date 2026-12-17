@@ -72,6 +72,7 @@ Every key is optional except a Linear API key (config or env). Defaults are what
 | `autoRebase` | `false` | default for [auto-rebase on conflict](#auto-rebase); the `m` modal overrides it per task |
 | `autoSplit` | `true` | when triage judges an issue too big, file its split plan as sub-issues and dispatch them instead of parking it for review. [Details](#new-sub-issues) |
 | `autoDispatchSubs` | `false` | when a tracking parent gains a sub-issue nobody has started, dispatch it. [Details](#new-sub-issues) |
+| `classifyHunks` | `true` | a cheap model sorts the hunks of every PR asked of you into tiers and groups before you open it, so `:pulls` and the workspace show what to read first. Runs on `model.classify`, Haiku unless you name one. `false` leaves it to the rules and the full review. [Details](views/reviews.md#the-classifier) |
 | `todo` | on | [`:todo`](views/todo.md): `false` switches it off; an object sets how it ranks: the policy its agent is given, the review turnaround, what counts as stale, and an optional refresh clock. [Details](#todo) |
 | `retentionDays` | `30` | how long finished work stays on the board. [Details](#retention-and-disk) |
 | `worktreeRetentionDays` | `7` | how long a finished task's worktree is kept before `coli gc` offers it. [Details](#retention-and-disk) |
@@ -214,8 +215,11 @@ was.
 naming a model per kind of session. The kinds are the ones `:agents` already shows:
 
 `triage`, `work`, `maintenance`, `coordinator`, `review`, `plan`, `draft-issue`,
-`draft-project`, `todo` and `job` (a [job](views/jobs.md) that names no model of its own), plus
-`general` for everything you have not named.
+`draft-project`, `todo`, `job` (a [job](views/jobs.md) that names no model of its own) and
+`classify` (the [classifier](views/reviews.md#the-classifier)), plus `general` for everything you
+have not named. `classify` is the exception to inheriting: unnamed, it runs on `haiku` rather than
+`general`, and it never demotes unless you give it a `fallbackModel` of its own, so a cheap pass
+stays cheap.
 
 ```json
 {

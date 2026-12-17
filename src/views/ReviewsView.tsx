@@ -22,8 +22,8 @@ import type { Review, ReviewFinding } from '../core/types.js';
 import { isFileNote, weightyFindings } from '../core/types.js';
 import { AnnotatedDiff, ReadMeter, wrapText } from '../ui/AnnotatedDiff.js';
 import { ReadingRowView, readingRows } from '../ui/ReadingList.js';
-import { hunksOf, readProgress, type Hunk } from '../core/hunks.js';
-import { planReading, type ReadingSection } from '../core/hunkgroups.js';
+import { readProgress, type Hunk } from '../core/hunks.js';
+import { readingFor, type ReadingSection } from '../core/hunkgroups.js';
 import { ReviewDocModal } from '../ui/ReviewDocModal.js';
 import { ReviewOptionsModal } from '../ui/ReviewOptionsModal.js';
 import { Popup, formHeight, popupPlacement } from '../ui/Popup.js';
@@ -122,11 +122,13 @@ export function ReviewsView(props: { param?: string }) {
 
   /** per review: only what was pushed after the review you posted (`w` in the diff) */
   const [sinceDiffs, setSinceDiffs] = useState<Record<string, string>>({});
+  /** per review with no checkout: GitHub's diff, for the preview's list and nothing else */
+  const [githubDiffs, setGithubDiffs] = useState<Record<string, string>>({});
   const [against, setAgainst] = useState<DiffAgainst>('base');
   useEffect(
     () =>
       ctx.onReviewDiff?.((id, diff, as) =>
-        (as === 'since' ? setSinceDiffs : setDiffs)((d) => ({ ...d, [id]: diff })),
+        (as === 'since' ? setSinceDiffs : as === 'github' ? setGithubDiffs : setDiffs)((d) => ({ ...d, [id]: diff })),
       ),
     [],
   );
@@ -136,6 +138,7 @@ export function ReviewsView(props: { param?: string }) {
    * enter both ask again rather than showing what was there an hour ago.
    */
   const readAt = useRef(new Map<string, string | undefined>());
+  const headAt = useRef(new Map<string, string | undefined>());
   useEffect(() => {
     const moved = reviews.filter((r) => readAt.current.has(r.id) && readAt.current.get(r.id) !== r.reviewedSha);
     for (const r of reviews) readAt.current.set(r.id, r.reviewedSha);
@@ -148,6 +151,15 @@ export function ReviewsView(props: { param?: string }) {
       setDiffs(drop);
       setSinceDiffs(drop);
     }
+    // GitHub's diff goes stale on a push, not on a review
+    const pushed = reviews.filter((r) => headAt.current.has(r.id) && headAt.current.get(r.id) !== r.headSha);
+    for (const r of reviews) headAt.current.set(r.id, r.headSha);
+    if (pushed.length)
+      setGithubDiffs((d) => {
+        const next = { ...d };
+        for (const r of pushed) delete next[r.id];
+        return next;
+      });
   }, [reviews]);
   /** wide enough for the list and a preview side by side */
   const wide = pane.width >= SPLIT_MIN;
@@ -257,27 +269,32 @@ export function ReviewsView(props: { param?: string }) {
   // once the cursor settles rather than on every row it passes over: holding j
   // through twenty PRs should not be twenty `git diff`s.
   useEffect(() => {
-    if (!selected?.worktree || diffs[selected.id] !== undefined) return;
+    if (!selected) return;
     const id = selected.id;
+    // no checkout: GitHub's diff, so the list is there before anything is cut
+    if (!selected.worktree) {
+      if (githubDiffs[id] !== undefined) return;
+      const t = setTimeout(() => ctx.dispatcher.reviewDiff(id, undefined, 'github'), 250);
+      return () => clearTimeout(t);
+    }
+    if (diffs[id] !== undefined) return;
     const t = setTimeout(() => ctx.dispatcher.reviewDiff(id, expanded[id]), 250);
     return () => clearTimeout(t);
-  }, [selected?.id, selected?.worktree, selected ? diffs[selected.id] : undefined]);
+  }, [selected?.id, selected?.worktree, selected ? diffs[selected.id] : undefined, selected ? githubDiffs[selected.id] : undefined]);
   // what the author wrote and the files, from GitHub: on opening, and again when the PR moves
   useEffect(() => {
     if (selected) ctx.dispatcher.prAbout?.(selected.id);
   }, [selected?.id, selected?.headSha]);
-  const selectedDiff = selected ? diffs[selected.id] : undefined;
+  const selectedDiff = selected ? (diffs[selected.id] ?? (selected.worktree ? undefined : githubDiffs[selected.id]) ?? undefined) : undefined;
   const parsedDiff = useMemo(() => (selectedDiff ? parseDiff(selectedDiff) : undefined), [selectedDiff]);
   const stats = useMemo(() => (parsedDiff ? fileStats(parsedDiff) : undefined), [parsedDiff]);
   // the same hunks, tiers and read marks the diff shows, so the preview says what is left to read
-  const hunks = useMemo(
-    () => (parsedDiff ? hunksOf(parsedDiff, selected?.findings, selected?.tiers) : undefined),
-    [parsedDiff, selected?.findings, selected?.tiers],
+  const selReading = useMemo(
+    () => (parsedDiff && selected ? readingFor(parsedDiff, selected) : undefined),
+    [parsedDiff, selected?.findings, selected?.tiers, selected?.classified],
   );
-  const readingPlan = useMemo(
-    () => (parsedDiff && hunks ? planReading(parsedDiff, hunks, selected?.tiers).sections : undefined),
-    [parsedDiff, hunks, selected?.tiers],
-  );
+  const hunks = selReading?.hunks;
+  const readingPlan = selReading?.sections;
 
   useEffect(() => {
     // the modal's chat input owns the keyboard too
@@ -1311,6 +1328,7 @@ function Preview(props: {
         <Text color={theme.ok}>+{review.additions}</Text> <Text color={theme.err}>-{review.deletions}</Text>
         {progress && <ReadMeter progress={progress} />}
         {criticalLeft > 0 && <Text color={theme.err}> · {criticalLeft} critical unread</Text>}
+        {progress && <ClassifiedNote c={review.classified} now={now} />}
         <Text dimColor>
           {stats
             ? ''
@@ -1359,8 +1377,8 @@ export function ReviewPreview(props: { review: Review; width: number; height: nu
   );
   // one diff per settled selection, not one per row scrolled past
   useEffect(() => {
-    if (!review.worktree) return;
-    const t = setTimeout(() => ctx.dispatcher.reviewDiff(review.id), 250);
+    // no checkout: GitHub's diff, which the classifier read too
+    const t = setTimeout(() => ctx.dispatcher.reviewDiff(review.id, undefined, review.worktree ? undefined : 'github'), 250);
     return () => clearTimeout(t);
   }, [review.id, review.worktree, review.headSha]);
   useEffect(() => {
@@ -1369,8 +1387,9 @@ export function ReviewPreview(props: { review: Review; width: number; height: nu
   const mine = diff?.id === review.id ? diff.diff : undefined;
   const parsed = useMemo(() => (mine ? parseDiff(mine) : undefined), [mine]);
   const stats = useMemo(() => (parsed ? fileStats(parsed) : undefined), [parsed]);
-  const hunks = useMemo(() => (parsed ? hunksOf(parsed, review.findings, review.tiers) : undefined), [parsed, review.findings, review.tiers]);
-  const reading = useMemo(() => (parsed && hunks ? planReading(parsed, hunks, review.tiers).sections : undefined), [parsed, hunks, review.tiers]);
+  const plan = useMemo(() => (parsed ? readingFor(parsed, review) : undefined), [parsed, review.findings, review.tiers, review.classified]);
+  const hunks = plan?.hunks;
+  const reading = plan?.sections;
   const findings = useMemo(() => byWeight((review.findings ?? []).filter((f) => !isFileNote(f))), [review.findings]);
   return (
     <Preview
@@ -1393,6 +1412,19 @@ export function ReviewPreview(props: { review: Review; width: number; height: nu
       leadRows={props.leadRows}
     />
   );
+}
+
+/**
+ * Whether the classifier has read this PR: its model and when, still running,
+ * or why it could not. Without it the tiers are the rules' alone.
+ */
+function ClassifiedNote(props: { c: Review['classified']; now: number }) {
+  const c = props.c;
+  if (!c) return null;
+  if (c.state === 'running') return <Text color={theme.info}> · {spinner(props.now)} classifying</Text>;
+  if (c.state === 'error') return <Text color={theme.warn}> · classifier: {c.error ?? 'failed'}</Text>;
+  if (c.error) return <Text dimColor> · {c.error}</Text>;
+  return <Text dimColor> · tiers by {c.model ?? 'the classifier'}</Text>;
 }
 
 /**
