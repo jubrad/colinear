@@ -1,7 +1,7 @@
 import { agentFor, modelOwner, registerAgent, runtimeFor, splitModel, SessionInbox, type AgentBackend } from './agent.js';
 import { Dispatcher } from './dispatcher.js';
 import { CLAUDE_CAPABILITIES, fallbackFor, outOfAllowance } from './agents/claude.js';
-import { askedIn } from './agents/codex.js';
+import { askedIn, dropNulls, strictSchema } from './agents/codex.js';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -395,6 +395,27 @@ let lastRun: { fallbackModel?: string; resume?: string; sessionName?: string } |
   } finally {
     rmSync(worktree, { recursive: true, force: true });
   }
+}
+
+// Codex runs OpenAI's strict structured outputs, which refuse a schema with an
+// optional property — triage failed on every Codex model for its optional `plan`
+{
+  const schema = {
+    type: 'object',
+    properties: {
+      verdict: { type: 'string', enum: ['do', 'too_big'] },
+      plan: { type: 'string' },
+      subtasks: { type: 'array', items: { type: 'object', properties: { title: { type: 'string' }, priority: { type: 'number' } }, required: ['title'] } },
+    },
+    required: ['verdict'],
+  };
+  const strict = strictSchema(schema) as { required: string[]; additionalProperties: boolean; properties: Record<string, { anyOf?: unknown[] }> };
+  const item = (strict.properties.subtasks.anyOf![0] as { items: { required: string[]; properties: Record<string, { anyOf?: unknown[] }> } }).items;
+  check('a strict schema requires every property, at every depth', strict.required.join() === 'verdict,plan,subtasks' && item.required.join() === 'title,priority' && strict.additionalProperties === false);
+  check('and an optional one becomes nullable, a required one does not', !!strict.properties.plan.anyOf && !strict.properties.verdict.anyOf && !!item.properties.priority.anyOf);
+  check('the schema it was given is left alone', (schema as { required: string[] }).required.length === 1 && !('anyOf' in schema.properties.plan));
+  const back = dropNulls({ verdict: 'do', plan: null, subtasks: [{ title: 't', priority: null }] }) as Record<string, unknown>;
+  check("an optional field's null is absent again", !('plan' in back) && !('priority' in (back.subtasks as object[])[0]) && back.verdict === 'do');
 }
 
 if (failures.length) {
