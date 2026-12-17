@@ -195,6 +195,49 @@ export function codexBackend(): AgentBackend {
   };
 }
 
+/**
+ * A schema in the form OpenAI's structured outputs accept. They run in strict
+ * mode, which refuses a schema unless every object lists all its properties as
+ * required and forbids any others ("'required' is required to be supplied and
+ * to be an array including every key in properties"). colinear's schemas are
+ * written for Claude, which allows optional fields, so a property that was
+ * optional becomes required-but-nullable here, and `dropNulls` turns its null
+ * back into absent before a caller sees it.
+ */
+export function strictSchema(schema: unknown): Record<string, unknown> {
+  const walk = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(walk);
+    if (!node || typeof node !== 'object') return node;
+    const n = { ...(node as Record<string, unknown>) };
+    if (n.items) n.items = walk(n.items);
+    for (const k of ['anyOf', 'oneOf', 'allOf'] as const) if (Array.isArray(n[k])) n[k] = walk(n[k]);
+    if (n.properties && typeof n.properties === 'object') {
+      const required = new Set(Array.isArray(n.required) ? (n.required as string[]) : []);
+      const props: Record<string, unknown> = {};
+      for (const [key, value] of Object.entries(n.properties as Record<string, unknown>)) {
+        const v = walk(value);
+        props[key] = required.has(key) ? v : { anyOf: [v, { type: 'null' }] };
+      }
+      n.properties = props;
+      n.required = Object.keys(props);
+      n.additionalProperties = false;
+    }
+    return n;
+  };
+  return walk(schema) as Record<string, unknown>;
+}
+
+/** An answer to a `strictSchema` schema with its nulls taken out: an optional field it left empty is absent again. */
+export function dropNulls(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(dropNulls);
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>)
+      .filter(([, v]) => v !== null)
+      .map(([k, v]) => [k, dropNulls(v)]),
+  );
+}
+
 async function runSession(opts: RunSessionOpts): Promise<SessionResult> {
   const { prompt, cwd, callbacks, outputSchema, model, resume, abortController, inbox } = opts;
   // Loaded here rather than at module scope so an operator who only ever runs
@@ -227,7 +270,7 @@ async function runSession(opts: RunSessionOpts): Promise<SessionResult> {
     /** One turn: everything Codex emits while it works on a single prompt. */
     const runTurn = async (input: string): Promise<void> => {
       const turn = await thread.runStreamed(input, {
-        ...(outputSchema ? { outputSchema } : {}),
+        ...(outputSchema ? { outputSchema: strictSchema(outputSchema) } : {}),
         ...(abortController ? { signal: abortController.signal } : {}),
       });
       for await (const event of turn.events) {
@@ -323,7 +366,8 @@ async function runSession(opts: RunSessionOpts): Promise<SessionResult> {
 
     if (outputSchema && result.text.trim()) {
       try {
-        result.structured = JSON.parse(result.text);
+        // strict mode answered every optional field, with null for the ones it had nothing for
+        result.structured = dropNulls(JSON.parse(result.text));
       } catch {
         // a schema was asked for and something else came back: the caller
         // checks `structured`, and a parse failure is not worth a throw
