@@ -44,6 +44,17 @@ The preview holds:
   (`· 3 nits and notes`).
 - **The line summary**, followed by **the files the PR changes**, each with what it adds and removes
   and a bar to its scale.
+- **What is left to read**, once there is a local diff. The line summary carries the diff's
+  [read meter](#hunk-by-hunk-what-matters-and-what-you-have-read) and how many critical hunks are
+  still unread. Each file shows the most important [tier](#hunk-by-hunk-what-matters-and-what-you-have-read)
+  it still has unread, then a cell per hunk: hollow in the tier's colour until you mark it read, filled
+  green after. A file with every hunk read shows `✓ read`.
+
+  ```
+  2 files +12 -3  ▰▰▰▰▰▱▱▱▱▱ 1/2 read · 1 low-signal · 1 critical unread
+  src/parse.ts         critical   ▱▰     +2  -1
+  test/parse.test.ts   tests      ▱      +2  -0
+  ```
 
 The description and file counts are read from GitHub when the workspace opens, and again when the PR
 gets new commits. They show before anything is checked out. Once the review has a checkout, the
