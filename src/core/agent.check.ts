@@ -1,7 +1,7 @@
 import { agentFor, modelOwner, registerAgent, runtimeFor, splitModel, SessionInbox, type AgentBackend } from './agent.js';
 import { Dispatcher, workSession } from './dispatcher.js';
 import { CLAUDE_CAPABILITIES, fallbackFor, outOfAllowance } from './agents/claude.js';
-import { askedIn, dropNulls, strictSchema } from './agents/codex.js';
+import { askedIn, codexFailure, dropNulls, strictSchema } from './agents/codex.js';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -425,6 +425,19 @@ let lastRun: { fallbackModel?: string; resume?: string; sessionName?: string } |
   check('a session from before any verdict is triage, never resumed as the work', workSession({ sessionId: 's' }) === undefined);
   check('after a verdict it is the work session', workSession({ sessionId: 's', verdict }) === 's');
   check('and so it is when triage was skipped', workSession({ sessionId: 's', skipTriage: true }) === 's');
+}
+
+// a failed `codex exec` throws its stderr — skill-loading noise — over the
+// reason the turn reported; the card must show the reason
+{
+  const exit = new Error(
+    'Codex Exec exited with code 1: Reading prompt from stdin...\n2026-12-17T23:23:18Z ERROR codex_core::session::session: failed to load skill /x/commit/SKILL.md: missing YAML frontmatter delimited by ---\n2026-12-17T23:23:18Z ERROR codex_core::session::session: failed to load skill /x/refresh/SKILL.md: missing YAML frontmatter delimited by ---',
+  );
+  const told = String(codexFailure(exit, ['Your workspace is out of credits. Ask your workspace owner to refill in order to continue.']));
+  check("a failed turn's own reason replaces the exit's stderr", /out of credits/.test(told) && !/failed to load skill/.test(told), told);
+  const bare = String(codexFailure(new Error(exit.message + '\nError: stream disconnected'), []));
+  check('without one, the stderr keeps its real lines and loses the skill noise', /stream disconnected/.test(bare) && !/failed to load skill/.test(bare), bare);
+  check('a stop is passed through untouched', codexFailure(exit, ['x'], true) === exit);
 }
 
 if (failures.length) {

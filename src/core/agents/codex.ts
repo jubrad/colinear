@@ -391,7 +391,29 @@ async function runSession(opts: RunSessionOpts): Promise<SessionResult> {
     }
     return result;
   } catch (err) {
-    if (registered) endSession(registered, 'error', { activity: String(err).slice(0, 120) });
-    throw err;
+    const why = codexFailure(err, result.errors, abortController?.signal.aborted);
+    if (registered) endSession(registered, 'error', { activity: String(why).slice(0, 120) });
+    throw why;
   }
+}
+
+/**
+ * What a failed `codex exec` actually died of. The turn's own failure arrives
+ * as an event ("Your workspace is out of credits"), and then the process exits
+ * 1, and the SDK throws "Codex Exec exited with code 1: <stderr>" over it.
+ * Stderr starts with whatever Codex complained about while loading (every
+ * skill without frontmatter, one line each), so that throw put noise on the
+ * card three times in a row while the reason sat in the event stream.
+ */
+export function codexFailure(err: unknown, told: string[], aborted?: boolean): unknown {
+  // a stop is a stop: the dispatcher tells it apart by the abort, not the message
+  if (aborted) return err;
+  if (told.length) return new Error(`Codex: ${[...new Set(told)].join('; ')}`, { cause: err });
+  const text = String((err as Error)?.message ?? err);
+  const kept = text
+    .split('\n')
+    .filter((l) => !/failed to load skill|^Reading prompt from stdin|unrecognized configuration setting|is ignored\.$/.test(l.trim()))
+    .join('\n')
+    .trim();
+  return kept && kept !== text ? new Error(kept, { cause: err }) : err;
 }
