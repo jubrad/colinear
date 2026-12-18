@@ -503,7 +503,8 @@ export interface ReviewHandoffRound {
   sent: string;
   /** a session's answer; a task's agent answers in its own activity */
   reply?: string;
-  state: 'sending' | 'sent' | 'failed';
+  /** clean: a local review round that found nothing to hand back; kept so the history shows every round, not only the ones that sent something */
+  state: 'sending' | 'sent' | 'failed' | 'clean';
 }
 
 export type ReviewStatus =

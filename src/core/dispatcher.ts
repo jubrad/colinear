@@ -1208,6 +1208,9 @@ export class Dispatcher {
       const findings = actionableFindings(reviewed.findings);
       if (!findings.length) {
         store.addActivity(id, `local review round ${round}: nothing to change`);
+        // the history shows the round that let it publish, not only the ones that sent something back
+        const clean: ReviewHandoffRound = { at: Date.now(), to: `${issue.identifier}'s agent`, task: issue.identifier, sha: reviewed.reviewedSha, count: 0, sent: '', state: 'clean' };
+        store.update(id, { handoffs: withRound(store.get(id)?.handoffs, clean) });
         break;
       }
       store.addActivity(id, `local review round ${round}: ${findings.length} comment${findings.length === 1 ? '' : 's'} handed back`);

@@ -198,6 +198,24 @@ function harness(view: () => ReturnType<typeof createElement>, dispatcher: objec
   h.app.unmount();
 }
 
+// a round that found nothing still belongs to the history: it is what let the draft publish
+{
+  const clean: ReviewHandoffRound = { at: Date.now() - 30_000, to: "APP-6's agent", task: 'APP-6', sha: 'c1ea4ed000', count: 0, sent: '', state: 'clean' };
+  const h = harness(
+    () =>
+      createElement(HandoffHistory, {
+        review: { repository: 'o/app', number: 6, handoffs: [{ ...clean, at: clean.at - 60_000, count: 2, sent: 'two comments', state: 'sent', reply: 'FIXED' }, clean] },
+        onClose() {}, onAttach() {}, onTask() {},
+      }),
+    {},
+  );
+  await wait();
+  const f = h.plain();
+  check('a clean round shows in the history, at its head', /round 2 .*head c1ea4ed .*nothing to hand back/.test(f) && /found nothing to change/.test(f), f.slice(0, 1500));
+  check('and sends nothing', !/round 2[^\n]*0 comments/.test(f) && (f.match(/colinear sent/g) ?? []).length === 1, f.slice(0, 1500));
+  h.app.unmount();
+}
+
 if (failures.length) {
   console.error(`task hand-offs: ${failures.length} failed\n  ${failures.join('\n  ')}`);
   process.exit(1);
