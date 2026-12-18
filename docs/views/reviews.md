@@ -727,7 +727,9 @@ With [`taskReviews`](../configuration.md) on (the default), a colinear task gets
 3. The findings the agent should act on go back to **the same session**, which fixes, commits and
    still doesn't push. Annotations and praise stay in the review for you.
 4. colinear reviews again, up to `maxRounds` (2 by default), or stops early when a round finds
-   nothing to change.
+   nothing to change. That round still goes in the hand-off history (`r h`), marked "nothing to hand
+   back" at the head it reviewed, so the history shows every round, including the one that let the
+   draft publish.
 5. Then one last turn publishes it: the push and the draft PR, or a push onto the PR the task already
    had.
 

@@ -49,6 +49,12 @@ export function HandoffHistory(props: {
   const lines = useMemo(() => {
     const out: Array<{ text: string; color?: string; bold?: boolean; dim?: boolean }> = [];
     rounds.forEach((r, n) => {
+      if (r.state === 'clean') {
+        out.push({ text: `── round ${n + 1} · ${age(r.at, ctx.now)} ago · ${r.sha ? `head ${r.sha.slice(0, 7)} · ` : ''}nothing to hand back`, color: theme.header, bold: true });
+        out.push({ text: 'colinear reviewed this head and found nothing to change, so nothing went to the agent', dim: true });
+        out.push({ text: '' });
+        return;
+      }
       // a task's round answers too, since the revision's last message is its reply
       // (one handed over as a message to a task mid-run has none: it is in the task)
       const state = r.state === 'sending' ? 'working on it…' : r.state === 'failed' ? 'failed' : r.reply ? 'answered' : r.task ? 'handed to the task' : 'answered';

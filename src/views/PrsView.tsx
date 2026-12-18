@@ -1196,7 +1196,8 @@ function GroupPreview(props: { group: WorkGroup; width: number; height: number }
 const draftBase = (t: Task) => t.repo?.prBase ?? t.repo?.defaultBranch ?? 'base';
 
 const roundsText = (t: Task) => {
-  const n = t.handoffs?.length ?? 0;
+  // a clean round is in the history, but nothing was handed back in it
+  const n = t.handoffs?.filter((r) => r.state !== 'clean').length ?? 0;
   return n ? `${n} round${n === 1 ? '' : 's'} handed back` : '—';
 };
 
@@ -1273,7 +1274,7 @@ function DraftPreview(props: { task: Task; width: number; height: number; now: n
   const w = Math.max(20, props.width - 4);
   const rounds = task.handoffs ?? [];
   const lines = rounds.flatMap((r, i) => [
-    `round ${i + 1} · ${r.count} comment${r.count === 1 ? '' : 's'} · ${ago(r.at, props.now)}${r.sha ? ` · at ${r.sha.slice(0, 7)}` : ''} · ${r.state === 'sending' ? 'fixing…' : r.state === 'failed' ? 'failed' : 'answered'}`,
+    r.state === 'clean' ? `round ${i + 1} · nothing to hand back · ${ago(r.at, props.now)}${r.sha ? ` · at ${r.sha.slice(0, 7)}` : ''}` : `round ${i + 1} · ${r.count} comment${r.count === 1 ? '' : 's'} · ${ago(r.at, props.now)}${r.sha ? ` · at ${r.sha.slice(0, 7)}` : ''} · ${r.state === 'sending' ? 'fixing…' : r.state === 'failed' ? 'failed' : 'answered'}`,
     ...(r.reply ? wrapText(r.reply.trim().replace(/\n{2,}/g, '\n'), w - 2).slice(0, 4).map((l) => `  ${l}`) : []),
   ]);
   return (
